@@ -1,5 +1,16 @@
 import { For, Match, Show, Switch, createMemo, type JSX } from "solid-js";
 import {
+  CalendarCheck,
+  CircleCheck,
+  CirclePause,
+  History,
+  Landmark,
+  Lock,
+  Send,
+  SquareCheck,
+  Undo2,
+} from "lucide-solid";
+import {
   holdSelectedFromDrda,
   portalMetrics,
   portalState,
@@ -96,17 +107,23 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
     }
   };
 
-  const subfilterTabs: Array<{ key: VerifiedSubfilter; label: () => string }> = [
+  const subfilterTabs: Array<{
+    key: VerifiedSubfilter;
+    icon?: () => JSX.Element;
+    label: () => string;
+  }> = [
     { key: "all", label: () => `सभी (${verifiedSubCounts().all})` },
     { key: "eligible", label: () => `केवल योग्य (${verifiedSubCounts().eligible})` },
     {
       key: "today_eligible",
-      label: () => `📅 आज के योग्य (${verifiedSubCounts().todayEligible})`,
+      icon: () => <CalendarCheck size={12} class="shrink-0" aria-hidden="true" />,
+      label: () => `आज के योग्य (${verifiedSubCounts().todayEligible})`,
     },
     { key: "ineligible", label: () => `केवल अयोग्य (${verifiedSubCounts().ineligible})` },
     {
       key: "today_ineligible",
-      label: () => `📅 आज के अयोग्य (${verifiedSubCounts().todayIneligible})`,
+      icon: () => <CalendarCheck size={12} class="shrink-0" aria-hidden="true" />,
+      label: () => `आज के अयोग्य (${verifiedSubCounts().todayIneligible})`,
     },
     { key: "migrated", label: () => `अस्थाई पलायन (${verifiedSubCounts().migrated})` },
   ];
@@ -192,13 +209,14 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                         setPortalState("verifiedSubfilter", tab.key);
                         setPortalState("pages", "verified", 1);
                       }}
-                      class={`inline-flex min-h-8 cursor-pointer items-center whitespace-nowrap rounded-full px-3 py-1 text-xs font-extrabold transition ${
+                      class={`inline-flex min-h-8 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-xs font-extrabold transition ${
                         portalState.verifiedSubfilter === tab.key
                           ? "bg-emerald-800 text-white shadow-sm"
                           : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
                       }`}
                     >
-                      {tab.label()}
+                      {tab.icon?.()}
+                      <span>{tab.label()}</span>
                     </button>
                   )}
                 </For>
@@ -209,7 +227,10 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
 
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-xs">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="font-extrabold text-stone-700">☑️ प्रपत्र प्रिंट/Excel चयन:</span>
+              <span class="inline-flex items-center gap-1.5 font-extrabold text-stone-700">
+                <SquareCheck size={14} class="shrink-0 text-stone-600" aria-hidden="true" />
+                <span>प्रपत्र प्रिंट/Excel चयन:</span>
+              </span>
               <button
                 type="button"
                 onClick={() =>
@@ -232,30 +253,34 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                     "sanction",
                   )
                 }
-                class="cursor-pointer rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-extrabold text-amber-900 hover:bg-amber-100"
+                class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-extrabold text-amber-900 hover:bg-amber-100"
               >
-                📅 आज के योग्य चुनें
+                <CalendarCheck size={12} class="shrink-0" aria-hidden="true" />
+                <span>आज के योग्य चुनें</span>
               </button>
               <button
                 type="button"
                 onClick={sendSelectedToDrda}
-                class="cursor-pointer rounded-lg bg-purple-700 px-3 py-1 text-[11px] font-extrabold text-white shadow-xs hover:bg-purple-800"
+                class="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-purple-700 px-3 py-1 text-[11px] font-extrabold text-white shadow-xs hover:bg-purple-800"
               >
-                📤 चयनित को Sent to DRDA भेजें
+                <Send size={12} class="shrink-0" aria-hidden="true" />
+                <span>चयनित को Sent to DRDA भेजें</span>
               </button>
               <button
                 type="button"
                 onClick={() => void holdSelectedFromDrda()}
-                class="cursor-pointer rounded-lg border border-orange-400 bg-orange-50 px-3 py-1 text-[11px] font-extrabold text-orange-950 hover:bg-orange-100"
+                class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-orange-400 bg-orange-50 px-3 py-1 text-[11px] font-extrabold text-orange-950 hover:bg-orange-100"
               >
-                ⏸ चयनित को Hold में भेजें
+                <CirclePause size={12} class="shrink-0" aria-hidden="true" />
+                <span>चयनित को Hold में भेजें</span>
               </button>
               <button
                 type="button"
                 onClick={() => void returnSelectedToPending()}
-                class="cursor-pointer rounded-lg border border-amber-400 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-950 hover:bg-amber-100"
+                class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-400 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-950 hover:bg-amber-100"
               >
-                ↩ चयनित को लंबित में भेजें
+                <Undo2 size={12} class="shrink-0" aria-hidden="true" />
+                <span>चयनित को लंबित में भेजें</span>
               </button>
               <button
                 type="button"
@@ -279,9 +304,10 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                     "rejection",
                   )
                 }
-                class="cursor-pointer rounded-lg border border-pink-300 bg-pink-50 px-2.5 py-1 text-[11px] font-extrabold text-pink-900 hover:bg-pink-100"
+                class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-pink-300 bg-pink-50 px-2.5 py-1 text-[11px] font-extrabold text-pink-900 hover:bg-pink-100"
               >
-                📅 आज के अयोग्य चुनें
+                <CalendarCheck size={12} class="shrink-0" aria-hidden="true" />
+                <span>आज के अयोग्य चुनें</span>
               </button>
               <button
                 type="button"
@@ -339,8 +365,9 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="flex min-w-0 flex-wrap items-center gap-2">
                 <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-orange-600" />
-                <h2 class="text-sm font-extrabold text-orange-950">
-                  ⏸ Hold / रोका गया (8-पॉइंट इश्यू या अन्य कारण से DRDA हेतु रोके गए लाभुक)
+                <h2 class="inline-flex items-center gap-1.5 text-sm font-extrabold text-orange-950">
+                  <CirclePause size={15} class="shrink-0 text-orange-700" aria-hidden="true" />
+                  <span>Hold / रोका गया (8-पॉइंट इश्यू या अन्य कारण से DRDA हेतु रोके गए लाभुक)</span>
                 </h2>
                 <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-orange-900 shadow-sm">
                   {holdList().length}
@@ -358,7 +385,10 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
 
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-orange-200 bg-white px-4 py-2.5 text-xs">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="font-extrabold text-orange-950">☑️ Hold बल्क चयन:</span>
+              <span class="inline-flex items-center gap-1.5 font-extrabold text-orange-950">
+                <SquareCheck size={14} class="shrink-0 text-orange-700" aria-hidden="true" />
+                <span>Hold बल्क चयन:</span>
+              </span>
               <button
                 type="button"
                 onClick={() => selectAllVisible(holdList(), "sanction")}
@@ -369,16 +399,18 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
               <button
                 type="button"
                 onClick={() => void releaseSelectedFromHold()}
-                class="cursor-pointer rounded-lg bg-emerald-700 px-3 py-1 text-[11px] font-extrabold text-white shadow-xs hover:bg-emerald-800"
+                class="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1 text-[11px] font-extrabold text-white shadow-xs hover:bg-emerald-800"
               >
-                ↩ चयनित को सत्यापित में वापस लाएं
+                <Undo2 size={12} class="shrink-0" aria-hidden="true" />
+                <span>चयनित को सत्यापित में वापस लाएं</span>
               </button>
               <button
                 type="button"
                 onClick={() => void returnSelectedToPending()}
-                class="cursor-pointer rounded-lg border border-amber-400 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-950 hover:bg-amber-100"
+                class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-400 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-950 hover:bg-amber-100"
               >
-                ↩ चयनित को लंबित में भेजें
+                <Undo2 size={12} class="shrink-0" aria-hidden="true" />
+                <span>चयनित को लंबित में भेजें</span>
               </button>
               <button
                 type="button"
@@ -433,15 +465,17 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="flex min-w-0 flex-wrap items-center gap-2">
                 <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-purple-600" />
-                <h2 class="text-sm font-extrabold text-purple-950">
-                  📤 Sent to DRDA (जिला ग्रामीण विकास अभिकरण को प्रेषित सूची)
+                <h2 class="inline-flex items-center gap-1.5 text-sm font-extrabold text-purple-950">
+                  <Send size={15} class="shrink-0 text-purple-700" aria-hidden="true" />
+                  <span>Sent to DRDA (जिला ग्रामीण विकास अभिकरण को प्रेषित सूची)</span>
                 </h2>
                 <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-purple-900 shadow-sm">
                   {drdaList().length}
                 </span>
                 <Show when={!isSuper()}>
-                  <span class="rounded-full border border-purple-300 bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-purple-800">
-                    🔒 सहायक लॉगिन: केवल देखने एवं 3-पेज फॉर्म PDF डाउनलोड हेतु
+                  <span class="inline-flex items-center gap-1 rounded-full border border-purple-300 bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-purple-800">
+                    <Lock size={11} class="shrink-0" aria-hidden="true" />
+                    <span>सहायक लॉगिन: केवल देखने एवं 3-पेज फॉर्म PDF डाउनलोड हेतु</span>
                   </span>
                 </Show>
               </div>
@@ -457,7 +491,10 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
 
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-purple-200 bg-white px-4 py-2.5 text-xs">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="font-extrabold text-purple-900">☑️ प्रपत्र / Excel चयन (DRDA):</span>
+              <span class="inline-flex items-center gap-1.5 font-extrabold text-purple-900">
+                <SquareCheck size={14} class="shrink-0 text-purple-700" aria-hidden="true" />
+                <span>प्रपत्र / Excel चयन (DRDA):</span>
+              </span>
               <button
                 type="button"
                 onClick={() => selectAllVisible(drdaList(), "sanction")}
@@ -469,18 +506,20 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                 <button
                   type="button"
                   onClick={markDrdaSelectedAsSanctioned}
-                  class="cursor-pointer rounded-lg bg-emerald-700 px-3 py-1 text-[11px] font-extrabold text-white shadow-xs hover:bg-emerald-800"
+                  class="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1 text-[11px] font-extrabold text-white shadow-xs hover:bg-emerald-800"
                 >
-                  🏛️ चयनित को जिला स्वीकृत मार्क करें
+                  <Landmark size={12} class="shrink-0" aria-hidden="true" />
+                  <span>चयनित को जिला स्वीकृत मार्क करें</span>
                 </button>
               </Show>
               <Show when={isSuper()}>
                 <button
                   type="button"
                   onClick={() => void rollbackSelectedFromDrda()}
-                  class="cursor-pointer rounded-lg border border-amber-400 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-950 hover:bg-amber-100"
+                  class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-400 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-950 hover:bg-amber-100"
                 >
-                  ↩ चयनित को DRDA से वापस लाएं
+                  <Undo2 size={12} class="shrink-0" aria-hidden="true" />
+                  <span>चयनित को DRDA से वापस लाएं</span>
                 </button>
               </Show>
               <button
@@ -537,8 +576,9 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="flex min-w-0 items-center gap-2">
                 <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-600" />
-                <h2 class="text-sm font-extrabold text-emerald-950">
-                  🏛️ जिला से स्वीकृत लाभुक सूची (District Sanctioned)
+                <h2 class="inline-flex items-center gap-1.5 text-sm font-extrabold text-emerald-950">
+                  <Landmark size={15} class="shrink-0 text-emerald-800" aria-hidden="true" />
+                  <span>जिला से स्वीकृत लाभुक सूची (District Sanctioned)</span>
                 </h2>
                 <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-emerald-900 shadow-sm">
                   {sanctionedList().length}
@@ -577,9 +617,10 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                       setSelectionIds("selectedSanctionedIds", []);
                     }
                   }}
-                  class="cursor-pointer rounded-lg border border-amber-400 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-950"
+                  class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-400 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-950"
                 >
-                  ↩ चयनित की स्वीकृति हटाएं
+                  <Undo2 size={12} class="shrink-0" aria-hidden="true" />
+                  <span>चयनित की स्वीकृति हटाएं</span>
                 </button>
               </div>
               <span class="tabular-metrics font-extrabold text-emerald-900">
@@ -619,17 +660,22 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                         <span class="font-mono text-[11px] text-stone-500">
                           {r.regNo || r.id}
                         </span>
-                        <span class="rounded-full bg-emerald-700 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
-                          🏛️ जिला स्वीकृत
+                        <span class="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                          <Landmark size={11} class="shrink-0" aria-hidden="true" />
+                          <span>जिला स्वीकृत</span>
                         </span>
                       </div>
                       <Show when={isMaster()}>
                         <button
                           type="button"
                           onClick={() => setDistrictSanctionFlag([r.id], false)}
-                          class="cursor-pointer rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-emerald-800"
+                          class="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-emerald-800"
                         >
-                          ✅ स्वीकृत • ↩ हटाएं
+                          <CircleCheck size={13} class="shrink-0" aria-hidden="true" />
+                          <span>स्वीकृत</span>
+                          <span aria-hidden="true">•</span>
+                          <Undo2 size={12} class="shrink-0" aria-hidden="true" />
+                          <span>हटाएं</span>
                         </button>
                       </Show>
                     </div>
@@ -639,8 +685,9 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                     </div>
                     <Show when={(r.activityLog?.length ?? 0) > 0}>
                       <details class="mt-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-[11px]">
-                        <summary class="cursor-pointer font-extrabold text-stone-700">
-                          📜 कार्य इतिहास ({r.activityLog?.length})
+                        <summary class="inline-flex cursor-pointer items-center gap-1.5 font-extrabold text-stone-700">
+                          <History size={12} class="shrink-0 text-stone-600" aria-hidden="true" />
+                          <span>कार्य इतिहास ({r.activityLog?.length})</span>
                         </summary>
                         <div class="mt-1 space-y-1">
                           <For each={[...(r.activityLog ?? [])].reverse()}>

@@ -1,5 +1,15 @@
 import { Show, createEffect, createSignal, createUniqueId, type JSX } from "solid-js";
 import {
+  Check,
+  CircleCheck,
+  ClipboardList,
+  FileDown,
+  FilePenLine,
+  RefreshCw,
+  Save,
+  X,
+} from "lucide-solid";
+import {
   closeSanctionModal,
   portalState,
   saveSanctionModalDetails,
@@ -98,10 +108,10 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
     if (!saved) return;
     closeSanctionModal();
     if (shouldMarkEligible) {
-      showToast(`✅ ${saved.name || saved.regNo} — योग्य व स्वीकृति विवरण सेव हो गया!`);
+      showToast(`${saved.name || saved.regNo} — योग्य व स्वीकृति विवरण सेव हो गया!`);
     } else {
       showToast(
-        `💾 ${saved.name || saved.regNo} — विवरण बिना स्टेटस बदले सेव हो गया!`,
+        `${saved.name || saved.regNo} — विवरण बिना स्टेटस बदले सेव हो गया!`,
       );
     }
     if (andPrint) {
@@ -116,12 +126,27 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
           <div class="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-2xl">
             <div class="flex items-center justify-between border-b border-stone-200 bg-emerald-900 px-6 py-4 text-white">
               <div>
-                <h3 class="text-base font-extrabold">
-                  {portalState.sanctionModal.markEligible
-                    ? "✓ योग्य सत्यापन एवं स्वीकृति प्रपत्र विवरण (Optional)"
-                    : rec().status === "pending"
-                      ? "📝 लंबित लाभुक विवरण भरें (बिना मार्क किए सेव)"
-                      : "📋 लाभुक आधार / खाता-खेसरा / चौहद्दी विवरण"}
+                <h3 class="flex items-center gap-1.5 text-base font-extrabold">
+                  <Show
+                    when={portalState.sanctionModal.markEligible}
+                    fallback={
+                      <Show
+                        when={rec().status === "pending"}
+                        fallback={<ClipboardList size={16} class="shrink-0" aria-hidden="true" />}
+                      >
+                        <FilePenLine size={16} class="shrink-0" aria-hidden="true" />
+                      </Show>
+                    }
+                  >
+                    <CircleCheck size={16} class="shrink-0" aria-hidden="true" />
+                  </Show>
+                  <span>
+                    {portalState.sanctionModal.markEligible
+                      ? "योग्य सत्यापन एवं स्वीकृति प्रपत्र विवरण (Optional)"
+                      : rec().status === "pending"
+                        ? "लंबित लाभुक विवरण भरें (बिना मार्क किए सेव)"
+                        : "लाभुक आधार / खाता-खेसरा / चौहद्दी विवरण"}
+                  </span>
                 </h3>
                 <p class="text-xs text-emerald-100">
                   {portalState.sanctionModal.markEligible
@@ -135,7 +160,7 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
                 onClick={closeSanctionModal}
                 class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white/15 text-sm font-bold text-white hover:bg-white/25"
               >
-                ✕
+                <X size={16} aria-hidden="true" />
               </button>
             </div>
 
@@ -182,9 +207,10 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
                       type="button"
                       onClick={handleCalcTruePriority}
                       title="पंचायत एवं कोटि की सूची से वास्तविक क्रम निकालें"
-                      class="cursor-pointer rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-950 hover:bg-amber-200"
+                      class="inline-flex cursor-pointer items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-950 hover:bg-amber-200"
                     >
-                      🔄 क्रम
+                      <RefreshCw size={10} class="shrink-0" aria-hidden="true" />
+                      <span>क्रम</span>
                     </button>
                   </div>
                   <input
@@ -327,18 +353,20 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
                     <button
                       type="button"
                       onClick={() => submitDetails(false, true)}
-                      class="min-h-10 cursor-pointer rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-extrabold text-emerald-900 transition hover:bg-emerald-700 hover:text-white"
+                      class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-extrabold text-emerald-900 transition hover:bg-emerald-700 hover:text-white"
                     >
-                      ✓ सेव + योग्य मार्क करें
+                      <Check size={14} strokeWidth={2.5} class="shrink-0" aria-hidden="true" />
+                      <span>सेव + योग्य मार्क करें</span>
                     </button>
                   }
                 >
                   <button
                     type="button"
                     onClick={() => submitDetails(true)}
-                    class="min-h-10 cursor-pointer rounded-xl bg-amber-500 px-4 text-xs font-extrabold text-stone-950 shadow-sm hover:bg-amber-400"
+                    class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-amber-500 px-4 text-xs font-extrabold text-stone-950 shadow-sm hover:bg-amber-400"
                   >
-                    💾 योग्य सेव करें और PDF डाउनलोड करें
+                    <FileDown size={14} class="shrink-0" aria-hidden="true" />
+                    <span>योग्य सेव करें और PDF डाउनलोड करें</span>
                   </button>
                 </Show>
                 <div class="flex items-center gap-2">
@@ -351,13 +379,21 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
                   </button>
                   <button
                     type="submit"
-                    class="min-h-10 cursor-pointer rounded-xl bg-emerald-800 px-5 text-xs font-extrabold text-white hover:bg-emerald-900"
+                    class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-800 px-5 text-xs font-extrabold text-white hover:bg-emerald-900"
                   >
-                    {portalState.sanctionModal.markEligible
-                      ? "✓ योग्य सेव करें"
-                      : rec().status === "pending"
-                        ? "💾 विवरण सेव करें (लंबित ही रखें)"
-                        : "💾 विवरण अपडेट करें"}
+                    <Show
+                      when={portalState.sanctionModal.markEligible}
+                      fallback={<Save size={14} class="shrink-0" aria-hidden="true" />}
+                    >
+                      <Check size={14} strokeWidth={2.5} class="shrink-0" aria-hidden="true" />
+                    </Show>
+                    <span>
+                      {portalState.sanctionModal.markEligible
+                        ? "योग्य सेव करें"
+                        : rec().status === "pending"
+                          ? "विवरण सेव करें (लंबित ही रखें)"
+                          : "विवरण अपडेट करें"}
+                    </span>
                   </button>
                 </div>
               </div>

@@ -1,5 +1,31 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import {
+  BadgeCheck,
+  Check,
+  ChevronDown,
+  CirclePause,
+  ClipboardCheck,
+  ClipboardList,
+  Clock,
+  Compass,
+  CreditCard,
+  ExternalLink,
+  FilePenLine,
+  FileText,
+  FileX2,
+  Landmark,
+  LoaderCircle,
+  Pencil,
+  Phone,
+  PlaneTakeoff,
+  Send,
+  Sparkles,
+  TriangleAlert,
+  Undo2,
+  Wheat,
+  X,
+} from "lucide-solid";
+import {
   clearRecordJobCard,
   getVbgramgUrlForRecord,
   holdRecordFromDrda,
@@ -174,52 +200,63 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
             </span>
 
             <Show when={r().status === "eligible"}>
-              <span class="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
-                ✓ योग्य
+              <span class="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
+                <Check size={11} strokeWidth={2.7} class="shrink-0" aria-hidden="true" />
+                <span>योग्य</span>
               </span>
             </Show>
             <Show when={r().status === "ineligible"}>
-              <span class="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-extrabold text-rose-800">
-                ✕ अयोग्य
+              <span class="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-extrabold text-rose-800">
+                <X size={11} strokeWidth={2.7} class="shrink-0" aria-hidden="true" />
+                <span>अयोग्य</span>
               </span>
             </Show>
             <Show when={r().status === "migrated"}>
-              <span class="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-800">
-                ✈ अस्थाई पलायन
+              <span class="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-800">
+                <PlaneTakeoff size={11} class="shrink-0" aria-hidden="true" />
+                <span>अस्थाई पलायन</span>
               </span>
             </Show>
             <Show when={r().status === "pending"}>
-              <span class="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-800">
-                ⏳ लंबित
+              <span class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-800">
+                <Clock size={11} class="shrink-0" aria-hidden="true" />
+                <span>लंबित</span>
               </span>
             </Show>
 
             <Show when={r().sentToDrda && !r().districtSanctioned}>
-              <span class="rounded-full border border-purple-300 bg-purple-100 px-2.5 py-0.5 text-[11px] font-extrabold text-purple-900">
-                📤 Sent to DRDA{r().drdaSentDate ? ` (${r().drdaSentDate})` : ""}
+              <span class="inline-flex items-center gap-1 rounded-full border border-purple-300 bg-purple-100 px-2.5 py-0.5 text-[11px] font-extrabold text-purple-900">
+                <Send size={11} class="shrink-0" aria-hidden="true" />
+                <span>Sent to DRDA{r().drdaSentDate ? ` (${r().drdaSentDate})` : ""}</span>
               </span>
             </Show>
             <Show when={!r().sentToDrda && r().holdFromDrda}>
-              <span class="rounded-full border border-orange-300 bg-orange-100 px-2.5 py-0.5 text-[11px] font-extrabold text-orange-900">
-                ⏸ Hold{r().holdReason ? `: ${r().holdReason}` : ""}
+              <span class="inline-flex items-center gap-1 rounded-full border border-orange-300 bg-orange-100 px-2.5 py-0.5 text-[11px] font-extrabold text-orange-900">
+                <CirclePause size={11} class="shrink-0" aria-hidden="true" />
+                <span>Hold{r().holdReason ? `: ${r().holdReason}` : ""}</span>
               </span>
             </Show>
             <Show when={grStatusUp() === "GREEN"}>
-              <span class="rounded-full border border-emerald-300 bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-900">
-                🟢 Green
+              <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-900">
+                <span aria-hidden="true" class="h-2 w-2 shrink-0 rounded-full bg-emerald-600" />
+                <span>Green</span>
               </span>
             </Show>
             <Show when={grStatusUp() === "RED"}>
-              <span class="rounded-full border border-rose-300 bg-rose-100 px-2.5 py-0.5 text-[11px] font-extrabold text-rose-900">
-                🔴 Red
+              <span class="inline-flex items-center gap-1.5 rounded-full border border-rose-300 bg-rose-100 px-2.5 py-0.5 text-[11px] font-extrabold text-rose-900">
+                <span aria-hidden="true" class="h-2 w-2 shrink-0 rounded-full bg-rose-600" />
+                <span>Red</span>
               </span>
             </Show>
             <Show when={r().updatedBy}>
-              <span class="rounded-md bg-stone-100 px-2 py-0.5 text-[10px] font-bold text-stone-700">
-                ✏️ अपडेट: {r().updatedBy}
-                {r().verifiedDate
-                  ? ` (${r().verifiedDate}${r().updatedTime ? `, ${r().updatedTime}` : ""})`
-                  : ""}
+              <span class="inline-flex items-center gap-1 rounded-md bg-stone-100 px-2 py-0.5 text-[10px] font-bold text-stone-700">
+                <Pencil size={10} class="shrink-0" aria-hidden="true" />
+                <span>
+                  अपडेट: {r().updatedBy}
+                  {r().verifiedDate
+                    ? ` (${r().verifiedDate}${r().updatedTime ? `, ${r().updatedTime}` : ""})`
+                    : ""}
+                </span>
               </span>
             </Show>
           </div>
@@ -228,7 +265,13 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
             पिता/पति: <strong class="text-stone-800">{r().father || "-"}</strong> •{" "}
             <strong class="text-emerald-900">{r().panchayat}</strong>
             {r().village ? ` (${r().village})` : ""}
-            {r().mobile ? ` • 📞 ${r().mobile}` : ""}
+            <Show when={r().mobile}>
+              {" • "}
+              <span class="inline-flex items-center gap-1 align-baseline">
+                <Phone size={11} class="shrink-0 text-stone-500" aria-hidden="true" />
+                <span>{r().mobile}</span>
+              </span>
+            </Show>
           </div>
           <Show
             when={
@@ -242,13 +285,15 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
           >
             <div class="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px] font-bold text-stone-700">
               <Show when={r().aadhaarNo}>
-                <span class="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-emerald-900">
-                  🆔 आधार: {r().aadhaarNo}
+                <span class="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-emerald-900">
+                  <CreditCard size={11} class="shrink-0" aria-hidden="true" />
+                  <span>आधार: {r().aadhaarNo}</span>
                 </span>
               </Show>
               <Show when={r().khataKhesra}>
-                <span class="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-sky-900">
-                  🌾 खाता/खेसरा: {r().khataKhesra}
+                <span class="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-sky-900">
+                  <Wheat size={11} class="shrink-0" aria-hidden="true" />
+                  <span>खाता/खेसरा: {r().khataKhesra}</span>
                 </span>
               </Show>
               <Show
@@ -259,9 +304,12 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                   r().chauhaddiWest
                 }
               >
-                <span class="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-950">
-                  🧭 चौहद्दी: उ-{r().chauhaddiNorth || "-"} / द-{r().chauhaddiSouth || "-"} / पू-
-                  {r().chauhaddiEast || "-"} / प-{r().chauhaddiWest || "-"}
+                <span class="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-950">
+                  <Compass size={11} class="shrink-0" aria-hidden="true" />
+                  <span>
+                    चौहद्दी: उ-{r().chauhaddiNorth || "-"} / द-{r().chauhaddiSouth || "-"} / पू-
+                    {r().chauhaddiEast || "-"} / प-{r().chauhaddiWest || "-"}
+                  </span>
                 </span>
               </Show>
             </div>
@@ -274,26 +322,34 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
               type="button"
               disabled={Boolean(props.pdfBusy)}
               onClick={() => props.onPrintThreePageForm(r().id)}
-              class="min-h-9 cursor-pointer rounded-xl bg-purple-800 px-3.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-purple-900 disabled:cursor-wait disabled:opacity-65"
+              class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-purple-800 px-3.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-purple-900 disabled:cursor-wait disabled:opacity-65"
             >
-              {props.pdfBusy ? "⏳ PDF बन रहा..." : "📄 3-पेज फॉर्म PDF"}
+              <Show
+                when={props.pdfBusy}
+                fallback={<FileText size={13} class="shrink-0" aria-hidden="true" />}
+              >
+                <LoaderCircle size={13} class="shrink-0 animate-spin" aria-hidden="true" />
+              </Show>
+              <span>{props.pdfBusy ? "PDF बन रहा..." : "3-पेज फॉर्म PDF"}</span>
             </button>
             <Show when={isMaster()}>
               <button
                 type="button"
                 onClick={() => setDistrictSanctionFlag([r().id], true)}
-                class="min-h-9 cursor-pointer rounded-xl bg-emerald-700 px-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-emerald-800"
+                class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-emerald-800"
               >
-                🏛️ जिला स्वीकृत मार्क करें
+                <Landmark size={13} class="shrink-0" aria-hidden="true" />
+                <span>जिला स्वीकृत मार्क करें</span>
               </button>
             </Show>
             <Show when={isSuper()}>
               <button
                 type="button"
                 onClick={() => rollbackRecordFromDrda(r().id)}
-                class="min-h-9 cursor-pointer rounded-xl border border-amber-400 bg-amber-50 px-3 text-xs font-extrabold text-amber-950 transition hover:bg-amber-200"
+                class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400 bg-amber-50 px-3 text-xs font-extrabold text-amber-950 transition hover:bg-amber-200"
               >
-                ↩ DRDA से वापस लाएं
+                <Undo2 size={13} class="shrink-0" aria-hidden="true" />
+                <span>DRDA से वापस लाएं</span>
               </button>
             </Show>
           </div>
@@ -307,9 +363,10 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                 <button
                   type="button"
                   onClick={() => openSanctionModal(r().id)}
-                  class="min-h-9 cursor-pointer rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-950 transition hover:bg-emerald-100"
+                  class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-950 transition hover:bg-emerald-100"
                 >
-                  📋 आधार / चौहद्दी विवरण
+                  <ClipboardList size={13} class="shrink-0" aria-hidden="true" />
+                  <span>आधार / चौहद्दी विवरण</span>
                 </button>
                 <Show when={r().status === "eligible"}>
                   <Show
@@ -322,16 +379,18 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                             <button
                               type="button"
                               onClick={() => void sendRecordsToDrda([r()])}
-                              class="min-h-9 cursor-pointer rounded-xl bg-purple-700 px-3 text-xs font-extrabold text-white shadow-xs transition hover:bg-purple-800"
+                              class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-purple-700 px-3 text-xs font-extrabold text-white shadow-xs transition hover:bg-purple-800"
                             >
-                              📤 Sent to DRDA
+                              <Send size={13} class="shrink-0" aria-hidden="true" />
+                              <span>Sent to DRDA</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => holdRecordFromDrda(r().id)}
-                              class="min-h-9 cursor-pointer rounded-xl border border-orange-300 bg-orange-50 px-3 text-xs font-extrabold text-orange-900 transition hover:bg-orange-200"
+                              class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-orange-300 bg-orange-50 px-3 text-xs font-extrabold text-orange-900 transition hover:bg-orange-200"
                             >
-                              ⏸ Hold करें
+                              <CirclePause size={13} class="shrink-0" aria-hidden="true" />
+                              <span>Hold करें</span>
                             </button>
                           </>
                         }
@@ -339,24 +398,27 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                         <button
                           type="button"
                           onClick={() => releaseRecordFromHold(r().id)}
-                          class="min-h-9 cursor-pointer rounded-xl bg-emerald-700 px-3 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-800"
+                          class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-800"
                         >
-                          ↩ सत्यापित में वापस लाएं
+                          <Undo2 size={13} class="shrink-0" aria-hidden="true" />
+                          <span>सत्यापित में वापस लाएं</span>
                         </button>
                       </Show>
                     }
                   >
-                    <span class="inline-flex min-h-9 items-center rounded-xl border border-purple-300 bg-purple-100 px-3 text-xs font-extrabold text-purple-900">
-                      📤 DRDA भेजा जा चुका
+                    <span class="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-purple-300 bg-purple-100 px-3 text-xs font-extrabold text-purple-900">
+                      <Send size={13} class="shrink-0" aria-hidden="true" />
+                      <span>DRDA भेजा जा चुका</span>
                     </span>
                   </Show>
                 </Show>
                 <button
                   type="button"
                   onClick={() => updateRecordStatus(r().id, "pending")}
-                  class="min-h-9 cursor-pointer rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-extrabold text-amber-900 transition hover:bg-amber-200"
+                  class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-extrabold text-amber-900 transition hover:bg-amber-200"
                 >
-                  ↩ लंबित में भेजें
+                  <Undo2 size={13} class="shrink-0" aria-hidden="true" />
+                  <span>लंबित में भेजें</span>
                 </button>
               </div>
             }
@@ -366,30 +428,34 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                 type="button"
                 onClick={() => openSanctionModal(r().id, false, draftRemarks())}
                 title="योग्य, अयोग्य या पलायन मार्क किए बिना आधार, मोबाइल, खाता-खेसरा व चौहद्दी विवरण भरें"
-                class="min-h-9 cursor-pointer rounded-xl border border-sky-300 bg-sky-50 px-3 text-xs font-extrabold text-sky-900 transition hover:bg-sky-700 hover:text-white"
+                class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 text-xs font-extrabold text-sky-900 transition hover:bg-sky-700 hover:text-white"
               >
-                📝 विवरण भरें
+                <FilePenLine size={13} class="shrink-0" aria-hidden="true" />
+                <span>विवरण भरें</span>
               </button>
               <button
                 type="button"
                 onClick={() => updateRecordStatus(r().id, "eligible", draftRemarks())}
-                class="min-h-9 cursor-pointer rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-900 transition hover:bg-emerald-700 hover:text-white"
+                class="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-900 transition hover:bg-emerald-700 hover:text-white"
               >
-                ✓ योग्य
+                <Check size={13} strokeWidth={2.6} class="shrink-0" aria-hidden="true" />
+                <span>योग्य</span>
               </button>
               <button
                 type="button"
                 onClick={() => updateRecordStatus(r().id, "ineligible", draftRemarks())}
-                class="min-h-9 cursor-pointer rounded-xl border border-rose-300 bg-rose-50 px-3 text-xs font-extrabold text-rose-900 transition hover:bg-rose-700 hover:text-white"
+                class="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-3 text-xs font-extrabold text-rose-900 transition hover:bg-rose-700 hover:text-white"
               >
-                ✕ अयोग्य
+                <X size={13} strokeWidth={2.6} class="shrink-0" aria-hidden="true" />
+                <span>अयोग्य</span>
               </button>
               <button
                 type="button"
                 onClick={() => updateRecordStatus(r().id, "migrated", draftRemarks())}
-                class="min-h-9 cursor-pointer rounded-xl border border-indigo-300 bg-indigo-50 px-3 text-xs font-extrabold text-indigo-900 transition hover:bg-indigo-700 hover:text-white"
+                class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3 text-xs font-extrabold text-indigo-900 transition hover:bg-indigo-700 hover:text-white"
               >
-                ✈ पलायन
+                <PlaneTakeoff size={13} class="shrink-0" aria-hidden="true" />
+                <span>पलायन</span>
               </button>
             </div>
           </Show>
@@ -409,11 +475,12 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
           >
             <Show when={r().eligSanctionNote}>
               <div
-                class={`mb-1 font-extrabold ${
+                class={`mb-1 flex items-center gap-1.5 font-extrabold ${
                   grStatusUp() === "GREEN" ? "text-emerald-900" : "text-rose-900"
                 }`}
               >
-                📌 Sanction Eligibility: {r().eligSanctionNote}
+                <BadgeCheck size={12} class="shrink-0" aria-hidden="true" />
+                <span>Sanction Eligibility: {r().eligSanctionNote}</span>
               </div>
             </Show>
             <Show when={checklistPairs().length > 0}>
@@ -512,17 +579,22 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                 />
                 <span>अस्वीकृति प्रपत्र हेतु चुनें</span>
               </label>
-              <span class="font-extrabold text-rose-950">🚫 अस्वीकृति प्रपत्र:</span>
+              <span class="inline-flex items-center gap-1 font-extrabold text-rose-950">
+                <FileX2 size={12} class="shrink-0 text-rose-700" aria-hidden="true" />
+                <span>अस्वीकृति प्रपत्र:</span>
+              </span>
               <Show
                 when={r().rejectionExported}
                 fallback={
-                  <span class="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-950">
-                    🆕 नया अयोग्य (अभी डाउनलोड नहीं)
+                  <span class="inline-flex items-center gap-1 rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-950">
+                    <Sparkles size={10} class="shrink-0" aria-hidden="true" />
+                    <span>नया अयोग्य (अभी डाउनलोड नहीं)</span>
                   </span>
                 }
               >
-                <span class="rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-bold text-stone-700">
-                  ✓ अस्वीकृति प्रपत्र डाउनलोड हो चुका
+                <span class="inline-flex items-center gap-1 rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-bold text-stone-700">
+                  <Check size={10} strokeWidth={2.7} class="shrink-0" aria-hidden="true" />
+                  <span>अस्वीकृति प्रपत्र डाउनलोड हो चुका</span>
                 </span>
               </Show>
             </div>
@@ -560,19 +632,24 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                     <span>प्रपत्र / DRDA हेतु चुनें</span>
                   </label>
                 </Show>
-                <span class="font-extrabold text-emerald-950">📋 स्वीकृति प्रपत्र विवरण:</span>
+                <span class="inline-flex items-center gap-1 font-extrabold text-emerald-950">
+                  <ClipboardCheck size={12} class="shrink-0 text-emerald-700" aria-hidden="true" />
+                  <span>स्वीकृति प्रपत्र विवरण:</span>
+                </span>
                 <Show
                   when={r().sanctionExported}
                   fallback={
                     <Show when={r().status === "eligible"}>
-                      <span class="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-950">
-                        🆕 नया (अभी डाउनलोड नहीं)
+                      <span class="inline-flex items-center gap-1 rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-950">
+                        <Sparkles size={10} class="shrink-0" aria-hidden="true" />
+                        <span>नया (अभी डाउनलोड नहीं)</span>
                       </span>
                     </Show>
                   }
                 >
-                  <span class="rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-bold text-stone-700">
-                    ✓ प्रपत्र डाउनलोड हो चुका
+                  <span class="inline-flex items-center gap-1 rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-bold text-stone-700">
+                    <Check size={10} strokeWidth={2.7} class="shrink-0" aria-hidden="true" />
+                    <span>प्रपत्र डाउनलोड हो चुका</span>
                   </span>
                 </Show>
                 <Show when={r().priorityOrder}>
@@ -623,9 +700,10 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
               <button
                 type="button"
                 onClick={() => openSanctionModal(r().id)}
-                class="cursor-pointer rounded-lg border border-emerald-400 bg-white px-2.5 py-1 text-[11px] font-extrabold text-emerald-950 shadow-xs hover:bg-emerald-100"
+                class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-400 bg-white px-2.5 py-1 text-[11px] font-extrabold text-emerald-950 shadow-xs hover:bg-emerald-100"
               >
-                ✏️ आधार / चौहद्दी भरें
+                <Pencil size={11} class="shrink-0" aria-hidden="true" />
+                <span>आधार / चौहद्दी भरें</span>
               </button>
             </Show>
           </div>
@@ -654,11 +732,13 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                 rel="noopener noreferrer"
                 class="inline-flex min-h-8 items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100"
               >
-                🔗 VB-G RAM G
+                <ExternalLink size={12} class="shrink-0" aria-hidden="true" />
+                <span>VB-G RAM G</span>
               </a>
               <Show when={!jcValidation().valid}>
-                <span class="rounded-lg bg-rose-100 px-2 py-0.5 text-[11px] font-extrabold text-rose-800">
-                  {jcValidation().message}
+                <span class="inline-flex items-center gap-1 rounded-lg bg-rose-100 px-2 py-0.5 text-[11px] font-extrabold text-rose-800">
+                  <TriangleAlert size={11} class="shrink-0" aria-hidden="true" />
+                  <span>{jcValidation().message}</span>
                 </span>
               </Show>
             </div>
@@ -686,7 +766,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                   onClick={() => setDropdownOpen((v) => !v)}
                   class="flex min-h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-r-xl border border-l-0 border-stone-300 bg-stone-100 text-xs font-extrabold text-stone-700 hover:bg-stone-200"
                 >
-                  ▾
+                  <ChevronDown size={14} class="shrink-0" aria-hidden="true" />
                 </button>
               </div>
 
@@ -708,7 +788,10 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                         onClick={() => pickJcOption(prefObj().prefix, true)}
                         class="flex w-full cursor-pointer items-center justify-between border-b border-sky-100 bg-sky-50/80 px-3 py-2 text-left text-[11px] font-extrabold text-sky-900 hover:bg-sky-100"
                       >
-                        <span>✨ ग्राम कोड ऑटो-फिल: {prefObj().prefix}</span>
+                        <span class="inline-flex items-center gap-1">
+                          <Sparkles size={12} class="shrink-0 text-sky-700" aria-hidden="true" />
+                          <span>ग्राम कोड ऑटो-फिल: {prefObj().prefix}</span>
+                        </span>
                         <span class="rounded bg-white px-1.5 py-0.5 text-[10px]">नंबर लिखें</span>
                       </button>
                     </Show>
@@ -751,9 +834,9 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                 type="button"
                 aria-label="जॉब कार्ड हटाएं"
                 onClick={() => clearRecordJobCard(r().id)}
-                class="min-h-9 cursor-pointer rounded-xl border border-rose-200 bg-rose-50 px-2.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                class="inline-flex min-h-9 cursor-pointer items-center justify-center rounded-xl border border-rose-200 bg-rose-50 px-2.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
               >
-                ✕
+                <X size={14} strokeWidth={2.5} aria-hidden="true" />
               </button>
             </Show>
             <a
@@ -762,7 +845,8 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
               rel="noopener noreferrer"
               class="inline-flex min-h-9 items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100"
             >
-              🔗 VB-G RAM G
+              <ExternalLink size={12} class="shrink-0" aria-hidden="true" />
+              <span>VB-G RAM G</span>
             </a>
             <Show when={!hasJc() && prefObj().isVillageExact}>
               <span class="rounded-lg bg-sky-100 px-2 py-0.5 text-[11px] font-extrabold text-sky-900">
@@ -770,8 +854,9 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
               </span>
             </Show>
             <Show when={!jcValidation().valid}>
-              <span class="rounded-lg bg-rose-100 px-2 py-0.5 text-[11px] font-extrabold text-rose-800">
-                {jcValidation().message}
+              <span class="inline-flex items-center gap-1 rounded-lg bg-rose-100 px-2 py-0.5 text-[11px] font-extrabold text-rose-800">
+                <TriangleAlert size={11} class="shrink-0" aria-hidden="true" />
+                <span>{jcValidation().message}</span>
               </span>
             </Show>
           </div>

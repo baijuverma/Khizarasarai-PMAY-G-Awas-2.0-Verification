@@ -1,5 +1,21 @@
 import { For, Show, createMemo, createSignal, type JSX } from "solid-js";
 import {
+  ArrowRight,
+  Building2,
+  Check,
+  Crown,
+  Eye,
+  EyeOff,
+  Link2,
+  PenTool,
+  Save,
+  Settings,
+  ShieldCheck,
+  UserCheck,
+  Users,
+  X,
+} from "lucide-solid";
+import {
   portalState,
   saveStateToLocal,
   scheduleFirebaseMetaPush,
@@ -123,7 +139,7 @@ export function MasterSetupModal(): JSX.Element {
         setPortalState("sahayaks", (s) => s.id === sid, "signature", dataUrl);
       }
       persistMeta();
-      showToast("✍️ डिजिटल हस्ताक्षर सुरक्षित सेव हो गया!");
+      showToast("डिजिटल हस्ताक्षर सुरक्षित सेव हो गया!");
     });
   };
 
@@ -133,8 +149,9 @@ export function MasterSetupModal(): JSX.Element {
         <div class="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-2xl">
           <div class="flex items-center justify-between border-b border-stone-200 bg-stone-50 px-6 py-4">
             <div>
-              <h3 class="text-base font-extrabold text-stone-900">
-                ⚙️ मास्टर एडमिन सेटअप — सहायक, पंचायत व PIN
+              <h3 class="flex items-center gap-1.5 text-base font-extrabold text-stone-900">
+                <Settings size={16} class="shrink-0 text-stone-700" aria-hidden="true" />
+                <span>मास्टर एडमिन सेटअप — सहायक, पंचायत व PIN</span>
               </h3>
               <p class="text-xs text-stone-500">
                 यहाँ किए गए बदलाव तुरंत Firebase Live के ज़रिए सभी डिवाइस पर लागू होंगे
@@ -146,7 +163,7 @@ export function MasterSetupModal(): JSX.Element {
               onClick={() => setPortalState("setupModalOpen", false)}
               class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-stone-200 text-sm font-bold text-stone-700 hover:bg-stone-300"
             >
-              ✕
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
 
@@ -154,24 +171,26 @@ export function MasterSetupModal(): JSX.Element {
             <button
               type="button"
               onClick={() => setSubtab("sahayak")}
-              class={`cursor-pointer rounded-xl px-3.5 py-2 transition ${
+              class={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 transition ${
                 subtab() === "sahayak"
                   ? "bg-emerald-800 text-white"
                   : "bg-stone-100 text-stone-700 hover:bg-stone-200"
               }`}
             >
-              👷 सहायक प्रभार व PIN
+              <UserCheck size={14} class="shrink-0" aria-hidden="true" />
+              <span>सहायक प्रभार व PIN</span>
             </button>
             <button
               type="button"
               onClick={() => setSubtab("panchayat")}
-              class={`cursor-pointer rounded-xl px-3.5 py-2 transition ${
+              class={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 transition ${
                 subtab() === "panchayat"
                   ? "bg-emerald-800 text-white"
                   : "bg-stone-100 text-stone-700 hover:bg-stone-200"
               }`}
             >
-              🏘️ पंचायत लिंक एवं ग्राम जॉब कार्ड कोड
+              <Building2 size={14} class="shrink-0" aria-hidden="true" />
+              <span>पंचायत लिंक एवं ग्राम जॉब कार्ड कोड</span>
             </button>
           </div>
 
@@ -181,8 +200,9 @@ export function MasterSetupModal(): JSX.Element {
               fallback={
                 <div class="space-y-6">
                   <div>
-                    <h4 class="mb-2 text-xs font-extrabold text-stone-900">
-                      🔗 पंचायतवार 3-अंकीय कोड व VB-G RAM G डायरेक्ट रजिस्टर लिंक
+                    <h4 class="mb-2 flex items-center gap-1.5 text-xs font-extrabold text-stone-900">
+                      <Link2 size={14} class="shrink-0 text-emerald-700" aria-hidden="true" />
+                      <span>पंचायतवार 3-अंकीय कोड व VB-G RAM G डायरेक्ट रजिस्टर लिंक</span>
                     </h4>
                     <div class="space-y-2">
                       <For each={portalState.masterPanchayats}>
@@ -236,8 +256,9 @@ export function MasterSetupModal(): JSX.Element {
                   </div>
 
                   <div>
-                    <h4 class="mb-1 text-xs font-extrabold text-stone-900">
-                      🏘️ ग्रामवार 8-अंकीय जॉब कार्ड प्रीफ़िक्स (ऑटो-फ़िल एवं क्रॉस-वेरिफ़िकेशन)
+                    <h4 class="mb-1 flex items-center gap-1.5 text-xs font-extrabold text-stone-900">
+                      <Building2 size={14} class="shrink-0 text-emerald-700" aria-hidden="true" />
+                      <span>ग्रामवार 8-अंकीय जॉब कार्ड प्रीफ़िक्स (ऑटो-फ़िल एवं क्रॉस-वेरिफ़िकेशन)</span>
                     </h4>
                     <div class="max-h-72 space-y-2 overflow-y-auto pr-1">
                       <For each={villageRows()}>
@@ -254,7 +275,11 @@ export function MasterSetupModal(): JSX.Element {
                             <div class="grid grid-cols-1 gap-2 rounded-xl border border-stone-200 bg-white p-2.5 sm:grid-cols-12">
                               <div class="flex items-center text-xs font-bold text-stone-800 sm:col-span-5">
                                 <span class="text-emerald-900">{item.gp}</span>
-                                <span class="mx-1.5 text-stone-400">→</span>
+                                <ArrowRight
+                                  size={12}
+                                  class="mx-1.5 shrink-0 text-stone-400"
+                                  aria-hidden="true"
+                                />
                                 <span>{item.vil}</span>
                               </div>
                               <div class="sm:col-span-7">
@@ -284,8 +309,9 @@ export function MasterSetupModal(): JSX.Element {
               <div class="space-y-6">
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div class="rounded-2xl border border-amber-300 bg-amber-50/80 p-4">
-                    <div class="text-xs font-extrabold text-amber-950">
-                      👑 सुपर मास्टर अथॉरिटी PIN
+                    <div class="flex items-center gap-1.5 text-xs font-extrabold text-amber-950">
+                      <Crown size={14} class="shrink-0 text-amber-600" aria-hidden="true" />
+                      <span>सुपर मास्टर अथॉरिटी PIN</span>
                     </div>
                     <p class="mt-0.5 text-[11px] text-amber-800">
                       पूर्ण नियंत्रण (PIN/सेटअप/डेटा) केवल आपके पास
@@ -302,7 +328,10 @@ export function MasterSetupModal(): JSX.Element {
                   </div>
 
                   <div class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
-                    <div class="text-xs font-extrabold text-emerald-950">🛡️ फ्रंट मास्टर PIN</div>
+                    <div class="flex items-center gap-1.5 text-xs font-extrabold text-emerald-950">
+                      <ShieldCheck size={14} class="shrink-0 text-emerald-700" aria-hidden="true" />
+                      <span>फ्रंट मास्टर PIN</span>
+                    </div>
                     <p class="mt-0.5 text-[11px] text-emerald-800">
                       सामान्य मास्टर व्यू व रिपोर्ट देखने के लिए
                     </p>
@@ -318,7 +347,10 @@ export function MasterSetupModal(): JSX.Element {
                   </div>
 
                   <div class="rounded-2xl border border-sky-200 bg-sky-50/70 p-4">
-                    <div class="text-xs font-extrabold text-sky-950">👁️ पब्लिक व्यू PIN</div>
+                    <div class="flex items-center gap-1.5 text-xs font-extrabold text-sky-950">
+                      <Eye size={14} class="shrink-0 text-sky-700" aria-hidden="true" />
+                      <span>पब्लिक व्यू PIN</span>
+                    </div>
                     <p class="mt-0.5 text-[11px] text-sky-800">पब्लिक लॉगिन पासवर्ड यहाँ से बदलें</p>
                     <input
                       type="text"
@@ -340,8 +372,9 @@ export function MasterSetupModal(): JSX.Element {
                   }`}
                 >
                   <div>
-                    <div class="text-xs font-extrabold text-stone-900">
-                      👁️ सहायक लॉगिन पर प्रपत्र PDF / Excel / डाउनलोड टैब स्थिति:{" "}
+                    <div class="flex flex-wrap items-center gap-1.5 text-xs font-extrabold text-stone-900">
+                      <Eye size={14} class="shrink-0 text-emerald-700" aria-hidden="true" />
+                      <span>सहायक लॉगिन पर प्रपत्र PDF / Excel / डाउनलोड टैब स्थिति:</span>
                       <span
                         class={
                           portalState.showSahayakActionTabs ? "text-emerald-800" : "text-rose-700"
@@ -362,15 +395,23 @@ export function MasterSetupModal(): JSX.Element {
                       setPortalState("showSahayakActionTabs", !portalState.showSahayakActionTabs);
                       persistMeta();
                     }}
-                    class={`min-h-10 cursor-pointer rounded-xl px-4 text-xs font-extrabold text-white shadow-sm transition ${
+                    class={`inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold text-white shadow-sm transition ${
                       portalState.showSahayakActionTabs
                         ? "bg-rose-700 hover:bg-rose-800"
                         : "bg-emerald-800 hover:bg-emerald-900"
                     }`}
                   >
-                    {portalState.showSahayakActionTabs
-                      ? "🙈 सहायक से टैब Hide करें"
-                      : "👁️ सहायक के लिए टैब Unhide करें"}
+                    <Show
+                      when={portalState.showSahayakActionTabs}
+                      fallback={<Eye size={14} class="shrink-0" aria-hidden="true" />}
+                    >
+                      <EyeOff size={14} class="shrink-0" aria-hidden="true" />
+                    </Show>
+                    <span>
+                      {portalState.showSahayakActionTabs
+                        ? "सहायक से टैब Hide करें"
+                        : "सहायक के लिए टैब Unhide करें"}
+                    </span>
                   </button>
                 </div>
 
@@ -382,8 +423,9 @@ export function MasterSetupModal(): JSX.Element {
                   }`}
                 >
                   <div>
-                    <div class="text-xs font-extrabold text-stone-900">
-                      ✍️ मास्टर डिजिटल हस्ताक्षर नियंत्रण:{" "}
+                    <div class="flex flex-wrap items-center gap-1.5 text-xs font-extrabold text-stone-900">
+                      <PenTool size={14} class="shrink-0 text-indigo-700" aria-hidden="true" />
+                      <span>मास्टर डिजिटल हस्ताक्षर नियंत्रण:</span>
                       <span
                         class={
                           portalState.enableDigitalSignatures ? "text-indigo-800" : "text-rose-700"
@@ -405,23 +447,32 @@ export function MasterSetupModal(): JSX.Element {
                       );
                       persistMeta();
                     }}
-                    class={`min-h-10 cursor-pointer rounded-xl px-4 text-xs font-extrabold text-white shadow-sm transition ${
+                    class={`inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold text-white shadow-sm transition ${
                       portalState.enableDigitalSignatures
                         ? "bg-rose-700 hover:bg-rose-800"
                         : "bg-indigo-800 hover:bg-indigo-900"
                     }`}
                   >
-                    {portalState.enableDigitalSignatures
-                      ? "🔴 सभी Sign एक साथ OFF करें"
-                      : "🟢 डिजिटल हस्ताक्षर ON करें"}
+                    <span
+                      aria-hidden="true"
+                      class={`h-2 w-2 shrink-0 rounded-full ${
+                        portalState.enableDigitalSignatures ? "bg-rose-200" : "bg-emerald-300"
+                      }`}
+                    />
+                    <span>
+                      {portalState.enableDigitalSignatures
+                        ? "सभी Sign एक साथ OFF करें"
+                        : "डिजिटल हस्ताक्षर ON करें"}
+                    </span>
                   </button>
                 </div>
 
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div class="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4">
                     <div class="flex items-center justify-between gap-2">
-                      <div class="text-xs font-extrabold text-indigo-950">
-                        ✍️ ग्रामीण आवास पर्यवेक्षक, खिजरसराय
+                      <div class="flex items-center gap-1.5 text-xs font-extrabold text-indigo-950">
+                        <PenTool size={13} class="shrink-0 text-indigo-700" aria-hidden="true" />
+                        <span>ग्रामीण आवास पर्यवेक्षक, खिजरसराय</span>
                       </div>
                       <button
                         type="button"
@@ -432,15 +483,23 @@ export function MasterSetupModal(): JSX.Element {
                           );
                           persistMeta();
                         }}
-                        class={`cursor-pointer rounded-lg px-2.5 py-1 text-[10px] font-extrabold text-white ${
+                        class={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-extrabold text-white ${
                           portalState.enableSupervisorSignature !== false
                             ? "bg-emerald-700"
                             : "bg-rose-700"
                         }`}
                       >
-                        {portalState.enableSupervisorSignature !== false
-                          ? "🟢 Sign ON"
-                          : "🔴 Sign OFF"}
+                        <span
+                          aria-hidden="true"
+                          class={`h-1.5 w-1.5 rounded-full ${
+                            portalState.enableSupervisorSignature !== false
+                              ? "bg-emerald-200"
+                              : "bg-rose-200"
+                          }`}
+                        />
+                        <span>
+                          {portalState.enableSupervisorSignature !== false ? "Sign ON" : "Sign OFF"}
+                        </span>
                       </button>
                     </div>
                     <div class="mt-2.5 flex items-center gap-2">
@@ -464,13 +523,14 @@ export function MasterSetupModal(): JSX.Element {
                         />
                         <button
                           type="button"
+                          aria-label="पर्यवेक्षक हस्ताक्षर हटाएं"
                           onClick={() => {
                             setPortalState("supervisorSignature", "");
                             persistMeta();
                           }}
-                          class="cursor-pointer rounded bg-rose-100 px-2 py-1 text-[10px] font-bold text-rose-700"
+                          class="inline-flex cursor-pointer items-center justify-center rounded bg-rose-100 p-1 text-rose-700 hover:bg-rose-200"
                         >
-                          ✕
+                          <X size={12} strokeWidth={2.5} aria-hidden="true" />
                         </button>
                       </Show>
                     </div>
@@ -478,8 +538,9 @@ export function MasterSetupModal(): JSX.Element {
 
                   <div class="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
                     <div class="flex items-center justify-between gap-2">
-                      <div class="text-xs font-extrabold text-emerald-950">
-                        ✍️ प्रखंड विकास पदाधिकारी (BDO), खिजरसराय
+                      <div class="flex items-center gap-1.5 text-xs font-extrabold text-emerald-950">
+                        <PenTool size={13} class="shrink-0 text-emerald-700" aria-hidden="true" />
+                        <span>प्रखंड विकास पदाधिकारी (BDO), खिजरसराय</span>
                       </div>
                       <button
                         type="button"
@@ -490,13 +551,21 @@ export function MasterSetupModal(): JSX.Element {
                           );
                           persistMeta();
                         }}
-                        class={`cursor-pointer rounded-lg px-2.5 py-1 text-[10px] font-extrabold text-white ${
+                        class={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-extrabold text-white ${
                           portalState.enableBdoSignature !== false
                             ? "bg-emerald-700"
                             : "bg-rose-700"
                         }`}
                       >
-                        {portalState.enableBdoSignature !== false ? "🟢 Sign ON" : "🔴 Sign OFF"}
+                        <span
+                          aria-hidden="true"
+                          class={`h-1.5 w-1.5 rounded-full ${
+                            portalState.enableBdoSignature !== false
+                              ? "bg-emerald-200"
+                              : "bg-rose-200"
+                          }`}
+                        />
+                        <span>{portalState.enableBdoSignature !== false ? "Sign ON" : "Sign OFF"}</span>
                       </button>
                     </div>
                     <div class="mt-2.5 flex items-center gap-2">
@@ -516,13 +585,14 @@ export function MasterSetupModal(): JSX.Element {
                         />
                         <button
                           type="button"
+                          aria-label="BDO हस्ताक्षर हटाएं"
                           onClick={() => {
                             setPortalState("bdoSignature", "");
                             persistMeta();
                           }}
-                          class="cursor-pointer rounded bg-rose-100 px-2 py-1 text-[10px] font-bold text-rose-700"
+                          class="inline-flex cursor-pointer items-center justify-center rounded bg-rose-100 p-1 text-rose-700 hover:bg-rose-200"
                         >
-                          ✕
+                          <X size={12} strokeWidth={2.5} aria-hidden="true" />
                         </button>
                       </Show>
                     </div>
@@ -530,8 +600,9 @@ export function MasterSetupModal(): JSX.Element {
                 </div>
 
                 <div class="space-y-3">
-                  <h4 class="text-xs font-extrabold text-stone-900">
-                    👷 आवास सहायक सूची, PIN व व्यक्तिगत हस्ताक्षर ON/OFF
+                  <h4 class="flex items-center gap-1.5 text-xs font-extrabold text-stone-900">
+                    <Users size={14} class="shrink-0 text-emerald-700" aria-hidden="true" />
+                    <span>आवास सहायक सूची, PIN व व्यक्तिगत हस्ताक्षर ON/OFF</span>
                   </h4>
                   <For each={portalState.sahayaks}>
                     {(s) => {
@@ -586,8 +657,9 @@ export function MasterSetupModal(): JSX.Element {
                             </div>
                             <div class="sm:col-span-5">
                               <div class="mb-1 flex items-center justify-between gap-1">
-                                <label class="block text-[10px] font-bold text-emerald-800">
-                                  ✍️ डिजिटल हस्ताक्षर (Sign)
+                                <label class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800">
+                                  <PenTool size={10} class="shrink-0" aria-hidden="true" />
+                                  <span>डिजिटल हस्ताक्षर (Sign)</span>
                                 </label>
                                 <button
                                   type="button"
@@ -600,11 +672,17 @@ export function MasterSetupModal(): JSX.Element {
                                     );
                                     persistMeta();
                                   }}
-                                  class={`cursor-pointer rounded px-2 py-0.5 text-[10px] font-extrabold text-white ${
+                                  class={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-0.5 text-[10px] font-extrabold text-white ${
                                     s.enableSignature !== false ? "bg-emerald-700" : "bg-rose-700"
                                   }`}
                                 >
-                                  {s.enableSignature !== false ? "🟢 Sign ON" : "🔴 Sign OFF"}
+                                  <span
+                                    aria-hidden="true"
+                                    class={`h-1.5 w-1.5 rounded-full ${
+                                      s.enableSignature !== false ? "bg-emerald-200" : "bg-rose-200"
+                                    }`}
+                                  />
+                                  <span>{s.enableSignature !== false ? "Sign ON" : "Sign OFF"}</span>
                                 </button>
                               </div>
                               <div class="flex items-center gap-2">
@@ -626,6 +704,7 @@ export function MasterSetupModal(): JSX.Element {
                                   />
                                   <button
                                     type="button"
+                                    aria-label="सहायक हस्ताक्षर हटाएं"
                                     onClick={() => {
                                       setPortalState(
                                         "sahayaks",
@@ -635,9 +714,9 @@ export function MasterSetupModal(): JSX.Element {
                                       );
                                       persistMeta();
                                     }}
-                                    class="cursor-pointer rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700"
+                                    class="inline-flex cursor-pointer items-center justify-center rounded bg-rose-100 p-1 text-rose-700 hover:bg-rose-200"
                                   >
-                                    ✕
+                                    <X size={11} strokeWidth={2.5} aria-hidden="true" />
                                   </button>
                                 </Show>
                               </div>
@@ -661,14 +740,16 @@ export function MasterSetupModal(): JSX.Element {
                                     <button
                                       type="button"
                                       onClick={() => toggleSahayakGp(s.id, gpCode)}
-                                      class={`cursor-pointer rounded-xl px-2.5 py-1 text-[11px] font-extrabold transition ${
+                                      class={`inline-flex cursor-pointer items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-extrabold transition ${
                                         active()
                                           ? "bg-emerald-800 text-white shadow-sm"
                                           : "border border-stone-300 bg-white text-stone-600 hover:bg-stone-100"
                                       }`}
                                     >
-                                      {active() ? "✓ " : ""}
-                                      {gpCode}
+                                      <Show when={active()}>
+                                        <Check size={11} strokeWidth={2.7} class="shrink-0" aria-hidden="true" />
+                                      </Show>
+                                      <span>{gpCode}</span>
                                     </button>
                                   );
                                 }}
@@ -687,11 +768,12 @@ export function MasterSetupModal(): JSX.Element {
                     onClick={() => {
                       persistMeta();
                       setPortalState("setupModalOpen", false);
-                      showToast("✅ सभी मास्टर, पब्लिक और सहायक PIN लाइव सेव हो गए!");
+                      showToast("सभी मास्टर, पब्लिक और सहायक PIN लाइव सेव हो गए!");
                     }}
-                    class="min-h-10 cursor-pointer rounded-xl bg-emerald-800 px-5 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-900"
+                    class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-800 px-5 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-900"
                   >
-                    💾 सभी PIN व सेटअप सेव करें
+                    <Save size={14} class="shrink-0" aria-hidden="true" />
+                    <span>सभी PIN व सेटअप सेव करें</span>
                   </button>
                 </div>
               </div>

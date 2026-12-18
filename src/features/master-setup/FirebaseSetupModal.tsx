@@ -1,4 +1,5 @@
 import { Show, createEffect, createSignal, createUniqueId, type JSX } from "solid-js";
+import { CloudUpload, Database, Eraser, RefreshCw, Share2, X } from "lucide-solid";
 import {
   PORTAL_ROOT,
   fbConnected,
@@ -61,7 +62,7 @@ export function FirebaseSetupModal(): JSX.Element {
     }
     setPortalState("firebaseModalOpen", false);
     initFirebaseFromUrl(url);
-    showToast("🔥 Firebase Live से कनेक्ट हो गया!");
+    showToast("Firebase Live से कनेक्ट हो गया!");
   };
 
   const copyShareLink = () => {
@@ -69,7 +70,7 @@ export function FirebaseSetupModal(): JSX.Element {
     urlObj.searchParams.delete("shareMobile");
     urlObj.searchParams.set("fb", fbDatabaseUrl());
     copyTextSafe(urlObj.toString());
-    showToast("📲 लाइव ऑटो-कनेक्ट लिंक कॉपी हो गया!");
+    showToast("लाइव ऑटो-कनेक्ट लिंक कॉपी हो गया!");
   };
 
   return (
@@ -78,8 +79,9 @@ export function FirebaseSetupModal(): JSX.Element {
         <div class="w-full max-w-lg overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-2xl">
           <div class="flex items-center justify-between border-b border-stone-200 bg-stone-50 px-6 py-4">
             <div>
-              <h3 class="text-base font-extrabold text-stone-900">
-                🔥 Firebase Realtime Database सेटअप
+              <h3 class="flex items-center gap-1.5 text-base font-extrabold text-stone-900">
+                <Database size={16} class="shrink-0 text-amber-600" aria-hidden="true" />
+                <span>Firebase Realtime Database सेटअप</span>
               </h3>
               <p class="text-xs text-stone-500">
                 केवल मास्टर एडमिन के लिए — सभी डिवाइस पर लाइव सिंक
@@ -91,15 +93,21 @@ export function FirebaseSetupModal(): JSX.Element {
               onClick={() => setPortalState("firebaseModalOpen", false)}
               class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-stone-200 text-sm font-bold text-stone-700 hover:bg-stone-300"
             >
-              ✕
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
 
           <form onSubmit={handleSubmit} class="space-y-4 p-6">
             <div class="rounded-2xl border border-stone-200 bg-stone-50 p-3.5 text-xs leading-relaxed text-stone-700">
-              <div>
-                <strong>स्टेटस:</strong>{" "}
-                {fbConnected() ? "🟢 Firebase Live कनेक्टेड" : "🟠 Local Mode"}
+              <div class="flex items-center gap-1.5">
+                <strong>स्टेटस:</strong>
+                <span class="inline-flex items-center gap-1.5 font-semibold">
+                  <span
+                    aria-hidden="true"
+                    class={`h-2 w-2 rounded-full ${fbConnected() ? "bg-emerald-600" : "bg-amber-500"}`}
+                  />
+                  <span>{fbConnected() ? "Firebase Live कनेक्टेड" : "Local Mode"}</span>
+                </span>
               </div>
               <div class="mt-0.5 break-all">
                 <strong>Database URL:</strong> {fbDatabaseUrl()}
@@ -128,16 +136,18 @@ export function FirebaseSetupModal(): JSX.Element {
               <button
                 type="button"
                 onClick={() => void pushAllRecordsToFirebase()}
-                class="min-h-9 cursor-pointer rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100"
+                class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100"
               >
-                ☁️ लोकल डेटा सुरक्षित मर्ज करें
+                <CloudUpload size={13} class="shrink-0" aria-hidden="true" />
+                <span>लोकल डेटा सुरक्षित मर्ज करें</span>
               </button>
               <button
                 type="button"
                 onClick={() => void reloadFromFirebase()}
-                class="min-h-9 cursor-pointer rounded-xl border border-amber-300 bg-amber-50 px-3.5 text-xs font-extrabold text-amber-900 hover:bg-amber-100"
+                class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 text-xs font-extrabold text-amber-900 hover:bg-amber-100"
               >
-                🔄 Firebase से रीलोड
+                <RefreshCw size={13} class="shrink-0" aria-hidden="true" />
+                <span>Firebase से रीलोड</span>
               </button>
               <button
                 type="button"
@@ -145,16 +155,18 @@ export function FirebaseSetupModal(): JSX.Element {
                   setPortalState("firebaseModalOpen", false);
                   setPortalState("dedupeModalOpen", true);
                 }}
-                class="min-h-9 cursor-pointer rounded-xl border border-rose-300 bg-rose-50 px-3.5 text-xs font-extrabold text-rose-900 hover:bg-rose-100"
+                class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-3.5 text-xs font-extrabold text-rose-900 hover:bg-rose-100"
               >
-                🧹 डुप्लिकेट जांचें व साफ़ करें
+                <Eraser size={13} class="shrink-0" aria-hidden="true" />
+                <span>डुप्लिकेट जांचें व साफ़ करें</span>
               </button>
               <button
                 type="button"
                 onClick={copyShareLink}
-                class="min-h-9 cursor-pointer rounded-xl border border-sky-300 bg-sky-50 px-3.5 text-xs font-extrabold text-sky-900 hover:bg-sky-100"
+                class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3.5 text-xs font-extrabold text-sky-900 hover:bg-sky-100"
               >
-                📲 ऑटो-कनेक्ट लिंक कॉपी करें
+                <Share2 size={13} class="shrink-0" aria-hidden="true" />
+                <span>ऑटो-कनेक्ट लिंक कॉपी करें</span>
               </button>
             </div>
 

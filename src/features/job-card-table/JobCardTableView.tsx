@@ -9,6 +9,18 @@ import {
   type JSX,
 } from "solid-js";
 import {
+  Check,
+  ChevronDown,
+  Clock,
+  ExternalLink,
+  FolderUp,
+  PlaneTakeoff,
+  Sparkles,
+  Table2,
+  TriangleAlert,
+  X,
+} from "lucide-solid";
+import {
   bulkSaveJobCardMap,
   filteredRecords,
   getVbgramgUrlForRecord,
@@ -122,8 +134,9 @@ export function JobCardTableView(props: JobCardTableViewProps): JSX.Element {
         <div class="space-y-3 border-b border-stone-200 bg-stone-50 px-4 py-3.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="min-w-0">
-              <h2 class="text-sm font-extrabold text-stone-900">
-                📋 Update Job Card Number for New Survey (जॉब कार्ड टेबल)
+              <h2 class="flex items-center gap-1.5 text-sm font-extrabold text-stone-900">
+                <Table2 size={15} class="shrink-0 text-[#1d5fa7]" aria-hidden="true" />
+                <span>Update Job Card Number for New Survey (जॉब कार्ड टेबल)</span>
               </h2>
               <p class="mt-1 text-[11px] font-bold text-emerald-700">
                 यदि कोई लाभुक सूची में नहीं दिख रहा हो, तो नीचे खोज बॉक्स में Awaas+ ID या नाम दर्ज
@@ -142,7 +155,7 @@ export function JobCardTableView(props: JobCardTableViewProps): JSX.Element {
                   onClick={props.onTriggerJcDirectory}
                   class="flex min-h-8 cursor-pointer items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-3 text-[11px] font-extrabold text-sky-900 hover:bg-sky-100"
                 >
-                  <span>📂</span>
+                  <FolderUp size={13} class="shrink-0" aria-hidden="true" />
                   <span>जॉब कार्ड लिस्ट अपलोड (Dropdown हेतु)</span>
                 </button>
               </Show>
@@ -171,9 +184,10 @@ export function JobCardTableView(props: JobCardTableViewProps): JSX.Element {
                 <button
                   type="button"
                   onClick={() => void handleBulkSave()}
-                  class="min-h-8 cursor-pointer rounded-lg bg-emerald-700 px-3.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-emerald-800"
+                  class="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg bg-emerald-700 px-3.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-emerald-800"
                 >
-                  ✓ सभी चयनित Submit करें
+                  <Check size={13} strokeWidth={2.6} class="shrink-0" aria-hidden="true" />
+                  <span>सभी चयनित Submit करें</span>
                 </button>
                 <button
                   type="button"
@@ -181,9 +195,10 @@ export function JobCardTableView(props: JobCardTableViewProps): JSX.Element {
                     setSelectionIds("editingTableRows", []);
                     setOpenDropdownId(null);
                   }}
-                  class="min-h-8 cursor-pointer rounded-lg bg-[#d9534f] px-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-rose-700"
+                  class="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg bg-[#d9534f] px-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-rose-700"
                 >
-                  ✕ सभी चयनित Cancel
+                  <X size={13} strokeWidth={2.6} class="shrink-0" aria-hidden="true" />
+                  <span>सभी चयनित Cancel</span>
                 </button>
               </div>
             </div>
@@ -343,7 +358,7 @@ export function JobCardTableView(props: JobCardTableViewProps): JSX.Element {
                                   }}
                                   class="flex min-h-9 w-8 shrink-0 cursor-pointer items-center justify-center rounded-r-md border border-l-0 border-stone-400 bg-stone-100 text-xs font-bold text-stone-700 hover:bg-stone-200"
                                 >
-                                  ▾
+                                  <ChevronDown size={13} class="shrink-0" aria-hidden="true" />
                                 </button>
                               </div>
 
@@ -370,7 +385,14 @@ export function JobCardTableView(props: JobCardTableViewProps): JSX.Element {
                                         onClick={() => setDraftFor(r.id, prefObj().prefix)}
                                         class="flex w-full cursor-pointer items-center justify-between border-b border-sky-100 bg-sky-50/80 px-3 py-2 text-left text-[11px] font-extrabold text-sky-900 hover:bg-sky-100"
                                       >
-                                        <span>✨ ग्राम कोड ऑटो-फिल: {prefObj().prefix}</span>
+                                        <span class="inline-flex items-center gap-1">
+                                          <Sparkles
+                                            size={12}
+                                            class="shrink-0 text-sky-700"
+                                            aria-hidden="true"
+                                          />
+                                          <span>ग्राम कोड ऑटो-फिल: {prefObj().prefix}</span>
+                                        </span>
                                         <span class="rounded bg-white px-1.5 py-0.5 text-[10px]">
                                           नंबर लिखें
                                         </span>
@@ -407,8 +429,9 @@ export function JobCardTableView(props: JobCardTableViewProps): JSX.Element {
                           </Show>
 
                           <Show when={!jcValidation().valid}>
-                            <div class="mt-1 text-[10px] font-extrabold text-rose-700">
-                              {jcValidation().message}
+                            <div class="mt-1 flex items-center gap-1 text-[10px] font-extrabold text-rose-700">
+                              <TriangleAlert size={11} class="shrink-0" aria-hidden="true" />
+                              <span>{jcValidation().message}</span>
                             </div>
                           </Show>
                           <Show
@@ -429,23 +452,27 @@ export function JobCardTableView(props: JobCardTableViewProps): JSX.Element {
                           <div class="space-y-1">
                             <div class="flex flex-wrap items-center gap-1.5">
                               <Show when={r.status === "eligible"}>
-                                <span class="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
-                                  ✓ योग्य
+                                <span class="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                                  <Check size={10} strokeWidth={2.7} class="shrink-0" aria-hidden="true" />
+                                  <span>योग्य</span>
                                 </span>
                               </Show>
                               <Show when={r.status === "ineligible"}>
-                                <span class="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-extrabold text-rose-800">
-                                  ✕ अयोग्य
+                                <span class="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-extrabold text-rose-800">
+                                  <X size={10} strokeWidth={2.7} class="shrink-0" aria-hidden="true" />
+                                  <span>अयोग्य</span>
                                 </span>
                               </Show>
                               <Show when={r.status === "migrated"}>
-                                <span class="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-extrabold text-indigo-800">
-                                  ✈ पलायन
+                                <span class="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-extrabold text-indigo-800">
+                                  <PlaneTakeoff size={10} class="shrink-0" aria-hidden="true" />
+                                  <span>पलायन</span>
                                 </span>
                               </Show>
                               <Show when={r.status === "pending"}>
-                                <span class="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
-                                  ⏳ लंबित
+                                <span class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
+                                  <Clock size={10} class="shrink-0" aria-hidden="true" />
+                                  <span>लंबित</span>
                                 </span>
                               </Show>
                               <span class="text-[11px] font-bold text-stone-700">
@@ -476,7 +503,8 @@ export function JobCardTableView(props: JobCardTableViewProps): JSX.Element {
                                   rel="noopener noreferrer"
                                   class="inline-flex min-h-8 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-extrabold text-emerald-900 hover:bg-emerald-100"
                                 >
-                                  🔗 VB-G RAM G
+                                  <ExternalLink size={11} class="shrink-0" aria-hidden="true" />
+                                  <span>VB-G RAM G</span>
                                 </a>
                               </div>
                             }
@@ -509,7 +537,8 @@ export function JobCardTableView(props: JobCardTableViewProps): JSX.Element {
                                 rel="noopener noreferrer"
                                 class="inline-flex min-h-7 items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 text-[10px] font-extrabold text-emerald-900 hover:bg-emerald-100"
                               >
-                                🔗 VB-G RAM G
+                                <ExternalLink size={10} class="shrink-0" aria-hidden="true" />
+                                <span>VB-G RAM G</span>
                               </a>
                             </div>
                           </Show>

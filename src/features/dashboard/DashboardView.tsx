@@ -1,5 +1,21 @@
 import { For, Show, createMemo, type JSX } from "solid-js";
 import {
+  ArrowRight,
+  CircleCheck,
+  CirclePause,
+  CircleX,
+  Clock,
+  CloudUpload,
+  Eraser,
+  ExternalLink,
+  Landmark,
+  LoaderCircle,
+  PlaneTakeoff,
+  Search,
+  Send,
+  Upload,
+} from "lucide-solid";
+import {
   fbConnected,
   fbRecordsLoading,
   fbRemoteRecordCount,
@@ -57,9 +73,12 @@ export function SyncStatusBanner(props: SyncStatusBannerProps): JSX.Element {
               >
                 <div class="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 shadow-sm">
                   <div>
-                    <div class="font-extrabold">
-                      ☁️ इस डिवाइस में {portalState.records.length} रिकॉर्ड हैं जबकि Firebase सर्वर पर{" "}
-                      {fbRemoteRecordCount()} रिकॉर्ड हैं।
+                    <div class="flex items-center gap-1.5 font-extrabold">
+                      <CloudUpload size={15} class="shrink-0 text-amber-700" aria-hidden="true" />
+                      <span>
+                        इस डिवाइस में {portalState.records.length} रिकॉर्ड हैं जबकि Firebase सर्वर पर{" "}
+                        {fbRemoteRecordCount()} रिकॉर्ड हैं।
+                      </span>
                     </div>
                     <div class="mt-0.5 text-[11px] text-amber-800">
                       सभी मोबाइल व पब्लिक व्यू पर पूरा डेटा दिखाने के लिए एक बार सुरक्षित सिंक करें।
@@ -68,9 +87,10 @@ export function SyncStatusBanner(props: SyncStatusBannerProps): JSX.Element {
                   <button
                     type="button"
                     onClick={() => void pushAllRecordsToFirebase()}
-                    class="min-h-9 cursor-pointer rounded-xl bg-emerald-800 px-4 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-900"
+                    class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-800 px-4 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-900"
                   >
-                    ☁️ {portalState.records.length} रिकॉर्ड Firebase पर भेजें
+                    <CloudUpload size={14} class="shrink-0" aria-hidden="true" />
+                    <span>{portalState.records.length} रिकॉर्ड Firebase पर भेजें</span>
                   </button>
                 </div>
               </Show>
@@ -78,7 +98,10 @@ export function SyncStatusBanner(props: SyncStatusBannerProps): JSX.Element {
           >
             <div class="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-950 shadow-sm">
               <div>
-                <div class="font-extrabold">📤 अभी पोर्टल में 0 रिकॉर्ड हैं।</div>
+                <div class="flex items-center gap-1.5 font-extrabold">
+                  <Upload size={14} class="shrink-0 text-sky-700" aria-hidden="true" />
+                  <span>अभी पोर्टल में 0 रिकॉर्ड हैं।</span>
+                </div>
                 <div class="mt-0.5 text-[11px] text-sky-800">
                   अपनी लाभुक Excel / CSV फ़ाइल अपलोड करें — सभी रिकॉर्ड सीधे Firebase Live पर सेव हो जाएंगे।
                 </div>
@@ -86,9 +109,10 @@ export function SyncStatusBanner(props: SyncStatusBannerProps): JSX.Element {
               <button
                 type="button"
                 onClick={props.onTriggerImportExcel}
-                class="min-h-9 cursor-pointer rounded-xl bg-sky-700 px-4 text-xs font-extrabold text-white shadow-sm hover:bg-sky-800"
+                class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-sky-700 px-4 text-xs font-extrabold text-white shadow-sm hover:bg-sky-800"
               >
-                📤 Excel सूची अपलोड करें
+                <Upload size={14} class="shrink-0" aria-hidden="true" />
+                <span>Excel सूची अपलोड करें</span>
               </button>
             </div>
           </Show>
@@ -96,9 +120,12 @@ export function SyncStatusBanner(props: SyncStatusBannerProps): JSX.Element {
       >
         <div class="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-950 shadow-sm">
           <div>
-            <div class="font-extrabold">
-              🧹 {dupReport().removeList.length} डुप्लिकेट / कचरा रिकॉर्ड मिले (
-              {portalState.records.length} → {dupReport().keepList.length} साफ़ रिकॉर्ड)।
+            <div class="flex items-center gap-1.5 font-extrabold">
+              <Eraser size={15} class="shrink-0 text-rose-700" aria-hidden="true" />
+              <span>
+                {dupReport().removeList.length} डुप्लिकेट / कचरा रिकॉर्ड मिले (
+                {portalState.records.length} → {dupReport().keepList.length} साफ़ रिकॉर्ड)।
+              </span>
             </div>
             <div class="mt-0.5 text-[11px] text-rose-800">
               आप पहले सभी अतिरिक्त/डुप्लिकेट रिकॉर्ड की सूची देख सकते हैं और फिर सुरक्षित मर्ज के साथ केवल उन्हें हटा सकते हैं।
@@ -107,9 +134,10 @@ export function SyncStatusBanner(props: SyncStatusBannerProps): JSX.Element {
           <button
             type="button"
             onClick={() => setPortalState("dedupeModalOpen", true)}
-            class="min-h-9 cursor-pointer rounded-xl bg-rose-700 px-4 text-xs font-extrabold text-white shadow-sm hover:bg-rose-800"
+            class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-rose-700 px-4 text-xs font-extrabold text-white shadow-sm hover:bg-rose-800"
           >
-            🧹 डुप्लिकेट देखें व साफ़ करें ({dupReport().removeList.length})
+            <Eraser size={14} class="shrink-0" aria-hidden="true" />
+            <span>डुप्लिकेट देखें व साफ़ करें ({dupReport().removeList.length})</span>
           </button>
         </div>
       </Show>
@@ -136,34 +164,71 @@ export function DashboardView(): JSX.Element {
     return { total: list.length, items: list.slice(0, 8) };
   });
 
-  const getTargetTabForRecord = (r: BeneficiaryRecord): { tab: MainTab; label: string; tone: string } => {
+  const getTargetTabForRecord = (
+    r: BeneficiaryRecord,
+  ): { tab: MainTab; label: string; tone: string; icon: () => JSX.Element } => {
     if (r.districtSanctioned) {
-      return { tab: "sanctioned", label: "🏛️ जिला से स्वीकृत", tone: "bg-emerald-100 text-emerald-900" };
+      return {
+        tab: "sanctioned",
+        label: "जिला से स्वीकृत",
+        tone: "bg-emerald-100 text-emerald-900",
+        icon: () => <Landmark size={11} class="shrink-0" aria-hidden="true" />,
+      };
     }
     if (r.sentToDrda) {
-      return { tab: "drda", label: "📤 Sent to DRDA", tone: "bg-purple-100 text-purple-900" };
+      return {
+        tab: "drda",
+        label: "Sent to DRDA",
+        tone: "bg-purple-100 text-purple-900",
+        icon: () => <Send size={11} class="shrink-0" aria-hidden="true" />,
+      };
     }
     if (r.holdFromDrda) {
-      return { tab: "hold", label: "⏸ Hold", tone: "bg-orange-100 text-orange-900" };
+      return {
+        tab: "hold",
+        label: "Hold",
+        tone: "bg-orange-100 text-orange-900",
+        icon: () => <CirclePause size={11} class="shrink-0" aria-hidden="true" />,
+      };
     }
     if (r.status === "pending") {
-      return { tab: "pending", label: "⏳ लंबित", tone: "bg-amber-100 text-amber-900" };
+      return {
+        tab: "pending",
+        label: "लंबित",
+        tone: "bg-amber-100 text-amber-900",
+        icon: () => <Clock size={11} class="shrink-0" aria-hidden="true" />,
+      };
     }
     if (r.status === "ineligible") {
-      return { tab: "verified", label: "🚫 अयोग्य", tone: "bg-rose-100 text-rose-900" };
+      return {
+        tab: "verified",
+        label: "अयोग्य",
+        tone: "bg-rose-100 text-rose-900",
+        icon: () => <CircleX size={11} class="shrink-0" aria-hidden="true" />,
+      };
     }
     if (r.status === "migrated") {
-      return { tab: "verified", label: "🧳 अस्थाई पलायन", tone: "bg-sky-100 text-sky-900" };
+      return {
+        tab: "verified",
+        label: "अस्थाई पलायन",
+        tone: "bg-sky-100 text-sky-900",
+        icon: () => <PlaneTakeoff size={11} class="shrink-0" aria-hidden="true" />,
+      };
     }
-    return { tab: "verified", label: "✅ योग्य", tone: "bg-emerald-100 text-emerald-900" };
+    return {
+      tab: "verified",
+      label: "योग्य",
+      tone: "bg-emerald-100 text-emerald-900",
+      icon: () => <CircleCheck size={11} class="shrink-0" aria-hidden="true" />,
+    };
   };
 
   return (
     <section class="space-y-5">
       <Show when={fbRecordsLoading() && portalState.records.length === 0 && !warmSummaryCache()}>
-        <div class="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs font-extrabold text-emerald-900 shadow-xs">
-          <span class="h-3 w-3 animate-pulse rounded-full bg-emerald-600" />
-          <span>⏳ Firebase Live से लाभुक सूची लोड हो रही है — कृपया 2–3 सेकंड प्रतीक्षा करें...</span>
+        <div class="flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs font-extrabold text-emerald-900 shadow-xs">
+          <LoaderCircle size={15} class="shrink-0 animate-spin text-emerald-700" aria-hidden="true" />
+          <span>Firebase Live से लाभुक सूची लोड हो रही है — कृपया 2–3 सेकंड प्रतीक्षा करें...</span>
         </div>
       </Show>
 
@@ -175,11 +240,13 @@ export function DashboardView(): JSX.Element {
         {(preview) => (
           <div class="rounded-3xl border border-emerald-200 bg-emerald-50/50 p-4 shadow-sm">
             <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-              <div class="text-xs font-extrabold text-emerald-950">
-                🔍 त्वरित खोज परिणाम — कुल {preview().total} लाभुक मिले
+              <div class="flex items-center gap-1.5 text-xs font-extrabold text-emerald-950">
+                <Search size={14} class="shrink-0 text-emerald-800" aria-hidden="true" />
+                <span>त्वरित खोज परिणाम — कुल {preview().total} लाभुक मिले</span>
               </div>
-              <span class="text-[11px] font-bold text-emerald-800">
-                किसी भी लाभुक पर क्लिक करके सीधे उसकी सूची खोलें →
+              <span class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800">
+                <span>किसी भी लाभुक पर क्लिक करके सीधे उसकी सूची खोलें</span>
+                <ArrowRight size={12} class="shrink-0" aria-hidden="true" />
               </span>
             </div>
             <Show
@@ -210,9 +277,10 @@ export function DashboardView(): JSX.Element {
                             {rec.name || "—"}
                           </div>
                           <span
-                            class={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${meta.tone}`}
+                            class={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${meta.tone}`}
                           >
-                            {meta.label}
+                            {meta.icon()}
+                            <span>{meta.label}</span>
                           </span>
                         </div>
                         <div class="mt-0.5 truncate text-[11px] font-semibold text-stone-500">
@@ -320,7 +388,8 @@ export function DashboardView(): JSX.Element {
                           rel="noopener noreferrer"
                           class="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-extrabold text-emerald-900 hover:bg-emerald-100"
                         >
-                          🔗 रजिस्टर
+                          <ExternalLink size={12} class="shrink-0" aria-hidden="true" />
+                          <span>रजिस्टर</span>
                         </a>
                       </td>
                     </tr>

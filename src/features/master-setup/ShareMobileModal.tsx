@@ -1,4 +1,5 @@
 import { For, Show, createEffect, createMemo, createSignal, createUniqueId, type JSX } from "solid-js";
+import { CircleCheck, Share2, Smartphone, X } from "lucide-solid";
 import {
   fbDatabaseUrl,
   filteredRecords,
@@ -36,11 +37,11 @@ export function ShareMobileModal(): JSX.Element {
   const createAndCopy = async () => {
     const digits = mobile().replace(/\D/g, "");
     if (digits.length !== 10) {
-      showToast("⚠️ कृपया प्राप्तकर्ता का सही 10 अंकों का मोबाइल नंबर दर्ज करें", "warn");
+      showToast("कृपया प्राप्तकर्ता का सही 10 अंकों का मोबाइल नंबर दर्ज करें", "warn");
       return;
     }
     if (portalState.selectedShareIds.length === 0) {
-      showToast("⚠️ कृपया कम से कम एक लाभुक चुनें", "warn");
+      showToast("कृपया कम से कम एक लाभुक चुनें", "warn");
       return;
     }
 
@@ -54,8 +55,8 @@ export function ShareMobileModal(): JSX.Element {
     const copied = copyTextSafe(finalUrl);
     showToast(
       copied
-        ? `📲 मोबाइल नं. ${digits} के लिए ${portalState.selectedShareIds.length} लाभुकों का लिंक कॉपी हो गया!`
-        : `✅ मोबाइल नं. ${digits} के लिए शेयर बैच सेव हो गया`,
+        ? `मोबाइल नं. ${digits} के लिए ${portalState.selectedShareIds.length} लाभुकों का लिंक कॉपी हो गया!`
+        : `मोबाइल नं. ${digits} के लिए शेयर बैच सेव हो गया`,
     );
   };
 
@@ -65,8 +66,9 @@ export function ShareMobileModal(): JSX.Element {
         <div class="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-2xl">
           <div class="flex items-center justify-between border-b border-stone-200 bg-sky-900 px-6 py-4 text-white">
             <div>
-              <h3 class="text-base font-extrabold">
-                📲 मोबाइल नंबर से चुने हुए लाभुक शेयर करें
+              <h3 class="flex items-center gap-1.5 text-base font-extrabold">
+                <Smartphone size={16} class="shrink-0" aria-hidden="true" />
+                <span>मोबाइल नंबर से चुने हुए लाभुक शेयर करें</span>
               </h3>
               <p class="text-xs text-sky-100">
                 सामने वाला व्यक्ति केवल अपना 10 अंकों का मोबाइल नंबर डालकर यही चुने हुए लाभुक देख
@@ -79,7 +81,7 @@ export function ShareMobileModal(): JSX.Element {
               onClick={() => setPortalState("shareMobileModalOpen", false)}
               class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white/15 text-sm font-bold text-white hover:bg-white/25"
             >
-              ✕
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
 
@@ -188,8 +190,9 @@ export function ShareMobileModal(): JSX.Element {
 
             <Show when={generatedUrl()}>
               <div class="space-y-2 rounded-2xl border border-emerald-300 bg-emerald-50 p-3.5 text-xs">
-                <div class="font-extrabold text-emerald-950">
-                  ✅ सुरक्षित शेयर लिंक तैयार है (केवल इसी मोबाइल नंबर पर खुलेगा):
+                <div class="flex items-center gap-1.5 font-extrabold text-emerald-950">
+                  <CircleCheck size={14} class="shrink-0 text-emerald-700" aria-hidden="true" />
+                  <span>सुरक्षित शेयर लिंक तैयार है (केवल इसी मोबाइल नंबर पर खुलेगा):</span>
                 </div>
                 <input
                   type="text"
@@ -212,9 +215,10 @@ export function ShareMobileModal(): JSX.Element {
             <button
               type="button"
               onClick={() => void createAndCopy()}
-              class="min-h-10 cursor-pointer rounded-xl bg-sky-700 px-5 text-xs font-extrabold text-white shadow-sm hover:bg-sky-800"
+              class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-sky-700 px-5 text-xs font-extrabold text-white shadow-sm hover:bg-sky-800"
             >
-              📲 लिंक बनाएं व कॉपी करें
+              <Share2 size={14} class="shrink-0" aria-hidden="true" />
+              <span>लिंक बनाएं व कॉपी करें</span>
             </button>
           </div>
         </div>

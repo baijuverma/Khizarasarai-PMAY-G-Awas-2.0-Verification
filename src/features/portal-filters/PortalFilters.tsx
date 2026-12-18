@@ -16,6 +16,7 @@ import {
   FileText,
   FileX2,
   Filter,
+  LoaderCircle,
   RotateCcw,
   SlidersHorizontal,
   Smartphone,
@@ -207,10 +208,14 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <span class="tabular-metrics inline-flex h-10 items-center whitespace-nowrap rounded-xl border-2 border-indigo-200 bg-indigo-50/75 px-3 text-xs font-extrabold text-indigo-950 shadow-2xs">
-            {fbRecordsLoading() && portalState.records.length === 0 && !warmSummaryCache()
-              ? "⏳ सूची लोड हो रही है..."
-              : `कुल प्रदर्शित: ${warm()?.tabCounts.total ?? filteredRecords().length}`}
+          <span class="tabular-metrics inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-indigo-200 bg-indigo-50/75 px-3 text-xs font-extrabold text-indigo-950 shadow-2xs">
+            <Show
+              when={fbRecordsLoading() && portalState.records.length === 0 && !warmSummaryCache()}
+              fallback={`कुल प्रदर्शित: ${warm()?.tabCounts.total ?? filteredRecords().length}`}
+            >
+              <LoaderCircle size={13} class="shrink-0 animate-spin text-indigo-700" aria-hidden="true" />
+              <span>सूची लोड हो रही है...</span>
+            </Show>
           </span>
           <Show when={hasActiveFilter()}>
             <button
@@ -402,14 +407,14 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
               class={filterSelectClass("amber", portalState.filters.jobCard !== "ALL")}
             >
               <option value="ALL">सभी लाभुक ({jcFilterStats().total})</option>
-              <option value="WITH_JC">✅ जॉब कार्ड अपडेट हुआ ({jcFilterStats().withJc})</option>
-              <option value="WITHOUT_JC">⏳ जॉब कार्ड अपडेट नहीं हुआ ({jcFilterStats().withoutJc})</option>
-              <option value="INVALID_JC">⚠️ गलत ग्राम/पंचायत कोड ({jcFilterStats().invalidJc})</option>
+              <option value="WITH_JC">जॉब कार्ड अपडेट हुआ ({jcFilterStats().withJc})</option>
+              <option value="WITHOUT_JC">जॉब कार्ड अपडेट नहीं हुआ ({jcFilterStats().withoutJc})</option>
+              <option value="INVALID_JC">गलत ग्राम/पंचायत कोड ({jcFilterStats().invalidJc})</option>
               <Show when={jcFilterStats().greenCount > 0}>
-                <option value="STATUS_GREEN">🟢 Green Status ({jcFilterStats().greenCount})</option>
+                <option value="STATUS_GREEN">Green Status ({jcFilterStats().greenCount})</option>
               </Show>
               <Show when={jcFilterStats().redCount > 0}>
-                <option value="STATUS_RED">🔴 Red Status ({jcFilterStats().redCount})</option>
+                <option value="STATUS_RED">Red Status ({jcFilterStats().redCount})</option>
               </Show>
             </select>
           </div>

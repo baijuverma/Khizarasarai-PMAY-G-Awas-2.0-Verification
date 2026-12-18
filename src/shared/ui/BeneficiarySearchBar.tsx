@@ -7,7 +7,16 @@ import {
   onMount,
   type JSX,
 } from "solid-js";
-import { Search, X } from "lucide-solid";
+import {
+  CircleCheck,
+  CirclePause,
+  Clock,
+  Landmark,
+  Search,
+  Send,
+  Table2,
+  X,
+} from "lucide-solid";
 import {
   portalMetrics,
   portalState,
@@ -31,13 +40,48 @@ export function BeneficiarySearchBar(props: BeneficiarySearchBarProps): JSX.Elem
   const warm = () => (portalState.records.length === 0 ? warmSummaryCache() : null);
   const searchTabCounts = createMemo(() => warm()?.tabCounts ?? portalMetrics().tabCounts);
 
-  const searchJumpTabs: Array<{ key: MainTab; label: string; count: () => number }> = [
-    { key: "pending", label: "⏳ लंबित", count: () => searchTabCounts().pending },
-    { key: "verified", label: "✅ सत्यापित", count: () => searchTabCounts().verified },
-    { key: "hold", label: "⏸ Hold", count: () => searchTabCounts().hold },
-    { key: "drda", label: "📤 DRDA", count: () => searchTabCounts().drda },
-    { key: "sanctioned", label: "🏛️ स्वीकृत", count: () => searchTabCounts().sanctioned },
-    { key: "jctable", label: "📋 जॉब कार्ड", count: () => searchTabCounts().total },
+  const searchJumpTabs: Array<{
+    key: MainTab;
+    label: string;
+    icon: () => JSX.Element;
+    count: () => number;
+  }> = [
+    {
+      key: "pending",
+      label: "लंबित",
+      icon: () => <Clock size={12} class="shrink-0" aria-hidden="true" />,
+      count: () => searchTabCounts().pending,
+    },
+    {
+      key: "verified",
+      label: "सत्यापित",
+      icon: () => <CircleCheck size={12} class="shrink-0" aria-hidden="true" />,
+      count: () => searchTabCounts().verified,
+    },
+    {
+      key: "hold",
+      label: "Hold",
+      icon: () => <CirclePause size={12} class="shrink-0" aria-hidden="true" />,
+      count: () => searchTabCounts().hold,
+    },
+    {
+      key: "drda",
+      label: "DRDA",
+      icon: () => <Send size={12} class="shrink-0" aria-hidden="true" />,
+      count: () => searchTabCounts().drda,
+    },
+    {
+      key: "sanctioned",
+      label: "स्वीकृत",
+      icon: () => <Landmark size={12} class="shrink-0" aria-hidden="true" />,
+      count: () => searchTabCounts().sanctioned,
+    },
+    {
+      key: "jctable",
+      label: "जॉब कार्ड",
+      icon: () => <Table2 size={12} class="shrink-0" aria-hidden="true" />,
+      count: () => searchTabCounts().total,
+    },
   ];
 
   const updateSearch = (value: string) => {
@@ -181,6 +225,7 @@ export function BeneficiarySearchBar(props: BeneficiarySearchBarProps): JSX.Elem
                         : "border border-stone-200 bg-stone-50 text-stone-400 hover:text-stone-600"
                   }`}
                 >
+                  {item.icon()}
                   <span>{item.label}</span>
                   <span>({cnt()})</span>
                 </button>

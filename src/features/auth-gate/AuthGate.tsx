@@ -1,5 +1,14 @@
 import { For, Show, createEffect, createSignal, createUniqueId, type JSX } from "solid-js";
 import {
+  ArrowRight,
+  CircleAlert,
+  Eye,
+  House,
+  LogIn,
+  ShieldCheck,
+  UserCheck,
+} from "lucide-solid";
+import {
   fbConnected,
   fbStatusText,
   portalState,
@@ -55,13 +64,13 @@ export function AuthGate(): JSX.Element {
       const superPin = String(portalState.superMasterPin || DEFAULT_SUPER_MASTER_PIN);
       const frontPin = String(portalState.masterPin || DEFAULT_MASTER_PIN);
       if (enteredPin !== superPin && enteredPin !== frontPin) {
-        setErrorMsg("❌ गलत मास्टर एडमिन PIN! कृपया सही PIN दर्ज करें।");
+        setErrorMsg("गलत मास्टर एडमिन PIN! कृपया सही PIN दर्ज करें।");
         return;
       }
       const isSuper = enteredPin === superPin;
       saveAuthSession({ role: "master", isSuper });
       setPinInput("");
-      showToast(isSuper ? "👑 सुपर मास्टर अथॉरिटी लॉगिन सफल" : "🛡️ मास्टर एडमिन लॉगिन सफल");
+      showToast(isSuper ? "सुपर मास्टर अथॉरिटी लॉगिन सफल" : "मास्टर एडमिन लॉगिन सफल");
       return;
     }
 
@@ -71,7 +80,7 @@ export function AuthGate(): JSX.Element {
       if (digitsOnly.length === 10) {
         const batch = portalState.sharedBatches[digitsOnly];
         if (!batch || !Array.isArray(batch.ids) || batch.ids.length === 0) {
-          setErrorMsg("❌ इस मोबाइल नंबर के साथ कोई लाभुक सूची शेयर नहीं की गई है।");
+          setErrorMsg("इस मोबाइल नंबर के साथ कोई लाभुक सूची शेयर नहीं की गई है।");
           return;
         }
         saveAuthSession({
@@ -81,34 +90,34 @@ export function AuthGate(): JSX.Element {
           allowedIds: batch.ids,
         });
         setPinInput("");
-        showToast(`📱 मोबाइल नं. ${digitsOnly} के लिए शेयर किए गए ${batch.ids.length} लाभुक खुले`);
+        showToast(`मोबाइल नं. ${digitsOnly} के लिए शेयर किए गए ${batch.ids.length} लाभुक खुले`);
         return;
       }
       if (enteredPin !== pubPin) {
         setErrorMsg(
-          "❌ गलत पब्लिक PIN या मोबाइल नंबर! कृपया सही PIN या 10 अंकों का मोबाइल नं. दर्ज करें।",
+          "गलत पब्लिक PIN या मोबाइल नंबर! कृपया सही PIN या 10 अंकों का मोबाइल नं. दर्ज करें।",
         );
         return;
       }
       saveAuthSession({ role: "public" });
       setPinInput("");
-      showToast("👁️ पब्लिक व्यू (Read-Only) लॉगिन सफल");
+      showToast("पब्लिक व्यू (Read-Only) लॉगिन सफल");
       return;
     }
 
     const sah = portalState.sahayaks.find((s) => s.id === selectedSahayakId());
     if (!sah) {
-      setErrorMsg("❌ कृपया सहायक चुनें।");
+      setErrorMsg("कृपया सहायक चुनें।");
       return;
     }
     if (enteredPin !== String(sah.pin || DEFAULT_SAHAYAK_PIN)) {
-      setErrorMsg(`❌ ${sah.name} का PIN गलत है। कृपया सही PIN दर्ज करें।`);
+      setErrorMsg(`${sah.name} का PIN गलत है। कृपया सही PIN दर्ज करें।`);
       return;
     }
 
     saveAuthSession({ role: "sahayak", sahayakId: sah.id, sahayakName: sah.name });
     setPinInput("");
-    showToast(`👷 स्वागत है, ${sah.name}`);
+    showToast(`स्वागत है, ${sah.name}`);
   };
 
   return (
@@ -116,8 +125,11 @@ export function AuthGate(): JSX.Element {
       <div class="w-full max-w-md overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-2xl">
         <div class="bg-gradient-to-r from-emerald-900 to-emerald-800 px-6 py-5 text-white">
           <div class="flex items-center gap-3.5">
-            <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-2xl shadow-inner">
-              🏠
+            <div
+              aria-hidden="true"
+              class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-white shadow-inner"
+            >
+              <House size={22} strokeWidth={2.2} />
             </div>
             <div class="min-w-0">
               <h1 class="text-base font-extrabold leading-tight sm:text-lg">
@@ -134,35 +146,38 @@ export function AuthGate(): JSX.Element {
           <button
             type="button"
             onClick={() => switchTab("sahayak")}
-            class={`min-h-11 cursor-pointer rounded-xl px-2 text-xs font-extrabold transition ${
+            class={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-extrabold transition ${
               portalState.authTab === "sahayak"
                 ? "bg-emerald-800 text-white shadow-sm"
                 : "text-stone-600 hover:bg-stone-200/70"
             }`}
           >
-            👷 सहायक
+            <UserCheck size={14} class="shrink-0" aria-hidden="true" />
+            <span>सहायक</span>
           </button>
           <button
             type="button"
             onClick={() => switchTab("master")}
-            class={`min-h-11 cursor-pointer rounded-xl px-2 text-xs font-extrabold transition ${
+            class={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-extrabold transition ${
               portalState.authTab === "master"
                 ? "bg-emerald-800 text-white shadow-sm"
                 : "text-stone-600 hover:bg-stone-200/70"
             }`}
           >
-            🛡️ मास्टर
+            <ShieldCheck size={14} class="shrink-0" aria-hidden="true" />
+            <span>मास्टर</span>
           </button>
           <button
             type="button"
             onClick={() => switchTab("public")}
-            class={`min-h-11 cursor-pointer rounded-xl px-2 text-xs font-extrabold transition ${
+            class={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-extrabold transition ${
               portalState.authTab === "public"
                 ? "bg-sky-700 text-white shadow-sm"
                 : "text-stone-600 hover:bg-stone-200/70"
             }`}
           >
-            👁️ पब्लिक
+            <Eye size={14} class="shrink-0" aria-hidden="true" />
+            <span>पब्लिक</span>
           </button>
         </div>
 
@@ -195,7 +210,10 @@ export function AuthGate(): JSX.Element {
 
           <Show when={portalState.authTab === "public"}>
             <div class="rounded-2xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-900">
-              <div class="font-extrabold">👁️ पब्लिक व्यू / मोबाइल नंबर से शेयर सूची</div>
+              <div class="flex items-center gap-1.5 font-extrabold">
+                <Eye size={14} class="shrink-0 text-sky-700" aria-hidden="true" />
+                <span>पब्लिक व्यू / मोबाइल नंबर से शेयर सूची</span>
+              </div>
               <p class="mt-0.5 text-[11px] leading-relaxed text-sky-800">
                 पब्लिक व्यू PIN दर्ज करके पूरी सूची देखें,{" "}
                 <strong>या अपना 10 अंकों का मोबाइल नंबर</strong> दर्ज करके केवल आपके साथ शेयर किए गए
@@ -227,25 +245,41 @@ export function AuthGate(): JSX.Element {
           </div>
 
           <Show when={errorMsg()}>
-            <div class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-center text-xs font-bold text-rose-700">
-              {errorMsg()}
+            <div class="flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-center text-xs font-bold text-rose-700">
+              <CircleAlert size={14} class="shrink-0" aria-hidden="true" />
+              <span>{errorMsg()}</span>
             </div>
           </Show>
 
           <button
             type="submit"
-            class={`min-h-11 w-full cursor-pointer rounded-xl text-sm font-extrabold text-white shadow-sm transition ${
+            class={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl text-sm font-extrabold text-white shadow-sm transition ${
               portalState.authTab === "public"
                 ? "bg-sky-700 hover:bg-sky-800"
                 : "bg-emerald-800 hover:bg-emerald-900"
             }`}
           >
-            {portalState.authTab === "public" ? "👁️ पब्लिक व्यू लॉगिन करें →" : "लॉगिन करें →"}
+            <Show
+              when={portalState.authTab === "public"}
+              fallback={<LogIn size={15} class="shrink-0" aria-hidden="true" />}
+            >
+              <Eye size={15} class="shrink-0" aria-hidden="true" />
+            </Show>
+            <span>{portalState.authTab === "public" ? "पब्लिक व्यू लॉगिन करें" : "लॉगिन करें"}</span>
+            <ArrowRight size={15} class="shrink-0" aria-hidden="true" />
           </button>
 
           <div class="flex items-center justify-center border-t border-stone-100 pt-3 text-[11px] font-semibold">
-            <span class={fbConnected() ? "font-bold text-emerald-800" : "text-stone-500"}>
-              ● {fbConnected() ? fbStatusText() : "Local Mode सक्रिय"}
+            <span
+              class={`inline-flex items-center gap-1.5 ${
+                fbConnected() ? "font-bold text-emerald-800" : "text-stone-500"
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                class={`h-2 w-2 rounded-full ${fbConnected() ? "bg-emerald-600" : "bg-stone-400"}`}
+              />
+              <span>{fbConnected() ? fbStatusText() : "Local Mode सक्रिय"}</span>
             </span>
           </div>
         </form>

@@ -960,7 +960,7 @@ export function validateJobCardCode(
   if (expectedGpCode && expectedGpCode !== "000" && jcGpCode !== expectedGpCode) {
     return {
       valid: false,
-      message: `⚠️ गलत पंचायत कोड (${jcGpCode}, सही: ${expectedGpCode})`,
+      message: `गलत पंचायत कोड (${jcGpCode}, सही: ${expectedGpCode})`,
     };
   }
 
@@ -991,7 +991,7 @@ export function validateJobCardCode(
       const extra = ownerVil ? ` — ${ownerVil} का कोड` : `, सही: ${expM[1]}`;
       return {
         valid: false,
-        message: `⚠️ गलत ग्राम कोड (${jcVilCode}${extra})`,
+        message: `गलत ग्राम कोड (${jcVilCode}${extra})`,
       };
     }
   }

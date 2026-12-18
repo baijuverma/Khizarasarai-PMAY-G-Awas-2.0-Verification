@@ -110,7 +110,7 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
     urlObj.searchParams.delete("shareMobile");
     urlObj.searchParams.set("fb", fbDatabaseUrl());
     copyTextSafe(urlObj.toString());
-    showToast("📲 लाइव ऑटो-कनेक्ट लिंक कॉपी हो गया! इसे सहायक को भेजें।");
+    showToast("लाइव ऑटो-कनेक्ट लिंक कॉपी हो गया! इसे सहायक को भेजें।");
   };
 
   const runMenuAction = (fn: () => void) => {

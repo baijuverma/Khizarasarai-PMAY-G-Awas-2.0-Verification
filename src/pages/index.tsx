@@ -1,4 +1,5 @@
 import { Show, Suspense, lazy, onCleanup, onMount, type JSX } from "solid-js";
+import { CloudUpload } from "lucide-solid";
 import { AuthGate } from "@features/auth-gate";
 import { DashboardNavCards, DashboardView, SyncStatusBanner } from "@features/dashboard";
 import { PortalFilters } from "@features/portal-filters";
@@ -251,7 +252,12 @@ export default function HomePage(): JSX.Element {
         <Show when={portalState.syncOverlay.open}>
           <div class="no-print fixed inset-0 z-[70] flex items-center justify-center bg-stone-900/70 p-4 backdrop-blur-sm">
             <div class="w-full max-w-sm rounded-3xl border border-stone-200 bg-white p-6 text-center shadow-2xl">
-              <div class="text-3xl">☁️</div>
+              <div
+                aria-hidden="true"
+                class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700"
+              >
+                <CloudUpload size={26} />
+              </div>
               <h3 class="mt-2 text-sm font-extrabold text-stone-900">
                 {portalState.syncOverlay.title || "Firebase Live सिंक जारी है..."}
               </h3>
