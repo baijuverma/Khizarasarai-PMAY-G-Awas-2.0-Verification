@@ -130,7 +130,6 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
   }> = [
     { key: "all", label: () => `सभी (${noKhataSubCounts().all})` },
     { key: "eligible", label: () => `योग्य - खाता बाकी (${noKhataSubCounts().eligible})` },
-    { key: "pending", label: () => `लंबित (${noKhataSubCounts().pending})` },
     { key: "hold_drda", label: () => `Hold / DRDA (${noKhataSubCounts().holdDrda})` },
   ];
 
@@ -405,7 +404,7 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                 <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-sky-600" />
                 <h2 class="inline-flex items-center gap-1.5 text-sm font-extrabold text-sky-950">
                   <FilePenLine size={15} class="shrink-0 text-sky-700" aria-hidden="true" />
-                  <span>बिना खाता/खेसरा के (जिला से स्वीकृत को छोड़कर — खाता/खेसरा बाकी)</span>
+                  <span>बिना खाता/खेसरा के (लंबित व जिला से स्वीकृत को छोड़कर — खाता/खेसरा बाकी)</span>
                 </h2>
                 <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-sky-900 shadow-sm">
                   {noKhataFiltered().length}
@@ -446,9 +445,6 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
             <div class="tabular-metrics flex flex-wrap items-center gap-2 font-extrabold text-sky-950">
               <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] text-emerald-950">
                 योग्य (खाता बाकी): {noKhataSubCounts().eligible}
-              </span>
-              <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] text-amber-950">
-                लंबित: {noKhataSubCounts().pending}
               </span>
               <span class="rounded-full bg-purple-100 px-2.5 py-0.5 text-[11px] text-purple-950">
                 Hold / DRDA: {noKhataSubCounts().holdDrda}

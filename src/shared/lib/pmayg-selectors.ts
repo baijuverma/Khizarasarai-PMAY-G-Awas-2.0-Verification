@@ -463,7 +463,7 @@ export function hasKhataKhesraValue(raw: string | null | undefined): boolean {
 }
 
 export function isWithoutKhataKhesra(r: BeneficiaryRecord): boolean {
-  if (r.districtSanctioned || r.status === "ineligible" || r.status === "migrated") return false;
+  if (r.districtSanctioned || r.status !== "eligible") return false;
   return !hasKhataKhesraValue(r.khataKhesra);
 }
 
@@ -606,7 +606,6 @@ export interface SinglePassPortalMetrics {
   noKhataSubCounts: {
     all: number;
     eligible: number;
-    pending: number;
     holdDrda: number;
     sanctionedNoKhata: number;
   };
@@ -648,7 +647,6 @@ export function computeSinglePassPortalMetrics(
   let vMigrated = 0;
 
   let nkEligible = 0;
-  let nkPending = 0;
   let nkHoldDrda = 0;
   let sanctionedNoKhata = 0;
 
@@ -710,7 +708,6 @@ export function computeSinglePassPortalMetrics(
       tabNoKhata++;
       noKhataList.push(r);
       if (isPendingDrda || isActiveHold) nkHoldDrda++;
-      else if (r.status === "pending") nkPending++;
       else nkEligible++;
     }
 
@@ -840,7 +837,6 @@ export function computeSinglePassPortalMetrics(
     noKhataSubCounts: {
       all: noKhataList.length,
       eligible: nkEligible,
-      pending: nkPending,
       holdDrda: nkHoldDrda,
       sanctionedNoKhata,
     },
@@ -864,10 +860,6 @@ export function filterNoKhataBySubfilter(
     case "eligible":
       return noKhataList.filter(
         (r) => r.status === "eligible" && !r.sentToDrda && !r.holdFromDrda && !r.districtSanctioned,
-      );
-    case "pending":
-      return noKhataList.filter(
-        (r) => r.status === "pending" && !r.sentToDrda && !r.holdFromDrda && !r.districtSanctioned,
       );
     case "hold_drda":
       return noKhataList.filter(
