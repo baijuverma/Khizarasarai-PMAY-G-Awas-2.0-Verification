@@ -172,13 +172,13 @@ export function AuthGate(): JSX.Element {
               <label for={selectId} class="mb-1.5 block text-xs font-extrabold text-stone-700">
                 अपना नाम / सहायक चुनें *
               </label>
-              <div class="relative">
+              <div class="relative h-11">
                 <select
                   id={selectId}
                   value={selectedSahayakId()}
                   onChange={(e) => setSelectedSahayakId(e.currentTarget.value)}
                   required
-                  class="h-11 w-full cursor-pointer appearance-none rounded-xl border border-stone-300 bg-white pl-3.5 pr-9 text-sm font-bold leading-normal text-stone-900 focus:border-emerald-700 focus:outline-none"
+                  class="block h-11 w-full cursor-pointer appearance-none rounded-xl border border-stone-300 bg-white pl-3.5 pr-9 text-sm font-bold leading-normal text-stone-900 focus:border-emerald-700 focus:outline-none"
                 >
                   <For each={portalState.sahayaks}>
                     {(s) => (

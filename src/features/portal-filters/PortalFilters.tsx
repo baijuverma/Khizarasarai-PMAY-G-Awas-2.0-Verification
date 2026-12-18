@@ -217,13 +217,13 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
           <label for={sahId} class="mb-1 block text-[11px] font-bold text-stone-500">
             सहायक
           </label>
-          <div class="relative">
+          <div class="relative h-10">
             <select
               id={sahId}
               disabled={Boolean(loggedSah())}
               value={loggedSah() ? loggedSah()!.id : portalState.filters.sahayak}
               onChange={(e) => updateFilter("sahayak", e.currentTarget.value)}
-              class="h-10 w-full cursor-pointer appearance-none rounded-2xl border border-stone-300 bg-white pl-3 pr-8 text-xs font-bold leading-normal text-stone-900 focus:border-emerald-700 focus:outline-none disabled:cursor-not-allowed disabled:bg-stone-100"
+              class="block h-10 w-full cursor-pointer appearance-none rounded-2xl border border-stone-300 bg-white pl-3 pr-8 text-xs font-bold leading-normal text-stone-900 focus:border-emerald-700 focus:outline-none disabled:cursor-not-allowed disabled:bg-stone-100"
             >
               <Show
                 when={!loggedSah()}
@@ -243,12 +243,12 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
           <label for={gpId} class="mb-1 block text-[11px] font-bold text-stone-500">
             पंचायत
           </label>
-          <div class="relative">
+          <div class="relative h-10">
             <select
               id={gpId}
               value={portalState.filters.panchayat}
               onChange={(e) => updateFilter("panchayat", e.currentTarget.value)}
-              class="h-10 w-full cursor-pointer appearance-none rounded-2xl border border-stone-300 bg-white pl-3 pr-8 text-xs font-bold leading-normal text-stone-900 focus:border-emerald-700 focus:outline-none"
+              class="block h-10 w-full cursor-pointer appearance-none rounded-2xl border border-stone-300 bg-white pl-3 pr-8 text-xs font-bold leading-normal text-stone-900 focus:border-emerald-700 focus:outline-none"
             >
               <option value="ALL">सभी पंचायतें ({panchayatOptions().total})</option>
               <For each={panchayatOptions().items}>
@@ -263,12 +263,12 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
           <label for={vilId} class="mb-1 block text-[11px] font-bold text-stone-500">
             ग्राम / वार्ड (Village)
           </label>
-          <div class="relative">
+          <div class="relative h-10">
             <select
               id={vilId}
               value={portalState.filters.village}
               onChange={(e) => updateFilter("village", e.currentTarget.value)}
-              class="h-10 w-full cursor-pointer appearance-none rounded-2xl border border-stone-300 bg-white pl-3 pr-8 text-xs font-bold leading-normal text-stone-900 focus:border-emerald-700 focus:outline-none"
+              class="block h-10 w-full cursor-pointer appearance-none rounded-2xl border border-stone-300 bg-white pl-3 pr-8 text-xs font-bold leading-normal text-stone-900 focus:border-emerald-700 focus:outline-none"
             >
               <option value="ALL">सभी गाँव / वार्ड ({villageOptions().total})</option>
               <For each={villageOptions().items}>
@@ -287,12 +287,12 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
           <label for={catId} class="mb-1 block text-[11px] font-extrabold text-emerald-800">
             कोटि (Category)
           </label>
-          <div class="relative">
+          <div class="relative h-10">
             <select
               id={catId}
               value={portalState.filters.category}
               onChange={(e) => updateFilter("category", e.currentTarget.value)}
-              class="h-10 w-full cursor-pointer appearance-none rounded-2xl border-2 border-emerald-400 bg-emerald-50/50 pl-3 pr-8 text-xs font-extrabold leading-normal text-emerald-950 focus:border-emerald-700 focus:outline-none"
+              class="block h-10 w-full cursor-pointer appearance-none rounded-2xl border-2 border-emerald-400 bg-emerald-50/50 pl-3 pr-8 text-xs font-extrabold leading-normal text-emerald-950 focus:border-emerald-700 focus:outline-none"
             >
               <option value="ALL">सभी कोटि ({categoryOptions().total})</option>
               <Show when={categoryOptions().showScSt}>
@@ -310,12 +310,12 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
           <label for={jcId} class="mb-1 block text-[11px] font-bold text-stone-500">
             जॉब कार्ड / एंट्री फ़िल्टर
           </label>
-          <div class="relative">
+          <div class="relative h-10">
             <select
               id={jcId}
               value={portalState.filters.jobCard}
               onChange={(e) => updateFilter("jobCard", e.currentTarget.value)}
-              class="h-10 w-full cursor-pointer appearance-none rounded-2xl border border-stone-300 bg-white pl-3 pr-8 text-xs font-bold leading-normal text-stone-900 focus:border-emerald-700 focus:outline-none"
+              class="block h-10 w-full cursor-pointer appearance-none rounded-2xl border border-stone-300 bg-white pl-3 pr-8 text-xs font-bold leading-normal text-stone-900 focus:border-emerald-700 focus:outline-none"
             >
               <option value="ALL">सभी लाभुक ({jcFilterStats().total})</option>
               <option value="WITH_JC">✅ जॉब कार्ड अपडेट हुआ ({jcFilterStats().withJc})</option>
@@ -336,14 +336,14 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
           <label for={searchId} class="mb-1 block text-[11px] font-bold text-stone-500">
             नाम / ID / जॉब कार्ड खोजें
           </label>
-          <div class="relative">
+          <div class="relative h-10">
             <input
               id={searchId}
               type="text"
               value={portalState.filters.search}
               onInput={(e) => updateFilter("search", e.currentTarget.value)}
               placeholder="नाम, BH ID, पिता का नाम..."
-              class="h-10 w-full rounded-2xl border border-stone-300 bg-white pl-3 pr-8 text-xs font-semibold text-stone-900 focus:border-emerald-700 focus:outline-none"
+              class="block h-10 w-full rounded-2xl border border-stone-300 bg-white pl-3 pr-8 text-xs font-semibold text-stone-900 focus:border-emerald-700 focus:outline-none"
             />
             <Show when={portalState.filters.search}>
               <button
