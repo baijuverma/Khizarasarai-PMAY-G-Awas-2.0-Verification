@@ -51,11 +51,15 @@ const DEV_TO_ROM: Array<[string, string]> = [
   ["ओ", "o"], ["औ", "au"],
 ];
 
+const DEV_TO_ROM_MAP = new Map<string, string>(DEV_TO_ROM);
+const DEV_TO_ROM_RE = new RegExp(DEV_TO_ROM.map(([dv]) => dv).join("|"), "g");
+const HAS_DEVANAGARI_RE = /[\u0900-\u097f]/;
+
 export function phoneticNormalize(str: unknown): string {
   let s = String(str == null ? "" : str).trim().toLowerCase();
   if (!s) return "";
-  for (const [dv, rm] of DEV_TO_ROM) {
-    s = s.split(dv).join(rm);
+  if (HAS_DEVANAGARI_RE.test(s)) {
+    s = s.replace(DEV_TO_ROM_RE, (m) => DEV_TO_ROM_MAP.get(m) ?? m);
   }
   return s
     .replace(/kumari|kumar|devi|mandal|manjhi|prasad|yadav|paswan|ram|das|singh|sharma|dubey|dube/g, "")
@@ -135,25 +139,52 @@ export function prepareSearchQuery(queryStr: unknown): PreparedSearchQuery {
   };
 }
 
+interface CachedHaystack {
+  hNorm: string;
+  hCompact?: string;
+  hPhon?: string;
+  hNoTitleRaw?: string;
+  hNoTitle?: string;
+  hPhonNoTitle?: string;
+}
+
+const HAYSTACK_CACHE_LIMIT = 8000;
+const haystackCache = new Map<string, CachedHaystack>();
+
+function getCachedHaystack(raw: string): CachedHaystack {
+  let entry = haystackCache.get(raw);
+  if (entry) return entry;
+  if (haystackCache.size >= HAYSTACK_CACHE_LIMIT) {
+    haystackCache.clear();
+  }
+  entry = { hNorm: normKey(raw) };
+  haystackCache.set(raw, entry);
+  return entry;
+}
+
 export function matchesPreparedSearchQuery(
   haystackStr: unknown,
   pq: PreparedSearchQuery,
 ): boolean {
   if (pq.empty) return true;
-  const hNorm = normKey(haystackStr);
+  const raw = String(haystackStr == null ? "" : haystackStr);
+  if (!raw) return false;
+
+  const entry = getCachedHaystack(raw);
+  const hNorm = entry.hNorm;
   if (hNorm.includes(pq.qNorm)) return true;
 
-  const hCompact = toCompactSearch(haystackStr);
+  const hCompact = (entry.hCompact ??= toCompactSearch(raw));
   if (pq.qCompact && hCompact && hCompact.includes(pq.qCompact)) return true;
 
-  const hPhon = phoneticNormalize(haystackStr);
+  const hPhon = (entry.hPhon ??= phoneticNormalize(raw));
   if (pq.qPhon && hPhon && hPhon.includes(pq.qPhon)) return true;
 
-  const hNoTitleRaw = stripTitles(haystackStr);
-  const hNoTitle = normKey(hNoTitleRaw);
+  const hNoTitleRaw = (entry.hNoTitleRaw ??= stripTitles(raw));
+  const hNoTitle = (entry.hNoTitle ??= normKey(hNoTitleRaw));
   if (pq.qNoTitle && hNoTitle.includes(pq.qNoTitle)) return true;
 
-  const hPhonNoTitle = phoneticNormalize(hNoTitleRaw);
+  const hPhonNoTitle = (entry.hPhonNoTitle ??= phoneticNormalize(hNoTitleRaw));
   if (pq.qPhonNoTitle && hPhonNoTitle && hPhonNoTitle.includes(pq.qPhonNoTitle)) return true;
 
   if (pq.tokens.length > 0) {

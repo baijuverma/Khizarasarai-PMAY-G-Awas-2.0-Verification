@@ -3,6 +3,7 @@ import {
   Show,
   createEffect,
   createMemo,
+  createSignal,
   createUniqueId,
   onCleanup,
   onMount,
@@ -113,7 +114,17 @@ export function BeneficiarySearchBar(props: BeneficiarySearchBarProps): JSX.Elem
     },
   ];
 
-  const updateSearch = (value: string) => {
+  const [inputText, setInputText] = createSignal(portalState.filters.search);
+  let lastCommittedSearch = portalState.filters.search;
+  let debounceTimer: number | undefined;
+
+  const commitSearchNow = (value: string) => {
+    if (debounceTimer) {
+      window.clearTimeout(debounceTimer);
+      debounceTimer = undefined;
+    }
+    if (value === lastCommittedSearch) return;
+    lastCommittedSearch = value;
     setPortalState("filters", "search", value);
     setPortalState("pages", {
       pending: 1,
@@ -125,6 +136,31 @@ export function BeneficiarySearchBar(props: BeneficiarySearchBarProps): JSX.Elem
       jctable: 1,
     });
   };
+
+  const updateSearch = (value: string, immediate = false) => {
+    setInputText(value);
+    if (immediate || value.trim() === "") {
+      commitSearchNow(value);
+      return;
+    }
+    if (debounceTimer) window.clearTimeout(debounceTimer);
+    debounceTimer = window.setTimeout(() => {
+      debounceTimer = undefined;
+      commitSearchNow(value);
+    }, 120);
+  };
+
+  createEffect(() => {
+    const storeSearch = portalState.filters.search;
+    if (storeSearch !== lastCommittedSearch) {
+      lastCommittedSearch = storeSearch;
+      if (debounceTimer) {
+        window.clearTimeout(debounceTimer);
+        debounceTimer = undefined;
+      }
+      setInputText(storeSearch);
+    }
+  });
 
   const hasBlockingModalOpen = () =>
     !portalState.auth ||
@@ -245,24 +281,24 @@ export function BeneficiarySearchBar(props: BeneficiarySearchBarProps): JSX.Elem
           focusSearch(false);
           return;
         }
-        if (portalState.filters.search) {
+        if (inputText()) {
           e.preventDefault();
-          updateSearch("");
+          updateSearch("", true);
           focusSearch(false);
         }
         return;
       }
 
-      if (e.key === "Backspace" && portalState.filters.search.length > 0) {
+      if (e.key === "Backspace" && inputText().length > 0) {
         e.preventDefault();
-        updateSearch(portalState.filters.search.slice(0, -1));
+        updateSearch(inputText().slice(0, -1));
         focusSearch(false);
         return;
       }
 
-      if (e.key === " " && portalState.filters.search.length > 0 && activeEl?.tagName !== "SELECT") {
+      if (e.key === " " && inputText().length > 0 && activeEl?.tagName !== "SELECT") {
         e.preventDefault();
-        updateSearch(portalState.filters.search + " ");
+        updateSearch(inputText() + " ");
         focusSearch(false);
         return;
       }
@@ -280,6 +316,7 @@ export function BeneficiarySearchBar(props: BeneficiarySearchBarProps): JSX.Elem
     document.addEventListener("change", onGlobalChange, true);
     onCleanup(() => {
       if (pendingFocusRaf) cancelAnimationFrame(pendingFocusRaf);
+      if (debounceTimer) commitSearchNow(inputText());
       window.removeEventListener("keydown", onGlobalKeyDown, true);
       document.removeEventListener("click", onGlobalClick);
       document.removeEventListener("change", onGlobalChange, true);
@@ -303,19 +340,23 @@ export function BeneficiarySearchBar(props: BeneficiarySearchBarProps): JSX.Elem
           type="text"
           autocomplete="off"
           data-ui="beneficiary-search-input"
-          value={portalState.filters.search}
+          value={inputText()}
           onInput={(e) => updateSearch(e.currentTarget.value)}
           onKeyDown={(e) => {
-            if (e.key === "Escape" && portalState.filters.search) {
+            if (e.key === "Enter") {
+              commitSearchNow(e.currentTarget.value);
+              return;
+            }
+            if (e.key === "Escape" && inputText()) {
               e.preventDefault();
-              updateSearch("");
+              updateSearch("", true);
             }
           }}
           placeholder="लाभुक खोजें: नाम, पिता/पति, BH ID, जॉब कार्ड, गाँव, पंचायत, मोबाइल, आधार या रिमार्क्स..."
           class="h-10 w-full rounded-xl border-2 border-emerald-500/85 bg-white pl-9 pr-11 text-xs font-extrabold text-stone-900 placeholder:font-semibold placeholder:text-stone-400 shadow-2xs transition hover:border-emerald-600 focus:border-emerald-700 focus:ring-3 focus:ring-emerald-600/20 focus:outline-none"
         />
         <Show
-          when={portalState.filters.search}
+          when={inputText()}
           fallback={
             <span
               aria-hidden="true"
@@ -331,8 +372,8 @@ export function BeneficiarySearchBar(props: BeneficiarySearchBarProps): JSX.Elem
             type="button"
             aria-label="खोज साफ करें"
             onClick={() => {
-              updateSearch("");
-              searchInputRef?.focus();
+              updateSearch("", true);
+              focusSearch(false);
             }}
             class="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg bg-rose-100 text-rose-700 transition hover:bg-rose-200 hover:text-rose-900 focus-visible:outline-2 focus-visible:outline-rose-600"
           >
