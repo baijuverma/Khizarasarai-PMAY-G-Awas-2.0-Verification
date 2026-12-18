@@ -9,6 +9,7 @@ import {
   rollbackRecordFromDrda,
   saveRecordJobCard,
   sendRecordsToDrda,
+  setDistrictSanctionFlag,
   toggleSelectionId,
   updateRecordStatus,
 } from "@shared/db";
@@ -38,6 +39,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
   const readOnly = () =>
     isReadOnlyUser(portalState.auth) ||
     (Boolean(props.isDrdaContext) && !isMasterUser(portalState.auth));
+  const isMaster = () => isMasterUser(portalState.auth);
   const isSuper = () => isSuperMasterUser(portalState.auth);
   const isPending = () => r().status === "pending";
 
@@ -192,7 +194,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
               </span>
             </Show>
 
-            <Show when={r().sentToDrda}>
+            <Show when={r().sentToDrda && !r().districtSanctioned}>
               <span class="rounded-full border border-purple-300 bg-purple-100 px-2.5 py-0.5 text-[11px] font-extrabold text-purple-900">
                 📤 Sent to DRDA{r().drdaSentDate ? ` (${r().drdaSentDate})` : ""}
               </span>
@@ -276,6 +278,15 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
             >
               {props.pdfBusy ? "⏳ PDF बन रहा..." : "📄 3-पेज फॉर्म PDF"}
             </button>
+            <Show when={isMaster()}>
+              <button
+                type="button"
+                onClick={() => setDistrictSanctionFlag([r().id], true)}
+                class="min-h-9 cursor-pointer rounded-xl bg-emerald-700 px-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-emerald-800"
+              >
+                🏛️ जिला स्वीकृत मार्क करें
+              </button>
+            </Show>
             <Show when={isSuper()}>
               <button
                 type="button"

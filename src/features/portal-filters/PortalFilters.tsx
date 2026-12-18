@@ -1,12 +1,9 @@
 import {
-  For,
   Index,
   Show,
   createMemo,
   createSignal,
   createUniqueId,
-  onCleanup,
-  onMount,
   type JSX,
 } from "solid-js";
 import {
@@ -18,11 +15,10 @@ import {
   FileSpreadsheet,
   FileText,
   FileX2,
+  Filter,
   RotateCcw,
-  Search,
   SlidersHorizontal,
   Smartphone,
-  X,
 } from "lucide-solid";
 import {
   fbRecordsLoading,
@@ -40,7 +36,6 @@ import {
   hasActualJobCard,
   isMasterUser,
   isSuperMasterUser,
-  type MainTab,
   type PortalFilters as PortalFiltersType,
 } from "@shared/lib";
 
@@ -54,16 +49,50 @@ export interface PortalFiltersProps {
   onExportAwaasCsv: (selectedOnly?: boolean) => void;
 }
 
-const filterLabelClass = (active: boolean) =>
-  `mb-1 block truncate text-[11px] font-bold transition-colors ${
-    active ? "text-emerald-800" : "text-stone-500"
-  }`;
+type FilterTone = "indigo" | "sky" | "teal" | "emerald" | "amber";
 
-const filterSelectClass = (active: boolean) =>
-  `h-10 w-full cursor-pointer rounded-xl border px-3 text-xs transition focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/10 focus:outline-none disabled:cursor-not-allowed disabled:border-stone-200 disabled:bg-stone-100 disabled:text-stone-500 ${
-    active
-      ? "border-emerald-600 bg-emerald-50/50 font-bold text-emerald-950 ring-1 ring-emerald-600/20"
-      : "border-stone-300 bg-white font-semibold text-stone-800 hover:border-stone-400"
+const FILTER_TONE_STYLES: Record<
+  FilterTone,
+  { label: string; idle: string; active: string }
+> = {
+  indigo: {
+    label: "text-indigo-900",
+    idle: "border-indigo-300 bg-indigo-50/45 text-indigo-950 hover:border-indigo-400 focus:border-indigo-700 focus:ring-indigo-600/15",
+    active:
+      "border-indigo-600 bg-indigo-100/80 text-indigo-950 ring-2 ring-indigo-500/20 focus:border-indigo-700 focus:ring-indigo-600/25",
+  },
+  sky: {
+    label: "text-sky-900",
+    idle: "border-sky-300 bg-sky-50/45 text-sky-950 hover:border-sky-400 focus:border-sky-700 focus:ring-sky-600/15",
+    active:
+      "border-sky-600 bg-sky-100/80 text-sky-950 ring-2 ring-sky-500/20 focus:border-sky-700 focus:ring-sky-600/25",
+  },
+  teal: {
+    label: "text-teal-900",
+    idle: "border-teal-300 bg-teal-50/45 text-teal-950 hover:border-teal-400 focus:border-teal-700 focus:ring-teal-600/15",
+    active:
+      "border-teal-600 bg-teal-100/80 text-teal-950 ring-2 ring-teal-500/20 focus:border-teal-700 focus:ring-teal-600/25",
+  },
+  emerald: {
+    label: "text-emerald-900",
+    idle: "border-emerald-400 bg-emerald-50/55 text-emerald-950 hover:border-emerald-500 focus:border-emerald-700 focus:ring-emerald-600/15",
+    active:
+      "border-emerald-600 bg-emerald-100/80 text-emerald-950 ring-2 ring-emerald-500/25 focus:border-emerald-700 focus:ring-emerald-600/25",
+  },
+  amber: {
+    label: "text-amber-900",
+    idle: "border-amber-300 bg-amber-50/45 text-amber-950 hover:border-amber-400 focus:border-amber-700 focus:ring-amber-600/15",
+    active:
+      "border-amber-600 bg-amber-100/80 text-amber-950 ring-2 ring-amber-500/20 focus:border-amber-700 focus:ring-amber-600/25",
+  },
+};
+
+const filterLabelClass = (tone: FilterTone) =>
+  `mb-1 block truncate text-[11px] font-extrabold ${FILTER_TONE_STYLES[tone].label}`;
+
+const filterSelectClass = (tone: FilterTone, active: boolean) =>
+  `h-10 w-full cursor-pointer rounded-xl border-2 px-3 text-xs font-extrabold shadow-2xs transition focus:ring-3 focus:outline-none disabled:cursor-not-allowed disabled:border-stone-200 disabled:bg-stone-100 disabled:text-stone-500 ${
+    active ? FILTER_TONE_STYLES[tone].active : FILTER_TONE_STYLES[tone].idle
   }`;
 
 export function PortalFilters(props: PortalFiltersProps): JSX.Element {
@@ -72,9 +101,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
   const vilId = createUniqueId();
   const catId = createUniqueId();
   const jcId = createUniqueId();
-  const searchId = createUniqueId();
   const [toolsExpanded, setToolsExpanded] = createSignal(false);
-  let searchInputRef: HTMLInputElement | undefined;
 
   const loggedSah = createMemo(() =>
     getLoggedInSahayak(portalState.auth, portalState.sahayaks),
@@ -168,129 +195,19 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
     });
   };
 
-  const searchTabCounts = createMemo(() => warm()?.tabCounts ?? portalMetrics().tabCounts);
-
-  const searchJumpTabs: Array<{ key: MainTab; label: string; count: () => number }> = [
-    { key: "pending", label: "⏳ लंबित", count: () => searchTabCounts().pending },
-    { key: "verified", label: "✅ सत्यापित", count: () => searchTabCounts().verified },
-    { key: "hold", label: "⏸ Hold", count: () => searchTabCounts().hold },
-    { key: "drda", label: "📤 DRDA", count: () => searchTabCounts().drda },
-    { key: "sanctioned", label: "🏛️ स्वीकृत", count: () => searchTabCounts().sanctioned },
-    { key: "jctable", label: "📋 जॉब कार्ड", count: () => searchTabCounts().total },
-  ];
-
-  onMount(() => {
-    const onGlobalKeyDown = (e: KeyboardEvent) => {
-      if (!portalState.auth) return;
-      if (
-        portalState.firebaseModalOpen ||
-        portalState.setupModalOpen ||
-        portalState.dedupeModalOpen ||
-        portalState.shareMobileModalOpen ||
-        portalState.sanctionModal.open ||
-        portalState.syncOverlay.open
-      ) {
-        return;
-      }
-
-      const activeEl = document.activeElement as HTMLElement | null;
-      const targetEl = e.target as HTMLElement | null;
-      const isEditable = (el: HTMLElement | null) => {
-        if (!el) return false;
-        const tag = el.tagName;
-        return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
-      };
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        searchInputRef?.focus();
-        searchInputRef?.select();
-        return;
-      }
-
-      if (isEditable(activeEl) || isEditable(targetEl)) return;
-      if (e.ctrlKey || e.altKey || e.metaKey) return;
-
-      if (e.key === "/") {
-        e.preventDefault();
-        searchInputRef?.focus();
-        searchInputRef?.select();
-        return;
-      }
-
-      if (e.key.length === 1 && !/\s/.test(e.key) && searchInputRef) {
-        searchInputRef.focus();
-        const len = searchInputRef.value.length;
-        searchInputRef.setSelectionRange(len, len);
-      }
-    };
-
-    window.addEventListener("keydown", onGlobalKeyDown, true);
-    onCleanup(() => window.removeEventListener("keydown", onGlobalKeyDown, true));
-  });
-
   return (
-    <section class="no-print space-y-3 rounded-2xl border border-stone-200/90 bg-white p-3.5 shadow-xs sm:p-4">
-      {/* Universal Auto-Search Row */}
-      <div class="flex flex-col gap-2.5 lg:flex-row lg:items-end lg:justify-between">
-        <div class="min-w-0 flex-1">
-          <div class="mb-1 flex items-center justify-between gap-2">
-            <label
-              for={searchId}
-              class="flex min-w-0 items-center gap-1.5 truncate text-[11px] font-bold text-stone-700"
-            >
-              <Search size={12} class="shrink-0 text-emerald-700" aria-hidden="true" />
-              <span class="truncate">
-                लाभुक त्वरित खोज (Beneficiary Auto-Search — कहीं से कुछ भी लिखें)
-              </span>
-            </label>
-            <span class="hidden shrink-0 text-[10px] font-medium text-stone-400 sm:inline">
-              शॉर्टकट: पेज पर कहीं भी टाइप करें या{" "}
-              <kbd class="rounded border border-stone-200 bg-stone-100 px-1 py-0.5 font-mono text-stone-600">
-                /
-              </kbd>
-            </span>
-          </div>
-          <div class="relative flex h-10 items-center">
-            <Search
-              size={15}
-              aria-hidden="true"
-              class="pointer-events-none absolute left-3 text-stone-400"
-            />
-            <input
-              ref={searchInputRef}
-              id={searchId}
-              type="text"
-              autocomplete="off"
-              value={portalState.filters.search}
-              onInput={(e) => updateFilter("search", e.currentTarget.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape" && portalState.filters.search) {
-                  e.preventDefault();
-                  updateFilter("search", "");
-                }
-              }}
-              placeholder="नाम, पिता/पति का नाम, BH ID, जॉब कार्ड, गाँव, पंचायत, मोबाइल, आधार या रिमार्क्स लिखें..."
-              class="h-10 w-full rounded-xl border border-stone-300 bg-stone-50/60 pl-9 pr-9 text-xs font-semibold text-stone-900 placeholder:font-normal placeholder:text-stone-400 transition hover:border-stone-400 focus:border-emerald-700 focus:bg-white focus:ring-3 focus:ring-emerald-700/10 focus:outline-none"
-            />
-            <Show when={portalState.filters.search}>
-              <button
-                type="button"
-                aria-label="खोज साफ करें"
-                onClick={() => {
-                  updateFilter("search", "");
-                  searchInputRef?.focus();
-                }}
-                class="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-stone-500 transition hover:bg-stone-200/80 hover:text-stone-800 focus-visible:outline-2 focus-visible:outline-emerald-700"
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
-            </Show>
-          </div>
+    <section class="no-print space-y-3 rounded-2xl border-2 border-stone-200/90 bg-white p-3.5 shadow-sm sm:p-4">
+      {/* Filter Header & Tools Row */}
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex min-w-0 items-center gap-2">
+          <Filter size={15} class="shrink-0 text-emerald-700" aria-hidden="true" />
+          <h2 class="truncate text-xs font-extrabold text-stone-800 sm:text-sm">
+            लाभुक फ़िल्टर व प्रपत्र टूल्स
+          </h2>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 lg:shrink-0">
-          <span class="tabular-metrics inline-flex h-10 items-center whitespace-nowrap rounded-xl border border-stone-200 bg-stone-50 px-3 text-xs font-bold text-stone-700">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="tabular-metrics inline-flex h-10 items-center whitespace-nowrap rounded-xl border-2 border-indigo-200 bg-indigo-50/75 px-3 text-xs font-extrabold text-indigo-950 shadow-2xs">
             {fbRecordsLoading() && portalState.records.length === 0 && !warmSummaryCache()
               ? "⏳ सूची लोड हो रही है..."
               : `कुल प्रदर्शित: ${warm()?.tabCounts.total ?? filteredRecords().length}`}
@@ -299,7 +216,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
             <button
               type="button"
               onClick={resetFilters}
-              class="inline-flex h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-rose-200 bg-rose-50/80 px-3 text-xs font-bold text-rose-700 transition hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
+              class="inline-flex h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-rose-300 bg-rose-50 px-3 text-xs font-extrabold text-rose-700 shadow-2xs transition hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
             >
               <RotateCcw size={13} class="shrink-0" aria-hidden="true" />
               <span>फ़िल्टर हटाएं</span>
@@ -310,65 +227,51 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
               type="button"
               onClick={() => setToolsExpanded((v) => !v)}
               aria-expanded={toolsExpanded()}
-              class={`inline-flex h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+              class={`inline-flex h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border-2 px-3.5 text-xs font-extrabold shadow-2xs transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
                 toolsExpanded()
-                  ? "border-emerald-700 bg-emerald-50 text-emerald-950"
-                  : "border-stone-300 bg-white text-stone-800 hover:border-stone-400 hover:bg-stone-50"
+                  ? "border-emerald-800 bg-emerald-700 text-white hover:bg-emerald-800"
+                  : "border-emerald-400 bg-emerald-50 text-emerald-950 hover:border-emerald-500 hover:bg-emerald-100"
               }`}
             >
-              <SlidersHorizontal size={14} class="shrink-0 text-emerald-700" aria-hidden="true" />
+              <SlidersHorizontal
+                size={14}
+                class={`shrink-0 ${toolsExpanded() ? "text-emerald-100" : "text-emerald-700"}`}
+                aria-hidden="true"
+              />
               <span>प्रपत्र व टूल्स</span>
               <Show when={actionCounts().selUnique > 0}>
-                <span class="tabular-metrics rounded-full bg-emerald-800 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                <span
+                  class={`tabular-metrics rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                    toolsExpanded()
+                      ? "bg-white text-emerald-900"
+                      : "bg-emerald-700 text-white"
+                  }`}
+                >
                   {actionCounts().selUnique}
                 </span>
               </Show>
               {toolsExpanded() ? (
-                <ChevronUp size={14} class="shrink-0 text-stone-500" aria-hidden="true" />
+                <ChevronUp
+                  size={14}
+                  class="shrink-0 opacity-90"
+                  aria-hidden="true"
+                />
               ) : (
-                <ChevronDown size={14} class="shrink-0 text-stone-500" aria-hidden="true" />
+                <ChevronDown
+                  size={14}
+                  class="shrink-0 text-emerald-700"
+                  aria-hidden="true"
+                />
               )}
             </button>
           </Show>
         </div>
       </div>
 
-      {/* Live Search Cross-Tab Match Strip */}
-      <Show when={portalState.filters.search.trim().length > 0}>
-        <div class="flex flex-wrap items-center gap-1.5 rounded-xl border border-emerald-200/80 bg-emerald-50/40 px-3 py-2 text-[11px]">
-          <span class="font-bold text-emerald-900">खोज मिलान टैब:</span>
-          <For each={searchJumpTabs}>
-            {(item) => {
-              const cnt = () => item.count();
-              const active = () => portalState.activeTab === item.key;
-              return (
-                <button
-                  type="button"
-                  onClick={() => setPortalState("activeTab", item.key)}
-                  class={`tabular-metrics inline-flex min-h-7 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-0.5 text-[11px] font-bold transition focus-visible:outline-2 focus-visible:outline-emerald-700 ${
-                    active()
-                      ? "bg-emerald-800 text-white shadow-2xs"
-                      : cnt() > 0
-                        ? "border border-stone-200 bg-white text-stone-800 hover:border-emerald-300 hover:bg-emerald-50"
-                        : "border border-stone-200/70 bg-stone-50 text-stone-400 hover:text-stone-600"
-                  }`}
-                >
-                  <span>{item.label}</span>
-                  <span>({cnt()})</span>
-                </button>
-              );
-            }}
-          </For>
-        </div>
-      </Show>
-
       {/* 5 Balanced Dropdown Filters */}
       <div class="grid grid-cols-1 gap-2.5 border-t border-stone-100 pt-3 sm:grid-cols-2 lg:grid-cols-5">
         <div class="min-w-0">
-          <label
-            for={sahId}
-            class={filterLabelClass(!loggedSah() && portalState.filters.sahayak !== "ALL")}
-          >
+          <label for={sahId} class={filterLabelClass("indigo")}>
             सहायक
           </label>
           <div class="flex h-10 items-center">
@@ -377,7 +280,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
               disabled={Boolean(loggedSah())}
               value={loggedSah() ? loggedSah()!.id : portalState.filters.sahayak}
               onChange={(e) => updateFilter("sahayak", e.currentTarget.value)}
-              class={filterSelectClass(!loggedSah() && portalState.filters.sahayak !== "ALL")}
+              class={filterSelectClass("indigo", !loggedSah() && portalState.filters.sahayak !== "ALL")}
             >
               <Show
                 when={!loggedSah()}
@@ -399,7 +302,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
         </div>
 
         <div class="min-w-0">
-          <label for={gpId} class={filterLabelClass(portalState.filters.panchayat !== "ALL")}>
+          <label for={gpId} class={filterLabelClass("sky")}>
             पंचायत
           </label>
           <div class="flex h-10 items-center">
@@ -407,7 +310,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
               id={gpId}
               value={portalState.filters.panchayat}
               onChange={(e) => updateFilter("panchayat", e.currentTarget.value)}
-              class={filterSelectClass(portalState.filters.panchayat !== "ALL")}
+              class={filterSelectClass("sky", portalState.filters.panchayat !== "ALL")}
             >
               <option value="ALL" selected={portalState.filters.panchayat === "ALL"}>
                 सभी पंचायतें ({panchayatOptions().total})
@@ -427,7 +330,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
         </div>
 
         <div class="min-w-0">
-          <label for={vilId} class={filterLabelClass(portalState.filters.village !== "ALL")}>
+          <label for={vilId} class={filterLabelClass("teal")}>
             ग्राम / वार्ड (Village)
           </label>
           <div class="flex h-10 items-center">
@@ -435,7 +338,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
               id={vilId}
               value={portalState.filters.village}
               onChange={(e) => updateFilter("village", e.currentTarget.value)}
-              class={filterSelectClass(portalState.filters.village !== "ALL")}
+              class={filterSelectClass("teal", portalState.filters.village !== "ALL")}
             >
               <option value="ALL" selected={portalState.filters.village === "ALL"}>
                 सभी गाँव / वार्ड ({villageOptions().total})
@@ -455,7 +358,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
         </div>
 
         <div class="min-w-0">
-          <label for={catId} class={filterLabelClass(portalState.filters.category !== "ALL")}>
+          <label for={catId} class={filterLabelClass("emerald")}>
             कोटि (Category)
           </label>
           <div class="flex h-10 items-center">
@@ -463,7 +366,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
               id={catId}
               value={portalState.filters.category}
               onChange={(e) => updateFilter("category", e.currentTarget.value)}
-              class={filterSelectClass(portalState.filters.category !== "ALL")}
+              class={filterSelectClass("emerald", portalState.filters.category !== "ALL")}
             >
               <option value="ALL" selected={portalState.filters.category === "ALL"}>
                 सभी कोटि ({categoryOptions().total})
@@ -488,7 +391,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
         </div>
 
         <div class="min-w-0 sm:col-span-2 lg:col-span-1">
-          <label for={jcId} class={filterLabelClass(portalState.filters.jobCard !== "ALL")}>
+          <label for={jcId} class={filterLabelClass("amber")}>
             जॉब कार्ड / एंट्री फ़िल्टर
           </label>
           <div class="flex h-10 items-center">
@@ -496,7 +399,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
               id={jcId}
               value={portalState.filters.jobCard}
               onChange={(e) => updateFilter("jobCard", e.currentTarget.value)}
-              class={filterSelectClass(portalState.filters.jobCard !== "ALL")}
+              class={filterSelectClass("amber", portalState.filters.jobCard !== "ALL")}
             >
               <option value="ALL">सभी लाभुक ({jcFilterStats().total})</option>
               <option value="WITH_JC">✅ जॉब कार्ड अपडेट हुआ ({jcFilterStats().withJc})</option>
@@ -517,13 +420,13 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
       <Show when={showActionTabs() && toolsExpanded()}>
         <div class="grid grid-cols-1 gap-3 border-t border-stone-100 pt-3 xl:grid-cols-3">
           {/* Group 1: Sanction Proforma */}
-          <div class="min-w-0 rounded-2xl border border-stone-200 bg-stone-50/70 p-3">
-            <div class="mb-2.5 flex items-center justify-between gap-2 text-[11px] font-bold text-stone-800">
+          <div class="min-w-0 rounded-2xl border-2 border-emerald-200 bg-emerald-50/45 p-3">
+            <div class="mb-2.5 flex items-center justify-between gap-2 text-[11px] font-extrabold text-emerald-950">
               <span class="flex min-w-0 items-center gap-1.5 truncate">
-                <span aria-hidden="true" class="h-2 w-2 shrink-0 rounded-full bg-emerald-600" />
+                <span aria-hidden="true" class="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-600" />
                 <span class="truncate">स्वीकृति प्रपत्र (Sanction)</span>
               </span>
-              <span class="tabular-metrics shrink-0 whitespace-nowrap text-[10px] font-semibold text-stone-500">
+              <span class="tabular-metrics shrink-0 whitespace-nowrap text-[10px] font-extrabold text-emerald-800">
                 चयनित: {actionCounts().selSanction} • नया: {actionCounts().newSanction}
               </span>
             </div>
@@ -532,9 +435,9 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
                 type="button"
                 disabled={Boolean(props.pdfBusy)}
                 onClick={() => props.onPrintSanctionProforma({ selectedOnly: true })}
-                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-2 text-[11px] font-bold text-white shadow-2xs transition hover:bg-emerald-900 focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:cursor-wait disabled:opacity-65"
+                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-emerald-800 bg-emerald-700 px-1.5 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:cursor-wait disabled:opacity-65"
               >
-                <FileText size={13} class="shrink-0" aria-hidden="true" />
+                <FileText size={12} class="shrink-0" aria-hidden="true" />
                 <span class="truncate">
                   {props.pdfBusy ? "PDF बन रहा..." : `चयनित PDF (${actionCounts().selSanction})`}
                 </span>
@@ -543,55 +446,55 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
                 type="button"
                 disabled={Boolean(props.pdfBusy)}
                 onClick={() => props.onPrintSanctionProforma({ onlyNew: true })}
-                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-2 text-[11px] font-bold text-emerald-950 transition hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:cursor-wait disabled:opacity-65"
+                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-amber-700 bg-amber-600 px-1.5 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-amber-700 focus-visible:outline-2 focus-visible:outline-amber-600 disabled:cursor-wait disabled:opacity-65"
               >
-                <FileText size={13} class="shrink-0 text-emerald-700" aria-hidden="true" />
+                <FileText size={12} class="shrink-0" aria-hidden="true" />
                 <span class="truncate">नया PDF ({actionCounts().newSanction})</span>
               </button>
               <button
                 type="button"
                 disabled={Boolean(props.pdfBusy)}
                 onClick={() => props.onPrintSanctionProforma()}
-                class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2 text-[11px] font-bold text-stone-800 transition hover:border-stone-300 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:cursor-wait disabled:opacity-65"
+                class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-amber-500 bg-amber-400 px-1.5 text-[11px] font-extrabold text-stone-950 shadow-xs transition hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-amber-500 disabled:cursor-wait disabled:opacity-65"
               >
-                <FileText size={13} class="shrink-0 text-stone-500" aria-hidden="true" />
+                <FileText size={12} class="shrink-0 text-stone-900" aria-hidden="true" />
                 <span class="truncate">संपूर्ण PDF</span>
               </button>
               <button
                 type="button"
                 onClick={() => props.onExportSanctionExcel({ selectedOnly: true })}
-                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2 text-[11px] font-semibold text-stone-700 transition hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-950 focus-visible:outline-2 focus-visible:outline-emerald-700"
+                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border-2 border-emerald-500 bg-white px-1.5 text-[11px] font-extrabold text-emerald-950 shadow-2xs transition hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-emerald-700"
               >
-                <FileSpreadsheet size={13} class="shrink-0 text-emerald-700" aria-hidden="true" />
+                <FileSpreadsheet size={12} class="shrink-0 text-emerald-700" aria-hidden="true" />
                 <span class="truncate">चयनित Excel ({actionCounts().selSanction})</span>
               </button>
               <button
                 type="button"
                 onClick={() => props.onExportSanctionExcel({ onlyNew: true })}
-                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2 text-[11px] font-semibold text-stone-700 transition hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-950 focus-visible:outline-2 focus-visible:outline-emerald-700"
+                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-teal-800 bg-teal-700 px-1.5 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-teal-700"
               >
-                <FileSpreadsheet size={13} class="shrink-0 text-emerald-700" aria-hidden="true" />
+                <FileSpreadsheet size={12} class="shrink-0" aria-hidden="true" />
                 <span class="truncate">नया Excel ({actionCounts().newSanction})</span>
               </button>
               <button
                 type="button"
                 onClick={() => props.onExportSanctionExcel()}
-                class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2 text-[11px] font-semibold text-stone-700 transition hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-950 focus-visible:outline-2 focus-visible:outline-emerald-700"
+                class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border-2 border-amber-400 bg-amber-50 px-1.5 text-[11px] font-extrabold text-amber-950 shadow-2xs transition hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-amber-600"
               >
-                <FileSpreadsheet size={13} class="shrink-0 text-stone-500" aria-hidden="true" />
+                <FileSpreadsheet size={12} class="shrink-0 text-amber-700" aria-hidden="true" />
                 <span class="truncate">संपूर्ण Excel</span>
               </button>
             </div>
           </div>
 
           {/* Group 2: Rejection Proforma */}
-          <div class="min-w-0 rounded-2xl border border-stone-200 bg-stone-50/70 p-3">
-            <div class="mb-2.5 flex items-center justify-between gap-2 text-[11px] font-bold text-stone-800">
+          <div class="min-w-0 rounded-2xl border-2 border-rose-200 bg-rose-50/45 p-3">
+            <div class="mb-2.5 flex items-center justify-between gap-2 text-[11px] font-extrabold text-rose-950">
               <span class="flex min-w-0 items-center gap-1.5 truncate">
-                <span aria-hidden="true" class="h-2 w-2 shrink-0 rounded-full bg-rose-600" />
+                <span aria-hidden="true" class="h-2.5 w-2.5 shrink-0 rounded-full bg-rose-600" />
                 <span class="truncate">अस्वीकृति / अयोग्य (Rejection)</span>
               </span>
-              <span class="tabular-metrics shrink-0 whitespace-nowrap text-[10px] font-semibold text-stone-500">
+              <span class="tabular-metrics shrink-0 whitespace-nowrap text-[10px] font-extrabold text-rose-800">
                 चयनित: {actionCounts().selRejection} • नया: {actionCounts().newRejection}
               </span>
             </div>
@@ -600,64 +503,64 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
                 type="button"
                 disabled={Boolean(props.pdfBusy)}
                 onClick={() => props.onPrintRejectionProforma({ selectedOnly: true })}
-                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-700 px-2 text-[11px] font-bold text-white shadow-2xs transition hover:bg-rose-800 focus-visible:outline-2 focus-visible:outline-rose-600 disabled:cursor-wait disabled:opacity-65"
+                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-rose-900 bg-rose-800 px-1.5 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-rose-900 focus-visible:outline-2 focus-visible:outline-rose-700 disabled:cursor-wait disabled:opacity-65"
               >
-                <FileX2 size={13} class="shrink-0" aria-hidden="true" />
+                <FileX2 size={12} class="shrink-0" aria-hidden="true" />
                 <span class="truncate">चयनित PDF ({actionCounts().selRejection})</span>
               </button>
               <button
                 type="button"
                 disabled={Boolean(props.pdfBusy)}
                 onClick={() => props.onPrintRejectionProforma({ onlyNew: true })}
-                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-2 text-[11px] font-bold text-rose-900 transition hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-rose-600 disabled:cursor-wait disabled:opacity-65"
+                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-pink-800 bg-pink-700 px-1.5 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-pink-800 focus-visible:outline-2 focus-visible:outline-pink-700 disabled:cursor-wait disabled:opacity-65"
               >
-                <FileX2 size={13} class="shrink-0 text-rose-700" aria-hidden="true" />
+                <FileX2 size={12} class="shrink-0" aria-hidden="true" />
                 <span class="truncate">नया PDF ({actionCounts().newRejection})</span>
               </button>
               <button
                 type="button"
                 disabled={Boolean(props.pdfBusy)}
                 onClick={() => props.onPrintRejectionProforma()}
-                class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2 text-[11px] font-bold text-stone-800 transition hover:border-stone-300 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-rose-600 disabled:cursor-wait disabled:opacity-65"
+                class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-rose-700 bg-rose-600 px-1.5 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-rose-700 focus-visible:outline-2 focus-visible:outline-rose-600 disabled:cursor-wait disabled:opacity-65"
               >
-                <FileX2 size={13} class="shrink-0 text-stone-500" aria-hidden="true" />
+                <FileX2 size={12} class="shrink-0" aria-hidden="true" />
                 <span class="truncate">संपूर्ण PDF</span>
               </button>
               <button
                 type="button"
                 onClick={() => props.onExportRejectionExcel({ selectedOnly: true })}
-                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2 text-[11px] font-semibold text-stone-700 transition hover:border-rose-300 hover:bg-rose-50/40 hover:text-rose-950 focus-visible:outline-2 focus-visible:outline-rose-600"
+                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border-2 border-rose-400 bg-white px-1.5 text-[11px] font-extrabold text-rose-950 shadow-2xs transition hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-rose-600"
               >
-                <FileSpreadsheet size={13} class="shrink-0 text-rose-700" aria-hidden="true" />
+                <FileSpreadsheet size={12} class="shrink-0 text-rose-700" aria-hidden="true" />
                 <span class="truncate">चयनित Excel ({actionCounts().selRejection})</span>
               </button>
               <button
                 type="button"
                 onClick={() => props.onExportRejectionExcel({ onlyNew: true })}
-                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2 text-[11px] font-semibold text-stone-700 transition hover:border-rose-300 hover:bg-rose-50/40 hover:text-rose-950 focus-visible:outline-2 focus-visible:outline-rose-600"
+                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border-2 border-pink-400 bg-pink-50 px-1.5 text-[11px] font-extrabold text-pink-950 shadow-2xs transition hover:bg-pink-100 focus-visible:outline-2 focus-visible:outline-pink-600"
               >
-                <FileSpreadsheet size={13} class="shrink-0 text-rose-700" aria-hidden="true" />
+                <FileSpreadsheet size={12} class="shrink-0 text-pink-700" aria-hidden="true" />
                 <span class="truncate">नया Excel ({actionCounts().newRejection})</span>
               </button>
               <button
                 type="button"
                 onClick={() => props.onExportRejectionExcel()}
-                class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2 text-[11px] font-semibold text-stone-700 transition hover:border-rose-300 hover:bg-rose-50/40 hover:text-rose-950 focus-visible:outline-2 focus-visible:outline-rose-600"
+                class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border-2 border-rose-300 bg-rose-50/80 px-1.5 text-[11px] font-extrabold text-rose-950 shadow-2xs transition hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-rose-600"
               >
-                <FileSpreadsheet size={13} class="shrink-0 text-stone-500" aria-hidden="true" />
+                <FileSpreadsheet size={12} class="shrink-0 text-rose-700" aria-hidden="true" />
                 <span class="truncate">संपूर्ण Excel</span>
               </button>
             </div>
           </div>
 
           {/* Group 3: General Export, Awaas+ & Share */}
-          <div class="min-w-0 rounded-2xl border border-stone-200 bg-stone-50/70 p-3">
-            <div class="mb-2.5 flex items-center justify-between gap-2 text-[11px] font-bold text-stone-800">
+          <div class="min-w-0 rounded-2xl border-2 border-sky-200 bg-sky-50/45 p-3">
+            <div class="mb-2.5 flex items-center justify-between gap-2 text-[11px] font-extrabold text-sky-950">
               <span class="flex min-w-0 items-center gap-1.5 truncate">
-                <span aria-hidden="true" class="h-2 w-2 shrink-0 rounded-full bg-sky-600" />
+                <span aria-hidden="true" class="h-2.5 w-2.5 shrink-0 rounded-full bg-sky-600" />
                 <span class="truncate">Excel, Awaas+ व शेयर टूल्स</span>
               </span>
-              <span class="tabular-metrics shrink-0 whitespace-nowrap text-[10px] font-semibold text-stone-500">
+              <span class="tabular-metrics shrink-0 whitespace-nowrap text-[10px] font-extrabold text-sky-800">
                 चयनित JSON: {actionCounts().selAwaasJson}
               </span>
             </div>
@@ -665,34 +568,34 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
               <button
                 type="button"
                 onClick={() => props.onExportAwaasCsv(true)}
-                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 px-2 text-[11px] font-bold text-sky-950 transition hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-sky-700"
+                class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-sky-800 bg-sky-700 px-1.5 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-700"
               >
-                <FileCode size={13} class="shrink-0 text-sky-700" aria-hidden="true" />
-                <span class="truncate">चयनित JSON ({actionCounts().selAwaasJson})</span>
+                <FileCode size={12} class="shrink-0" aria-hidden="true" />
+                <span class="whitespace-nowrap">चयनित JSON ({actionCounts().selAwaasJson})</span>
               </button>
               <button
                 type="button"
                 onClick={() => props.onExportAwaasCsv(false)}
-                class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2 text-[11px] font-semibold text-stone-700 transition hover:border-sky-300 hover:bg-sky-50/50 hover:text-sky-950 focus-visible:outline-2 focus-visible:outline-sky-700"
+                class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border-2 border-sky-400 bg-white px-1.5 text-[11px] font-extrabold text-sky-950 shadow-2xs transition hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-sky-700"
               >
-                <FileCode size={13} class="shrink-0 text-sky-700" aria-hidden="true" />
+                <FileCode size={12} class="shrink-0 text-sky-700" aria-hidden="true" />
                 <span class="truncate">Awaas+ CSV</span>
               </button>
               <button
                 type="button"
                 onClick={props.onExportFullExcel}
-                class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2 text-[11px] font-semibold text-stone-700 transition hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-950 focus-visible:outline-2 focus-visible:outline-emerald-700"
+                class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-emerald-900 bg-emerald-800 px-1.5 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-emerald-900 focus-visible:outline-2 focus-visible:outline-emerald-700"
               >
-                <Download size={13} class="shrink-0 text-emerald-700" aria-hidden="true" />
+                <Download size={12} class="shrink-0" aria-hidden="true" />
                 <span class="truncate">Excel (.xlsx)</span>
               </button>
               <Show when={isSuper()}>
                 <button
                   type="button"
                   onClick={() => setPortalState("shareMobileModalOpen", true)}
-                  class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2 text-[11px] font-semibold text-stone-700 transition hover:border-sky-300 hover:bg-sky-50/50 hover:text-sky-950 focus-visible:outline-2 focus-visible:outline-sky-700"
+                  class="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-indigo-800 bg-indigo-700 px-1.5 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-indigo-800 focus-visible:outline-2 focus-visible:outline-indigo-700"
                 >
-                  <Smartphone size={13} class="shrink-0 text-sky-700" aria-hidden="true" />
+                  <Smartphone size={12} class="shrink-0" aria-hidden="true" />
                   <span class="truncate">मोबाइल शेयर</span>
                 </button>
               </Show>
@@ -700,11 +603,11 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
                 href={VBGRAMG_PORTAL_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                class={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2 text-[11px] font-semibold text-stone-700 transition hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-950 focus-visible:outline-2 focus-visible:outline-indigo-700 ${
+                class={`inline-flex min-h-9 items-center justify-center gap-1 rounded-xl border-2 border-indigo-300 bg-indigo-50 px-1.5 text-[11px] font-extrabold text-indigo-950 shadow-2xs transition hover:bg-indigo-100 focus-visible:outline-2 focus-visible:outline-indigo-700 ${
                   isSuper() ? "col-span-2 sm:col-span-2" : ""
                 }`}
               >
-                <ExternalLink size={13} class="shrink-0 text-indigo-700" aria-hidden="true" />
+                <ExternalLink size={12} class="shrink-0 text-indigo-700" aria-hidden="true" />
                 <span class="truncate">VB-G RAM G</span>
               </a>
             </div>

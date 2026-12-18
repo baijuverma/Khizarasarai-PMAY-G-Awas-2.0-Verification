@@ -1764,12 +1764,14 @@ export function updateRecordStatus(
       rec.sentToDrda = false;
       rec.drdaSentDate = "";
       rec.drdaSentBy = "";
+      rec.districtSanctioned = false;
     } else {
       rec.remarks = cleanedRem;
       if (newStatus === "ineligible") {
         rec.rejectionReason = cleanedRem;
         rec.rejectionExported = false;
         rec.sentToDrda = false;
+        rec.districtSanctioned = false;
       }
       rec.verifiedDate = todayFormatted();
       rec.updatedBy = actor;
@@ -1852,7 +1854,9 @@ export function saveSanctionModalDetails(input: {
 export async function sendRecordsToDrda(recordsToSend: BeneficiaryRecord[]): Promise<void> {
   if (isReadOnlyUser(portalState.auth)) return;
   const targetIds = new Set(
-    recordsToSend.filter((r) => r.status === "eligible" && !r.sentToDrda).map((r) => r.id),
+    recordsToSend
+      .filter((r) => r.status === "eligible" && !r.sentToDrda && !r.districtSanctioned)
+      .map((r) => r.id),
   );
   if (targetIds.size === 0) {
     showToast("कृपया पहले कम से कम एक योग्य (Eligible) लाभुक चुनें", "warn");
@@ -1911,7 +1915,9 @@ export async function rollbackSelectedFromDrda(): Promise<void> {
     return;
   }
   const selectedSet = new Set(portalState.selectedSanctionIds);
-  const targets = filteredRecords().filter((r) => Boolean(r.sentToDrda) && selectedSet.has(r.id));
+  const targets = filteredRecords().filter(
+    (r) => Boolean(r.sentToDrda) && !r.districtSanctioned && selectedSet.has(r.id),
+  );
   if (targets.length === 0) {
     showToast("कृपया पहले DRDA सूची में लाभुकों को टिक (☑) करें", "warn");
     return;
@@ -1988,7 +1994,12 @@ export async function holdSelectedFromDrda(): Promise<void> {
   if (isReadOnlyUser(portalState.auth)) return;
   const sel = new Set(portalState.selectedSanctionIds);
   const targets = filteredRecords().filter(
-    (r) => r.status === "eligible" && !r.sentToDrda && !r.holdFromDrda && sel.has(r.id),
+    (r) =>
+      r.status === "eligible" &&
+      !r.sentToDrda &&
+      !r.holdFromDrda &&
+      !r.districtSanctioned &&
+      sel.has(r.id),
   );
   if (targets.length === 0) {
     showToast("कृपया पहले सत्यापित सूची में योग्य लाभुकों को टिक (☑) करें", "warn");
@@ -2027,7 +2038,7 @@ export async function releaseSelectedFromHold(): Promise<void> {
   if (isReadOnlyUser(portalState.auth)) return;
   const sel = new Set(portalState.selectedSanctionIds);
   const targets = filteredRecords().filter(
-    (r) => Boolean(r.holdFromDrda) && !r.sentToDrda && sel.has(r.id),
+    (r) => Boolean(r.holdFromDrda) && !r.sentToDrda && !r.districtSanctioned && sel.has(r.id),
   );
   if (targets.length === 0) {
     showToast("कृपया पहले Hold सूची में लाभुकों को टिक (☑) करें", "warn");
@@ -2065,7 +2076,11 @@ export async function returnSelectedToPending(): Promise<void> {
   const selS = new Set(portalState.selectedSanctionIds);
   const selR = new Set(portalState.selectedRejectionIds);
   const targets = filteredRecords().filter(
-    (r) => r.status !== "pending" && !r.sentToDrda && (selS.has(r.id) || selR.has(r.id)),
+    (r) =>
+      r.status !== "pending" &&
+      !r.sentToDrda &&
+      !r.districtSanctioned &&
+      (selS.has(r.id) || selR.has(r.id)),
   );
   if (targets.length === 0) {
     showToast("कृपया पहले कम से कम एक लाभुक को टिक (☑) करें", "warn");
@@ -2221,8 +2236,21 @@ export function setDistrictSanctionFlag(recIds: string[], flag: boolean): void {
       return next;
     },
   );
+  if (flag) {
+    setPortalState("selectedSanctionIds", (prev) => prev.filter((id) => !targetSet.has(id)));
+  } else {
+    setPortalState("selectedSanctionedIds", (prev) => prev.filter((id) => !targetSet.has(id)));
+  }
   saveStateToLocal();
   void pushRecordsBatchToFirebase(changed);
+  if (changed.length > 0) {
+    showToast(
+      flag
+        ? `🏛️ ${changed.length} लाभुक जिला से स्वीकृत मार्क हुए — Sent to DRDA से घट गए`
+        : `↩ ${changed.length} लाभुकों की जिला स्वीकृति हटाई गई`,
+      flag ? "success" : "info",
+    );
+  }
 }
 
 export async function markSanctionExported(recordsList: BeneficiaryRecord[]): Promise<void> {

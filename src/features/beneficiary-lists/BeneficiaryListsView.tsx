@@ -21,7 +21,7 @@ import {
   type BeneficiaryRecord,
   type VerifiedSubfilter,
 } from "@shared/lib";
-import { PaginationBar } from "@shared/ui";
+import { BeneficiarySearchBar, PaginationBar } from "@shared/ui";
 import { BeneficiaryCard } from "./BeneficiaryCard";
 
 export interface BeneficiaryListsViewProps {
@@ -115,22 +115,25 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
     <Switch>
       <Match when={portalState.activeTab === "pending"}>
         <section class="space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3">
-            <div class="flex items-center gap-2">
-              <span class="h-2.5 w-2.5 rounded-full bg-amber-500" />
-              <h2 class="text-sm font-extrabold text-amber-950">
-                लंबित लाभुक सूची (Pending Verification)
-              </h2>
-              <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-amber-900 shadow-sm">
-                {pendingList().length}
-              </span>
+          <div class="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex min-w-0 items-center gap-2">
+                <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" />
+                <h2 class="text-sm font-extrabold text-amber-950">
+                  लंबित लाभुक सूची (Pending Verification)
+                </h2>
+                <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-amber-900 shadow-sm">
+                  {pendingList().length}
+                </span>
+              </div>
+              <PaginationBar
+                currentPage={pendingPage().page}
+                totalItems={pendingList().length}
+                pageSize={PAGE_SIZE_CARDS}
+                onPageChange={(p) => setPortalState("pages", "pending", p)}
+              />
             </div>
-            <PaginationBar
-              currentPage={pendingPage().page}
-              totalItems={pendingList().length}
-              pageSize={PAGE_SIZE_CARDS}
-              onPageChange={(p) => setPortalState("pages", "pending", p)}
-            />
+            <BeneficiarySearchBar />
           </div>
 
           <Show
@@ -168,37 +171,40 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
 
       <Match when={portalState.activeTab === "verified"}>
         <section class="space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3">
-            <div class="flex items-center gap-2">
-              <span class="h-2.5 w-2.5 rounded-full bg-emerald-600" />
-              <h2 class="text-sm font-extrabold text-emerald-950">
-                सत्यापित सूची (Submitted: योग्य / अयोग्य / अस्थाई पलायन)
-              </h2>
-              <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-emerald-900 shadow-sm">
-                {verifiedFiltered().length}
-              </span>
-            </div>
+          <div class="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex min-w-0 items-center gap-2">
+                <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-600" />
+                <h2 class="text-sm font-extrabold text-emerald-950">
+                  सत्यापित सूची (Submitted: योग्य / अयोग्य / अस्थाई पलायन)
+                </h2>
+                <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-emerald-900 shadow-sm">
+                  {verifiedFiltered().length}
+                </span>
+              </div>
 
-            <div class="flex flex-wrap items-center gap-1.5">
-              <For each={subfilterTabs}>
-                {(tab) => (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPortalState("verifiedSubfilter", tab.key);
-                      setPortalState("pages", "verified", 1);
-                    }}
-                    class={`inline-flex min-h-8 cursor-pointer items-center whitespace-nowrap rounded-full px-3 py-1 text-xs font-extrabold transition ${
-                      portalState.verifiedSubfilter === tab.key
-                        ? "bg-emerald-800 text-white shadow-sm"
-                        : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
-                    }`}
-                  >
-                    {tab.label()}
-                  </button>
-                )}
-              </For>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <For each={subfilterTabs}>
+                  {(tab) => (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPortalState("verifiedSubfilter", tab.key);
+                        setPortalState("pages", "verified", 1);
+                      }}
+                      class={`inline-flex min-h-8 cursor-pointer items-center whitespace-nowrap rounded-full px-3 py-1 text-xs font-extrabold transition ${
+                        portalState.verifiedSubfilter === tab.key
+                          ? "bg-emerald-800 text-white shadow-sm"
+                          : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
+                      }`}
+                    >
+                      {tab.label()}
+                    </button>
+                  )}
+                </For>
+              </div>
             </div>
+            <BeneficiarySearchBar />
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-xs">
@@ -329,22 +335,25 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
 
       <Match when={portalState.activeTab === "hold"}>
         <section class="space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-orange-50/80 px-4 py-3">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="h-2.5 w-2.5 rounded-full bg-orange-600" />
-              <h2 class="text-sm font-extrabold text-orange-950">
-                ⏸ Hold / रोका गया (8-पॉइंट इश्यू या अन्य कारण से DRDA हेतु रोके गए लाभुक)
-              </h2>
-              <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-orange-900 shadow-sm">
-                {holdList().length}
-              </span>
+          <div class="space-y-3 rounded-2xl border border-orange-200 bg-orange-50/80 px-4 py-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-orange-600" />
+                <h2 class="text-sm font-extrabold text-orange-950">
+                  ⏸ Hold / रोका गया (8-पॉइंट इश्यू या अन्य कारण से DRDA हेतु रोके गए लाभुक)
+                </h2>
+                <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-orange-900 shadow-sm">
+                  {holdList().length}
+                </span>
+              </div>
+              <PaginationBar
+                currentPage={holdPage().page}
+                totalItems={holdList().length}
+                pageSize={PAGE_SIZE_CARDS}
+                onPageChange={(p) => setPortalState("pages", "hold", p)}
+              />
             </div>
-            <PaginationBar
-              currentPage={holdPage().page}
-              totalItems={holdList().length}
-              pageSize={PAGE_SIZE_CARDS}
-              onPageChange={(p) => setPortalState("pages", "hold", p)}
-            />
+            <BeneficiarySearchBar />
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-orange-200 bg-white px-4 py-2.5 text-xs">
@@ -420,27 +429,30 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
 
       <Match when={portalState.activeTab === "drda"}>
         <section class="space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-purple-200 bg-purple-50/80 px-4 py-3">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="h-2.5 w-2.5 rounded-full bg-purple-600" />
-              <h2 class="text-sm font-extrabold text-purple-950">
-                📤 Sent to DRDA (जिला ग्रामीण विकास अभिकरण को प्रेषित सूची)
-              </h2>
-              <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-purple-900 shadow-sm">
-                {drdaList().length}
-              </span>
-              <Show when={!isSuper()}>
-                <span class="rounded-full border border-purple-300 bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-purple-800">
-                  🔒 सहायक लॉगिन: केवल देखने एवं 3-पेज फॉर्म PDF डाउनलोड हेतु
+          <div class="space-y-3 rounded-2xl border border-purple-200 bg-purple-50/80 px-4 py-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-purple-600" />
+                <h2 class="text-sm font-extrabold text-purple-950">
+                  📤 Sent to DRDA (जिला ग्रामीण विकास अभिकरण को प्रेषित सूची)
+                </h2>
+                <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-purple-900 shadow-sm">
+                  {drdaList().length}
                 </span>
-              </Show>
+                <Show when={!isSuper()}>
+                  <span class="rounded-full border border-purple-300 bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-purple-800">
+                    🔒 सहायक लॉगिन: केवल देखने एवं 3-पेज फॉर्म PDF डाउनलोड हेतु
+                  </span>
+                </Show>
+              </div>
+              <PaginationBar
+                currentPage={drdaPage().page}
+                totalItems={drdaList().length}
+                pageSize={PAGE_SIZE_CARDS}
+                onPageChange={(p) => setPortalState("pages", "drda", p)}
+              />
             </div>
-            <PaginationBar
-              currentPage={drdaPage().page}
-              totalItems={drdaList().length}
-              pageSize={PAGE_SIZE_CARDS}
-              onPageChange={(p) => setPortalState("pages", "drda", p)}
-            />
+            <BeneficiarySearchBar />
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-purple-200 bg-white px-4 py-2.5 text-xs">
@@ -521,22 +533,25 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
 
       <Match when={portalState.activeTab === "sanctioned"}>
         <section class="space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3">
-            <div class="flex items-center gap-2">
-              <span class="h-2.5 w-2.5 rounded-full bg-emerald-600" />
-              <h2 class="text-sm font-extrabold text-emerald-950">
-                🏛️ जिला से स्वीकृत लाभुक सूची (District Sanctioned)
-              </h2>
-              <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-emerald-900 shadow-sm">
-                {sanctionedList().length}
-              </span>
+          <div class="space-y-3 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex min-w-0 items-center gap-2">
+                <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-600" />
+                <h2 class="text-sm font-extrabold text-emerald-950">
+                  🏛️ जिला से स्वीकृत लाभुक सूची (District Sanctioned)
+                </h2>
+                <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-emerald-900 shadow-sm">
+                  {sanctionedList().length}
+                </span>
+              </div>
+              <PaginationBar
+                currentPage={sanctionedPage().page}
+                totalItems={sanctionedList().length}
+                pageSize={PAGE_SIZE_CARDS}
+                onPageChange={(p) => setPortalState("pages", "sanctioned", p)}
+              />
             </div>
-            <PaginationBar
-              currentPage={sanctionedPage().page}
-              totalItems={sanctionedList().length}
-              pageSize={PAGE_SIZE_CARDS}
-              onPageChange={(p) => setPortalState("pages", "sanctioned", p)}
-            />
+            <BeneficiarySearchBar />
           </div>
 
           <Show when={isMaster()}>

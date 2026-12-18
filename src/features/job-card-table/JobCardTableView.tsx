@@ -28,7 +28,7 @@ import {
   validateJobCardCode,
   type BeneficiaryRecord,
 } from "@shared/lib";
-import { PaginationBar } from "@shared/ui";
+import { BeneficiarySearchBar, PaginationBar } from "@shared/ui";
 
 export interface JobCardTableViewProps {
   onTriggerJcDirectory: () => void;
@@ -119,14 +119,14 @@ export function JobCardTableView(props: JobCardTableViewProps): JSX.Element {
   return (
     <section class="space-y-4">
       <div class="overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm">
-        <div class="border-b border-stone-200 bg-stone-50 px-4 py-3.5">
+        <div class="space-y-3 border-b border-stone-200 bg-stone-50 px-4 py-3.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
+            <div class="min-w-0">
               <h2 class="text-sm font-extrabold text-stone-900">
                 📋 Update Job Card Number for New Survey (जॉब कार्ड टेबल)
               </h2>
               <p class="mt-1 text-[11px] font-bold text-emerald-700">
-                यदि कोई लाभुक सूची में नहीं दिख रहा हो, तो ऊपर खोज बॉक्स में Awaas+ ID या नाम दर्ज
+                यदि कोई लाभुक सूची में नहीं दिख रहा हो, तो नीचे खोज बॉक्स में Awaas+ ID या नाम दर्ज
                 करें।
               </p>
               <p class="mt-0.5 text-[11px] font-bold text-rose-600">
@@ -155,8 +155,10 @@ export function JobCardTableView(props: JobCardTableViewProps): JSX.Element {
             </div>
           </div>
 
+          <BeneficiarySearchBar />
+
           <Show when={!readOnly() && portalState.editingTableRows.length > 0}>
-            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-sky-50/90 px-3.5 py-2.5 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-sky-50/90 px-3.5 py-2.5 text-xs">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="tabular-metrics rounded-full bg-white px-3 py-1 font-extrabold text-sky-950 shadow-sm">
                   {portalState.editingTableRows.length} लाभुक चयनित

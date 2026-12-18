@@ -500,9 +500,13 @@ export function computeKpiStats(list: BeneficiaryRecord[]): KpiStats {
     else if (r.status === "ineligible") ineligible++;
     else if (r.status === "migrated") migrated++;
 
-    if (r.sentToDrda) drda++;
-    if (r.holdFromDrda && !r.sentToDrda) hold++;
-    if (r.districtSanctioned) sanctioned++;
+    const isSanctioned = Boolean(r.districtSanctioned);
+    const isPendingDrda = Boolean(r.sentToDrda) && !isSanctioned;
+    const isActiveHold = Boolean(r.holdFromDrda) && !Boolean(r.sentToDrda) && !isSanctioned;
+
+    if (isPendingDrda) drda++;
+    if (isActiveHold) hold++;
+    if (isSanctioned) sanctioned++;
     if (hasActualJobCard(r.jobCard)) jcDone++;
   }
 
@@ -616,15 +620,16 @@ export function computeSinglePassPortalMetrics(
   for (let i = 0; i < list.length; i++) {
     const r = list[i];
     const hasJc = hasActualJobCard(r.jobCard);
-    const isDrda = Boolean(r.sentToDrda);
-    const isHold = Boolean(r.holdFromDrda);
     const isSanctioned = Boolean(r.districtSanctioned);
+    const isSentDrdaFlag = Boolean(r.sentToDrda);
+    const isPendingDrda = isSentDrdaFlag && !isSanctioned;
+    const isActiveHold = Boolean(r.holdFromDrda) && !isSentDrdaFlag && !isSanctioned;
 
     if (r.status === "pending") {
       pending++;
     } else if (r.status === "eligible") {
       eligible++;
-      if (!isDrda) nonDrdaEligible++;
+      if (!isPendingDrda && !isActiveHold && !isSanctioned) nonDrdaEligible++;
       if (!r.sanctionExported) newSanction++;
     } else if (r.status === "ineligible") {
       ineligible++;
@@ -633,8 +638,8 @@ export function computeSinglePassPortalMetrics(
       migrated++;
     }
 
-    if (isDrda) drda++;
-    if (isHold && !isDrda) hold++;
+    if (isPendingDrda) drda++;
+    if (isActiveHold) hold++;
     if (isSanctioned) {
       sanctioned++;
       tabSanctioned++;
@@ -642,10 +647,12 @@ export function computeSinglePassPortalMetrics(
     }
     if (hasJc) jcDone++;
 
-    if (isDrda) {
+    if (isSanctioned) {
+      // Already grouped under District Sanctioned (excluded from Sent to DRDA and other active buckets)
+    } else if (isPendingDrda) {
       tabDrda++;
       drdaList.push(r);
-    } else if (isHold) {
+    } else if (isActiveHold) {
       tabHold++;
       holdList.push(r);
     } else if (r.status === "pending") {
@@ -685,7 +692,7 @@ export function computeSinglePassPortalMetrics(
     else if (r.status === "eligible") agg.eligible++;
     else if (r.status === "ineligible") agg.ineligible++;
     else if (r.status === "migrated") agg.migrated++;
-    if (isDrda) agg.drda++;
+    if (isPendingDrda) agg.drda++;
     if (hasJc) {
       agg.jcDone++;
       if (!agg.firstJc) agg.firstJc = r.jobCard;
@@ -778,7 +785,13 @@ export function filterVerifiedBySubfilter(
   const today = todayFormatted();
   switch (subfilter) {
     case "eligible":
-      return verifiedAll.filter((r) => r.status === "eligible" && !r.sentToDrda && !r.holdFromDrda);
+      return verifiedAll.filter(
+        (r) =>
+          r.status === "eligible" &&
+          !r.sentToDrda &&
+          !r.holdFromDrda &&
+          !r.districtSanctioned,
+      );
     case "today_eligible":
       return verifiedAll.filter((r) => r.status === "eligible" && r.verifiedDate === today);
     case "ineligible":

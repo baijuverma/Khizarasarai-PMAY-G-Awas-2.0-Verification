@@ -1,27 +1,15 @@
-import { Show, Suspense, createMemo, lazy, onCleanup, onMount, type JSX } from "solid-js";
-import {
-  CircleCheck,
-  CirclePause,
-  Clock,
-  Landmark,
-  LayoutDashboard,
-  Send,
-  Table2,
-} from "lucide-solid";
+import { Show, Suspense, lazy, onCleanup, onMount, type JSX } from "solid-js";
 import { AuthGate } from "@features/auth-gate";
-import { DashboardView, SyncStatusBanner } from "@features/dashboard";
+import { DashboardNavCards, DashboardView, SyncStatusBanner } from "@features/dashboard";
 import { PortalFilters } from "@features/portal-filters";
 import { PortalHeader } from "@features/portal-header";
 import { pdfGenerating } from "@features/sanction-proforma/pdf-state";
 import {
   bootstrapPortal,
-  portalMetrics,
   portalState,
   printHtml,
-  setPortalState,
-  warmSummaryCache,
 } from "@shared/db";
-import type { BeneficiaryRecord, MainTab } from "@shared/lib";
+import type { BeneficiaryRecord } from "@shared/lib";
 import { ToastContainer } from "@shared/ui";
 
 const LazyBeneficiaryListsView = lazy(() =>
@@ -89,28 +77,6 @@ export default function HomePage(): JSX.Element {
       onCleanup(() => window.clearTimeout(timer));
     }
   });
-
-  const tabCounts = createMemo(() => {
-    if (portalState.records.length === 0) {
-      const warm = warmSummaryCache();
-      if (warm) return warm.tabCounts;
-    }
-    return portalMetrics().tabCounts;
-  });
-
-  const tabClass = (tab: MainTab) => {
-    const active = portalState.activeTab === tab;
-    if (!active) return "text-stone-600 hover:bg-stone-100/90 hover:text-stone-900";
-    if (tab === "drda") return "bg-purple-800 text-white shadow-xs";
-    if (tab === "hold") return "bg-orange-700 text-white shadow-xs";
-    if (tab === "sanctioned") return "bg-emerald-800 text-white shadow-xs";
-    return "bg-emerald-900 text-white shadow-xs";
-  };
-
-  const tabBadgeClass = (tab: MainTab) =>
-    portalState.activeTab === tab
-      ? "bg-white/20 text-white"
-      : "bg-stone-100 text-stone-700";
 
   const runPrintSanction = (
     rec: BeneficiaryRecord | null,
@@ -189,99 +155,7 @@ export default function HomePage(): JSX.Element {
               }
             />
 
-            <nav
-              aria-label="मुख्य सूची टैब"
-              class="grid grid-cols-2 gap-1.5 rounded-2xl border border-stone-200/90 bg-white p-1.5 shadow-xs sm:grid-cols-4 lg:flex lg:flex-nowrap lg:items-stretch lg:gap-1"
-            >
-              <button
-                type="button"
-                aria-current={portalState.activeTab === "dashboard" ? "page" : undefined}
-                onClick={() => setPortalState("activeTab", "dashboard")}
-                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 lg:flex-1 lg:px-2 xl:px-3 ${tabClass("dashboard")}`}
-              >
-                <LayoutDashboard size={14} class="shrink-0 opacity-85" aria-hidden="true" />
-                <span>डैशबोर्ड</span>
-              </button>
-              <button
-                type="button"
-                aria-current={portalState.activeTab === "pending" ? "page" : undefined}
-                onClick={() => setPortalState("activeTab", "pending")}
-                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 lg:flex-1 lg:px-2 xl:px-3 ${tabClass("pending")}`}
-              >
-                <Clock size={14} class="shrink-0 opacity-85" aria-hidden="true" />
-                <span>लंबित सूची</span>
-                <span
-                  class={`tabular-metrics whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${tabBadgeClass("pending")}`}
-                >
-                  {tabCounts().pending}
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-current={portalState.activeTab === "verified" ? "page" : undefined}
-                onClick={() => setPortalState("activeTab", "verified")}
-                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 lg:flex-1 lg:px-2 xl:px-3 ${tabClass("verified")}`}
-              >
-                <CircleCheck size={14} class="shrink-0 opacity-85" aria-hidden="true" />
-                <span>सत्यापित सूची</span>
-                <span
-                  class={`tabular-metrics whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${tabBadgeClass("verified")}`}
-                >
-                  {tabCounts().verified}
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-current={portalState.activeTab === "hold" ? "page" : undefined}
-                onClick={() => setPortalState("activeTab", "hold")}
-                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600 lg:flex-1 lg:px-2 xl:px-3 ${tabClass("hold")}`}
-              >
-                <CirclePause size={14} class="shrink-0 opacity-85" aria-hidden="true" />
-                <span>Hold / रोका गया</span>
-                <span
-                  class={`tabular-metrics whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${tabBadgeClass("hold")}`}
-                >
-                  {tabCounts().hold}
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-current={portalState.activeTab === "drda" ? "page" : undefined}
-                onClick={() => setPortalState("activeTab", "drda")}
-                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700 lg:flex-1 lg:px-2 xl:px-3 ${tabClass("drda")}`}
-              >
-                <Send size={14} class="shrink-0 opacity-85" aria-hidden="true" />
-                <span>Sent to DRDA</span>
-                <span
-                  class={`tabular-metrics whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${tabBadgeClass("drda")}`}
-                >
-                  {tabCounts().drda}
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-current={portalState.activeTab === "sanctioned" ? "page" : undefined}
-                onClick={() => setPortalState("activeTab", "sanctioned")}
-                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 lg:flex-1 lg:px-2 xl:px-3 ${tabClass("sanctioned")}`}
-              >
-                <Landmark size={14} class="shrink-0 opacity-85" aria-hidden="true" />
-                <span>जिला से स्वीकृत</span>
-                <span
-                  class={`tabular-metrics whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${tabBadgeClass("sanctioned")}`}
-                >
-                  {tabCounts().sanctioned}
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-current={portalState.activeTab === "jctable" ? "page" : undefined}
-                onClick={() => setPortalState("activeTab", "jctable")}
-                class={`col-span-2 flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 sm:col-span-2 lg:col-span-1 lg:flex-1 lg:px-2 xl:px-3 ${tabClass("jctable")}`}
-              >
-                <Table2 size={14} class="shrink-0 opacity-85" aria-hidden="true" />
-                <span>जॉब कार्ड टेबल</span>
-              </button>
-            </nav>
+            <DashboardNavCards />
 
             <Show when={portalState.activeTab === "dashboard"}>
               <DashboardView />

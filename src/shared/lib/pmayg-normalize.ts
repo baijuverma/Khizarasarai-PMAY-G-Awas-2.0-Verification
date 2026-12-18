@@ -840,6 +840,7 @@ export function mergeRecordsPreservingUpdates(
     }
     if (incoming.districtSanctioned) {
       merged.districtSanctioned = true;
+      merged.holdFromDrda = false;
     }
     if (incoming.eligSanctionNote) merged.eligSanctionNote = incoming.eligSanctionNote;
     if (incoming.geoTagged) merged.geoTagged = incoming.geoTagged;

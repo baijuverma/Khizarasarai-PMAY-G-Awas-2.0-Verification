@@ -1,14 +1,5 @@
 import { For, Show, createMemo, type JSX } from "solid-js";
 import {
-  BadgeCheck,
-  CircleCheck,
-  CircleX,
-  Clock,
-  PlaneTakeoff,
-  Send,
-  Users,
-} from "lucide-solid";
-import {
   fbConnected,
   fbRecordsLoading,
   fbRemoteRecordCount,
@@ -27,6 +18,7 @@ import {
   type BeneficiaryRecord,
   type MainTab,
 } from "@shared/lib";
+import { BeneficiarySearchBar } from "@shared/ui";
 
 export interface SyncStatusBannerProps {
   onTriggerImportExcel: () => void;
@@ -132,19 +124,6 @@ export function DashboardView(): JSX.Element {
 
   const rows = createMemo(() => warm()?.panchayatRows ?? portalMetrics().panchayatRows);
 
-  const jumpTo = (target: "all" | "pending" | "verified" | "eligible" | "drda" | "ineligible" | "migrated") => {
-    if (target === "pending") {
-      setPortalState("activeTab", "pending");
-    } else if (target === "drda") {
-      setPortalState("activeTab", "drda");
-    } else if (target === "eligible" || target === "ineligible" || target === "migrated" || target === "verified") {
-      setPortalState("verifiedSubfilter", target === "verified" ? "all" : target);
-      setPortalState("activeTab", "verified");
-    } else {
-      setPortalState("activeTab", "jctable");
-    }
-  };
-
   const selectPanchayatRow = (gpCode: string) => {
     setPortalState("filters", "panchayat", gpCode);
     setPortalState("activeTab", "pending");
@@ -187,6 +166,10 @@ export function DashboardView(): JSX.Element {
           <span>⏳ Firebase Live से लाभुक सूची लोड हो रही है — कृपया 2–3 सेकंड प्रतीक्षा करें...</span>
         </div>
       </Show>
+
+      <div class="rounded-2xl border border-stone-200 bg-white p-3 shadow-xs sm:p-3.5">
+        <BeneficiarySearchBar />
+      </div>
 
       <Show when={searchPreview()}>
         {(preview) => (
@@ -255,159 +238,6 @@ export function DashboardView(): JSX.Element {
           </div>
         )}
       </Show>
-
-      <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
-        <button
-          type="button"
-          onClick={() => jumpTo("all")}
-          class="group relative flex min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-3.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-stone-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-        >
-          <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 bg-stone-400" />
-          <div class="flex items-start justify-between gap-2">
-            <span class="min-w-0 text-xs font-bold leading-snug text-stone-600">कुल सर्वे सूची</span>
-            <span
-              aria-hidden="true"
-              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-stone-600"
-            >
-              <Users size={13} />
-            </span>
-          </div>
-          <div class="tabular-metrics mt-2 text-2xl font-extrabold tracking-tight text-stone-900">
-            {stats().total}
-          </div>
-          <div class="mt-1.5 text-[11px] font-bold text-stone-500 group-hover:text-stone-700">
-            सभी लाभुक देखें →
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => jumpTo("pending")}
-          class="group relative flex min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-3.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
-        >
-          <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 bg-amber-500" />
-          <div class="flex items-start justify-between gap-2">
-            <span class="min-w-0 text-xs font-bold leading-snug text-stone-600">लंबित (Pending)</span>
-            <span
-              aria-hidden="true"
-              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700"
-            >
-              <Clock size={13} />
-            </span>
-          </div>
-          <div class="tabular-metrics mt-2 text-2xl font-extrabold tracking-tight text-stone-900">
-            {stats().pending}
-          </div>
-          <div class="mt-1.5 text-[11px] font-bold text-amber-700">सत्यापन बाकी →</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => jumpTo("verified")}
-          class="group relative flex min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-3.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-        >
-          <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 bg-emerald-600" />
-          <div class="flex items-start justify-between gap-2">
-            <span class="min-w-0 text-xs font-bold leading-snug text-stone-600">कुल सत्यापित</span>
-            <span
-              aria-hidden="true"
-              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"
-            >
-              <CircleCheck size={13} />
-            </span>
-          </div>
-          <div class="tabular-metrics mt-2 text-2xl font-extrabold tracking-tight text-stone-900">
-            {stats().verified}
-          </div>
-          <div class="tabular-metrics mt-1.5 text-[11px] font-bold text-emerald-700">
-            {stats().pct}% पूर्ण →
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => jumpTo("eligible")}
-          class="group relative flex min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-3.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
-        >
-          <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 bg-teal-600" />
-          <div class="flex items-start justify-between gap-2">
-            <span class="min-w-0 text-xs font-bold leading-snug text-stone-600">योग्य (Eligible)</span>
-            <span
-              aria-hidden="true"
-              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700"
-            >
-              <BadgeCheck size={13} />
-            </span>
-          </div>
-          <div class="tabular-metrics mt-2 text-2xl font-extrabold tracking-tight text-stone-900">
-            {stats().nonDrdaEligible}
-          </div>
-          <div class="mt-1.5 text-[11px] font-bold text-teal-700">योग्य सूची देखें →</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => jumpTo("drda")}
-          class="group relative flex min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-3.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700"
-        >
-          <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 bg-purple-600" />
-          <div class="flex items-start justify-between gap-2">
-            <span class="min-w-0 text-xs font-bold leading-snug text-stone-600">Sent to DRDA</span>
-            <span
-              aria-hidden="true"
-              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-purple-50 text-purple-700"
-            >
-              <Send size={13} />
-            </span>
-          </div>
-          <div class="tabular-metrics mt-2 text-2xl font-extrabold tracking-tight text-stone-900">
-            {stats().drda}
-          </div>
-          <div class="mt-1.5 text-[11px] font-bold text-purple-700">DRDA सूची देखें →</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => jumpTo("ineligible")}
-          class="group relative flex min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-3.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700"
-        >
-          <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 bg-rose-600" />
-          <div class="flex items-start justify-between gap-2">
-            <span class="min-w-0 text-xs font-bold leading-snug text-stone-600">अयोग्य (Ineligible)</span>
-            <span
-              aria-hidden="true"
-              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-700"
-            >
-              <CircleX size={13} />
-            </span>
-          </div>
-          <div class="tabular-metrics mt-2 text-2xl font-extrabold tracking-tight text-stone-900">
-            {stats().ineligible}
-          </div>
-          <div class="mt-1.5 text-[11px] font-bold text-rose-700">अयोग्य सूची देखें →</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => jumpTo("migrated")}
-          class="group relative col-span-2 flex min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-3.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 sm:col-span-1"
-        >
-          <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 bg-indigo-600" />
-          <div class="flex items-start justify-between gap-2">
-            <span class="min-w-0 text-xs font-bold leading-snug text-stone-600">अस्थाई पलायन</span>
-            <span
-              aria-hidden="true"
-              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700"
-            >
-              <PlaneTakeoff size={13} />
-            </span>
-          </div>
-          <div class="tabular-metrics mt-2 text-2xl font-extrabold tracking-tight text-stone-900">
-            {stats().migrated}
-          </div>
-          <div class="mt-1.5 text-[11px] font-bold text-indigo-700">पलायन सूची देखें →</div>
-        </button>
-      </div>
 
       <div class="overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 px-5 py-4">

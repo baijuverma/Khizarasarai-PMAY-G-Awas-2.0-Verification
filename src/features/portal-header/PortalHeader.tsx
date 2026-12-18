@@ -119,8 +119,8 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
   };
 
   return (
-    <header class="no-print z-30 border-b border-stone-200/90 bg-white/95 shadow-2xs backdrop-blur-md md:sticky md:top-0">
-      <div class="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-3 py-2.5 sm:px-6">
+    <header class="no-print relative z-30 border-b border-stone-200/90 bg-white/95 shadow-2xs backdrop-blur-md md:sticky md:top-0">
+      <div class="mx-auto flex w-full max-w-7xl flex-col gap-2.5 px-3 py-2.5 sm:px-6">
         <div class="flex min-w-0 items-center gap-3">
           <div
             aria-hidden="true"
@@ -148,7 +148,7 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex w-full flex-wrap items-center justify-between gap-2 border-t border-stone-200/80 pt-2">
           {/* Status Cluster */}
           <button
             type="button"
@@ -156,18 +156,24 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
               if (isSuper()) setPortalState("firebaseModalOpen", true);
             }}
             title={isSuper() ? "Firebase सेटअप खोलें" : "Firebase लाइव सिंक स्टेटस"}
-            class={`tabular-metrics inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-stone-200 bg-stone-50/80 px-2.5 text-xs font-semibold text-stone-700 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
-              isSuper() ? "cursor-pointer hover:border-stone-300 hover:bg-stone-100" : "cursor-default"
+            class={`tabular-metrics inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border-2 px-3 text-xs font-extrabold shadow-2xs transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
+              fbConnected()
+                ? "border-emerald-300 bg-emerald-50/70 text-emerald-950"
+                : "border-amber-300 bg-amber-50/70 text-amber-950"
+            } ${
+              isSuper()
+                ? "cursor-pointer hover:brightness-95"
+                : "cursor-default"
             }`}
           >
             <span
               aria-hidden="true"
-              class={`h-2 w-2 shrink-0 rounded-full ${fbConnected() ? "bg-emerald-500" : "bg-amber-400"}`}
+              class={`h-2.5 w-2.5 shrink-0 rounded-full ${fbConnected() ? "bg-emerald-500" : "bg-amber-500"}`}
             />
             <span>{fbStatusText()}</span>
           </button>
 
-          <span class="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-3 text-xs font-bold text-emerald-950">
+          <span class="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-emerald-400 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-950 shadow-2xs">
             {renderRoleIcon()}
             <span>{roleLabel()}</span>
           </span>
@@ -179,9 +185,9 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
               onClick={copyLiveShareLink}
               aria-label="लाइव लिंक शेयर"
               title="लाइव लिंक शेयर"
-              class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-stone-200 bg-white px-3 text-xs font-bold text-stone-700 shadow-2xs transition hover:border-stone-300 hover:bg-stone-50 hover:text-stone-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-sky-300 bg-sky-50 px-3 text-xs font-extrabold text-sky-950 shadow-2xs transition hover:border-sky-400 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
             >
-              <Share2 size={14} class="shrink-0 text-stone-500" aria-hidden="true" />
+              <Share2 size={14} class="shrink-0 text-sky-700" aria-hidden="true" />
               <span class="hidden sm:inline">लाइव लिंक शेयर</span>
             </button>
           </Show>
@@ -190,23 +196,23 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
             <button
               type="button"
               onClick={() => setPortalState("setupModalOpen", true)}
-              class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-stone-200 bg-white px-3 text-xs font-bold text-stone-700 shadow-2xs transition hover:border-stone-300 hover:bg-stone-50 hover:text-stone-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-indigo-300 bg-indigo-50 px-3 text-xs font-extrabold text-indigo-950 shadow-2xs transition hover:border-indigo-400 hover:bg-indigo-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
             >
-              <Settings size={14} class="shrink-0 text-stone-500" aria-hidden="true" />
+              <Settings size={14} class="shrink-0 text-indigo-700" aria-hidden="true" />
               <span>सहायक / पंचायत / PIN</span>
             </button>
           </Show>
 
           {/* Primary Export & Print Menu */}
           <Show when={showActionTabs()}>
-            <div ref={menuRef} class="relative">
+            <div ref={menuRef} class="sm:relative">
               <button
                 ref={menuTriggerRef}
                 type="button"
                 aria-haspopup="menu"
                 aria-expanded={menuOpen()}
                 onClick={() => setMenuOpen((v) => !v)}
-                class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-900 px-3.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-emerald-950 bg-emerald-900 px-3.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-emerald-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
               >
                 <FileSpreadsheet size={14} class="shrink-0" aria-hidden="true" />
                 <span>Excel / Print</span>
@@ -221,25 +227,25 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
                 <div
                   role="menu"
                   aria-label="Excel और प्रिंट विकल्प"
-                  class="absolute right-0 z-50 mt-2 w-72 max-w-[calc(100vw-1.5rem)] origin-top-right rounded-2xl border border-stone-200 bg-white p-1.5 shadow-xl ring-1 ring-stone-900/5"
+                  class="absolute inset-x-3 top-full z-50 mt-1 origin-top rounded-2xl border-2 border-stone-200 bg-white p-1.5 shadow-xl ring-1 ring-stone-900/5 sm:inset-x-auto sm:right-0 sm:mt-2 sm:w-72 sm:origin-top-right"
                 >
-                  <div class="px-2.5 pb-1 pt-1.5 text-[10px] font-bold tracking-wide text-stone-400">
+                  <div class="px-2.5 pb-1 pt-1.5 text-[10px] font-extrabold tracking-wide text-stone-400">
                     प्रपत्र (PDF व Excel)
                   </div>
                   <button
                     type="button"
                     role="menuitem"
                     onClick={() => runMenuAction(() => props.onPrintSanctionProforma())}
-                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 focus-visible:bg-stone-100 focus-visible:outline-none"
+                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold text-amber-900 transition hover:bg-amber-50 focus-visible:bg-amber-50 focus-visible:outline-none"
                   >
-                    <FileText size={14} class="shrink-0 text-emerald-700" aria-hidden="true" />
+                    <FileText size={14} class="shrink-0 text-amber-700" aria-hidden="true" />
                     <span>Awas Plus 2.0 स्वीकृति प्रपत्र PDF</span>
                   </button>
                   <button
                     type="button"
                     role="menuitem"
                     onClick={() => runMenuAction(() => props.onExportSanctionExcel())}
-                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 focus-visible:bg-stone-100 focus-visible:outline-none"
+                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold text-emerald-950 transition hover:bg-emerald-50 focus-visible:bg-emerald-50 focus-visible:outline-none"
                   >
                     <FileSpreadsheet size={14} class="shrink-0 text-emerald-700" aria-hidden="true" />
                     <span>स्वीकृति प्रपत्र Excel (FORMATE.xlsx)</span>
@@ -248,7 +254,7 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
                     type="button"
                     role="menuitem"
                     onClick={() => runMenuAction(() => props.onPrintRejectionProforma())}
-                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 focus-visible:bg-stone-100 focus-visible:outline-none"
+                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold text-rose-900 transition hover:bg-rose-50 focus-visible:bg-rose-50 focus-visible:outline-none"
                   >
                     <FileX2 size={14} class="shrink-0 text-rose-700" aria-hidden="true" />
                     <span>आवास अस्वीकृति प्रपत्र PDF (अयोग्य)</span>
@@ -257,21 +263,21 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
                     type="button"
                     role="menuitem"
                     onClick={() => runMenuAction(() => props.onExportRejectionExcel())}
-                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 focus-visible:bg-stone-100 focus-visible:outline-none"
+                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold text-rose-950 transition hover:bg-rose-50 focus-visible:bg-rose-50 focus-visible:outline-none"
                   >
                     <FileSpreadsheet size={14} class="shrink-0 text-rose-700" aria-hidden="true" />
                     <span>अस्वीकृति प्रपत्र Excel (अयोग्य)</span>
                   </button>
 
                   <div class="my-1 border-t border-stone-100" />
-                  <div class="px-2.5 pb-1 pt-1 text-[10px] font-bold tracking-wide text-stone-400">
+                  <div class="px-2.5 pb-1 pt-1 text-[10px] font-extrabold tracking-wide text-stone-400">
                     रिपोर्ट व Awaas+ CSV
                   </div>
                   <button
                     type="button"
                     role="menuitem"
                     onClick={() => runMenuAction(props.onPrintA4Report)}
-                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 focus-visible:bg-stone-100 focus-visible:outline-none"
+                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold text-stone-800 transition hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none"
                   >
                     <Printer size={14} class="shrink-0 text-stone-600" aria-hidden="true" />
                     <span>A4 प्रिंट रिपोर्ट (PDF)</span>
@@ -280,7 +286,7 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
                     type="button"
                     role="menuitem"
                     onClick={() => runMenuAction(props.onExportFullExcel)}
-                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 focus-visible:bg-stone-100 focus-visible:outline-none"
+                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold text-emerald-900 transition hover:bg-emerald-50 focus-visible:bg-emerald-50 focus-visible:outline-none"
                   >
                     <Download size={14} class="shrink-0 text-emerald-700" aria-hidden="true" />
                     <span>Excel रिपोर्ट डाउनलोड (.xlsx)</span>
@@ -289,7 +295,7 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
                     type="button"
                     role="menuitem"
                     onClick={() => runMenuAction(() => props.onExportAwaasCsv(false))}
-                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 focus-visible:bg-stone-100 focus-visible:outline-none"
+                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold text-sky-900 transition hover:bg-sky-50 focus-visible:bg-sky-50 focus-visible:outline-none"
                   >
                     <FileCode size={14} class="shrink-0 text-sky-700" aria-hidden="true" />
                     <span>Awaas+ JSON CSV डाउनलोड</span>
@@ -298,22 +304,22 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
                     type="button"
                     role="menuitem"
                     onClick={() => runMenuAction(props.onDownloadAwaasSample)}
-                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 focus-visible:bg-stone-100 focus-visible:outline-none"
+                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold text-cyan-900 transition hover:bg-cyan-50 focus-visible:bg-cyan-50 focus-visible:outline-none"
                   >
-                    <FileCode size={14} class="shrink-0 text-stone-500" aria-hidden="true" />
+                    <FileCode size={14} class="shrink-0 text-cyan-700" aria-hidden="true" />
                     <span>Awaas+ JSON CSV Sample</span>
                   </button>
 
                   <Show when={isSuper()}>
                     <div class="my-1 border-t border-stone-100" />
-                    <div class="px-2.5 pb-1 pt-1 text-[10px] font-bold tracking-wide text-stone-400">
+                    <div class="px-2.5 pb-1 pt-1 text-[10px] font-extrabold tracking-wide text-stone-400">
                       डेटा अपलोड व सैंपल
                     </div>
                     <button
                       type="button"
                       role="menuitem"
                       onClick={() => runMenuAction(props.onTriggerImportExcel)}
-                      class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 focus-visible:bg-stone-100 focus-visible:outline-none"
+                      class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold text-indigo-900 transition hover:bg-indigo-50 focus-visible:bg-indigo-50 focus-visible:outline-none"
                     >
                       <Upload size={14} class="shrink-0 text-indigo-700" aria-hidden="true" />
                       <span>Excel / बैकअप फ़ाइल अपलोड (मर्ज)</span>
@@ -322,7 +328,7 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
                       type="button"
                       role="menuitem"
                       onClick={() => runMenuAction(props.onTriggerJcIdExcel)}
-                      class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-semibold text-stone-700 transition hover:bg-stone-100 hover:text-stone-950 focus-visible:bg-stone-100 focus-visible:outline-none"
+                      class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold text-amber-900 transition hover:bg-amber-50 focus-visible:bg-amber-50 focus-visible:outline-none"
                     >
                       <KeyRound size={14} class="shrink-0 text-amber-700" aria-hidden="true" />
                       <span>ID से जॉब कार्ड / Priority Excel अपलोड</span>
@@ -331,9 +337,9 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
                       type="button"
                       role="menuitem"
                       onClick={() => runMenuAction(props.onDownloadSampleCsv)}
-                      class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-medium text-stone-600 transition hover:bg-stone-100 hover:text-stone-950 focus-visible:bg-stone-100 focus-visible:outline-none"
+                      class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-bold text-stone-700 transition hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none"
                     >
-                      <FileSpreadsheet size={14} class="shrink-0 text-stone-400" aria-hidden="true" />
+                      <FileSpreadsheet size={14} class="shrink-0 text-stone-500" aria-hidden="true" />
                       <span>Sample Format CSV</span>
                     </button>
                   </Show>
@@ -342,12 +348,11 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
             </div>
           </Show>
 
-          {/* Separated Logout Button (Error Prevention) */}
-          <span aria-hidden="true" class="hidden h-5 w-px bg-stone-200 sm:inline-block" />
+          {/* Logout Action */}
           <button
             type="button"
             onClick={logoutPortal}
-            class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-stone-200 bg-white px-2.5 text-xs font-bold text-stone-600 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
+            class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border-2 border-rose-300 bg-rose-50 px-3 text-xs font-extrabold text-rose-800 shadow-2xs transition hover:border-rose-600 hover:bg-rose-600 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600"
           >
             <LogOut size={13} class="shrink-0" aria-hidden="true" />
             <span>लॉगआउट</span>
