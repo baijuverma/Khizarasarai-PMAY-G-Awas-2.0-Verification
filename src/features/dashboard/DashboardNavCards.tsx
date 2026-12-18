@@ -214,7 +214,7 @@ export function DashboardNavCards(): JSX.Element {
       tone: "sky",
       icon: () => <FilePenLine size={14} />,
       value: () => counts().noKhata ?? 0,
-      sub: () => "विवरणी • खाता/खेसरा बाकी →",
+      sub: () => "खाता/खेसरा बाकी →",
       isActive: () => portalState.activeTab === "noKhata",
       onClick: () => {
         setPortalState("pages", "noKhata", 1);

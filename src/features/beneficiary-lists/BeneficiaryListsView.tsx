@@ -56,11 +56,13 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
     const list = noKhataList();
     let pendingCnt = 0;
     let eligibleCnt = 0;
+    let otherCnt = 0;
     for (const r of list) {
       if (r.status === "pending") pendingCnt++;
       else if (r.status === "eligible") eligibleCnt++;
+      else otherCnt++;
     }
-    return { pending: pendingCnt, eligible: eligibleCnt };
+    return { pending: pendingCnt, eligible: eligibleCnt, other: otherCnt };
   });
 
   const verifiedFiltered = createMemo(() =>
@@ -381,7 +383,7 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                 <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-sky-600" />
                 <h2 class="inline-flex items-center gap-1.5 text-sm font-extrabold text-sky-950">
                   <FilePenLine size={15} class="shrink-0 text-sky-700" aria-hidden="true" />
-                  <span>बिना खाता/खेसरा के (विवरणी विवरण पूर्ण — खाता/खेसरा बाकी)</span>
+                  <span>बिना खाता/खेसरा के (जिला से स्वीकृत को छोड़कर — खाता/खेसरा बाकी)</span>
                 </h2>
                 <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-sky-900 shadow-sm">
                   {noKhataList().length}
@@ -399,9 +401,8 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
 
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-white px-4 py-2.5 text-xs">
             <div class="text-[11px] font-semibold text-sky-900">
-              जिन लाभुकों का <strong>विवरण भरें</strong> से आधार/मोबाइल/चौहद्दी आदि भरा गया है लेकिन
-              खाता/खेसरा खाली है, उनकी पूरी विवरणी यहाँ दिखती है। खाता/खेसरा सेव करते ही लाभुक इस
-              सूची से स्वतः हट जाएंगे।
+              जिला से स्वीकृत को छोड़कर जिन सभी लाभुकों का खाता/खेसरा नंबर अभी खाली है, वे यहाँ
+              दिखते हैं। खाता/खेसरा सेव करते ही लाभुक इस सूची से स्वतः हट जाएंगे।
             </div>
             <div class="tabular-metrics flex flex-wrap items-center gap-2 font-extrabold text-sky-950">
               <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] text-amber-950">
@@ -410,6 +411,11 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
               <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] text-emerald-950">
                 योग्य: {noKhataCounts().eligible}
               </span>
+              <Show when={noKhataCounts().other > 0}>
+                <span class="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] text-stone-800">
+                  अन्य: {noKhataCounts().other}
+                </span>
+              </Show>
             </div>
           </div>
 
@@ -417,8 +423,7 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
             when={noKhataPage().items.length > 0}
             fallback={
               <div class="rounded-2xl border border-stone-200 bg-white p-8 text-center text-xs font-bold text-stone-500">
-                बिना खाता/खेसरा वाले कोई विवरणी रिकॉर्ड नहीं मिले — किसी लाभुक पर "विवरण भरें" से
-                आधार, मोबाइल या चौहद्दी सेव करने पर (जब तक खाता/खेसरा खाली है) वे यहाँ दिखेंगे
+                बिना खाता/खेसरा वाले कोई लाभुक नहीं मिले — सभी पात्र रिकॉर्ड्स में खाता/खेसरा दर्ज है
               </div>
             }
           >

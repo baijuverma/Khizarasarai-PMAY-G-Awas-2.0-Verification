@@ -136,34 +136,7 @@ function buildRecordHaystack(
   gpHi: string,
   gpCode: string,
 ): string {
-  return [
-    r.name,
-    r.father,
-    r.regNo,
-    r.id,
-    r.jobCard,
-    r.village,
-    r.panchayat,
-    gpHi,
-    gpCode,
-    r.category,
-    r.mobile,
-    r.aadhaarNo,
-    r.sahayakName,
-    r.remarks,
-    r.rejectionReason,
-    r.holdReason,
-    r.eligSanctionNote,
-    r.khataKhesra,
-    r.verifiedDate,
-    r.drdaSentDate,
-    r.updatedBy,
-    r.greenRedStatus,
-    r.priorityOrder,
-    r.status,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  return `${r.name || ""} ${r.father || ""} ${r.regNo || ""} ${r.id || ""} ${r.jobCard || ""} ${r.village || ""} ${r.panchayat || ""} ${gpHi || ""} ${gpCode || ""} ${r.category || ""} ${r.mobile || ""} ${r.aadhaarNo || ""} ${r.sahayakName || ""} ${r.remarks || ""} ${r.rejectionReason || ""} ${r.holdReason || ""} ${r.eligSanctionNote || ""} ${r.khataKhesra || ""} ${r.verifiedDate || ""} ${r.drdaSentDate || ""} ${r.updatedBy || ""} ${r.greenRedStatus || ""} ${r.priorityOrder || ""} ${r.status || ""}`;
 }
 
 export function getFilteredRecords(
@@ -480,10 +453,17 @@ export function hasVivaraniDetails(r: BeneficiaryRecord): boolean {
   return false;
 }
 
+/** Return true when Khata/Khesra contains an actual non-placeholder value. */
+export function hasKhataKhesraValue(raw: string | null | undefined): boolean {
+  const s = String(raw || "").trim();
+  if (!s) return false;
+  const upper = s.toUpperCase();
+  return upper !== "-" && upper !== "--" && upper !== "NA" && upper !== "N/A";
+}
+
 export function isWithoutKhataKhesra(r: BeneficiaryRecord): boolean {
-  if (String(r.khataKhesra || "").trim()) return false;
-  if (r.districtSanctioned || r.status === "ineligible" || r.status === "migrated") return false;
-  return hasVivaraniDetails(r);
+  if (r.districtSanctioned) return false;
+  return !hasKhataKhesraValue(r.khataKhesra);
 }
 
 export function get8PointIssuesForRecord(r: BeneficiaryRecord): string[] {
