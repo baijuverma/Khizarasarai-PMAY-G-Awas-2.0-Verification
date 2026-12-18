@@ -56,6 +56,8 @@ export interface BeneficiaryRecord {
   chauhaddiWest: string;
   khataKhesra: string;
   detailsFilled?: boolean;
+  dataFilledBy?: string;
+  dataFilledAt?: string;
   sanctionExported: boolean;
   rejectionExported: boolean;
   sentToDrda: boolean;

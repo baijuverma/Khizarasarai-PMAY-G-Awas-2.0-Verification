@@ -576,6 +576,46 @@ export function isAlreadySanctioned(rec: Record<string, unknown>): boolean {
   );
 }
 
+function parseActivityLog(rawVal: unknown): ActivityLogEntry[] | undefined {
+  if (!rawVal) return undefined;
+  const arr = Array.isArray(rawVal)
+    ? rawVal
+    : typeof rawVal === "object"
+      ? Object.values(rawVal as Record<string, unknown>)
+      : [];
+  const cleaned: ActivityLogEntry[] = [];
+  for (const item of arr) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const by = String(obj.by ?? "").trim();
+    const at = String(obj.at ?? "").trim();
+    const action = String(obj.action ?? "").trim();
+    if (by || at || action) {
+      cleaned.push({ by, at, action });
+    }
+  }
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+function mergeActivityLogs(
+  existing?: ActivityLogEntry[],
+  incoming?: ActivityLogEntry[],
+): ActivityLogEntry[] | undefined {
+  const a = Array.isArray(existing) ? existing : [];
+  const b = Array.isArray(incoming) ? incoming : [];
+  if (a.length === 0 && b.length === 0) return undefined;
+  const seen = new Set<string>();
+  const merged: ActivityLogEntry[] = [];
+  for (const item of [...a, ...b]) {
+    const key = `${item.at}|${item.by}|${item.action}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      merged.push({ ...item });
+    }
+  }
+  return merged.length > 50 ? merged.slice(-50) : merged;
+}
+
 export function normalizeRecord(
   rawInput: unknown,
   idx = 0,
@@ -657,11 +697,7 @@ export function normalizeRecord(
       ? `${rejectionReason} — ${rawRemarks}`
       : rejectionReason || rawRemarks;
 
-  const rawLogs = Array.isArray(raw.Activity_Log)
-    ? (raw.Activity_Log as ActivityLogEntry[])
-    : Array.isArray(raw.activityLog)
-      ? (raw.activityLog as ActivityLogEntry[])
-      : undefined;
+  const rawLogs = parseActivityLog(raw.Activity_Log ?? raw.activityLog);
 
   const normalized: BeneficiaryRecord = {
     _fbKey: origFbKey,
@@ -690,6 +726,8 @@ export function normalizeRecord(
     chauhaddiWest: readField(["Chauhaddi_West", "chauhaddiWest", "west", "पश्चिम", "प०"]),
     khataKhesra: readField(["Khata_Khesra", "khataKhesra", "khata", "khesra", "खाता खेसरा", "खाता/खेसरा"]),
     detailsFilled: Boolean(raw.Details_Filled || raw.detailsFilled),
+    dataFilledBy: readField(["Data_Filled_By", "dataFilledBy"]),
+    dataFilledAt: readField(["Data_Filled_At", "dataFilledAt"]),
     sanctionExported: Boolean(raw.Sanction_Exported || raw.sanctionExported),
     rejectionExported: Boolean(raw.Rejection_Exported || raw.rejectionExported),
     sentToDrda: Boolean(raw.Sent_To_DRDA || raw.sentToDrda),
@@ -771,7 +809,15 @@ export function serializeRecordForFirebase(
       Edit_Count: Number(record.editCount || 0),
       Last_Updated: record.updatedTime || "",
       Updated_By: record.updatedBy || "",
-      Activity_Log: Array.isArray(record.activityLog) ? record.activityLog : [],
+      Data_Filled_By: record.dataFilledBy || "",
+      Data_Filled_At: record.dataFilledAt || "",
+      Activity_Log: Array.isArray(record.activityLog)
+        ? record.activityLog.map((a) => ({
+            by: String(a.by || ""),
+            at: String(a.at || ""),
+            action: String(a.action || ""),
+          }))
+        : [],
     };
   }
   const clean: Record<string, unknown> = { ...record };
@@ -860,6 +906,8 @@ export function mergeRecordsPreservingUpdates(
     if (incoming.chauhaddiWest) merged.chauhaddiWest = incoming.chauhaddiWest;
     if (incoming.khataKhesra) merged.khataKhesra = incoming.khataKhesra;
     if (incoming.detailsFilled) merged.detailsFilled = true;
+    if (incoming.dataFilledBy) merged.dataFilledBy = incoming.dataFilledBy;
+    if (incoming.dataFilledAt) merged.dataFilledAt = incoming.dataFilledAt;
     if (incoming.sanctionExported) merged.sanctionExported = true;
     if (incoming.rejectionExported) merged.rejectionExported = true;
     if (incoming.sentToDrda) {
@@ -886,8 +934,9 @@ export function mergeRecordsPreservingUpdates(
     if (incoming.eKycDone) merged.eKycDone = incoming.eKycDone;
     if (incoming.aiValidation) merged.aiValidation = incoming.aiValidation;
     if (incoming.greenRedStatus) merged.greenRedStatus = incoming.greenRedStatus;
-    if (incoming.activityLog && incoming.activityLog.length > (merged.activityLog?.length ?? 0)) {
-      merged.activityLog = incoming.activityLog;
+    const mergedLogs = mergeActivityLogs(merged.activityLog, incoming.activityLog);
+    if (mergedLogs) {
+      merged.activityLog = mergedLogs;
     }
     return merged;
   };
@@ -1082,6 +1131,10 @@ export function analyzeDuplicates(recordsList: BeneficiaryRecord[]): DuplicateAn
     if (!keeper.aadhaarNo && dup.aadhaarNo) keeper.aadhaarNo = dup.aadhaarNo;
     if (!keeper.khataKhesra && dup.khataKhesra) keeper.khataKhesra = dup.khataKhesra;
     if (dup.detailsFilled) keeper.detailsFilled = true;
+    if (!keeper.dataFilledBy && dup.dataFilledBy) keeper.dataFilledBy = dup.dataFilledBy;
+    if (!keeper.dataFilledAt && dup.dataFilledAt) keeper.dataFilledAt = dup.dataFilledAt;
+    const mergedLogs = mergeActivityLogs(keeper.activityLog, dup.activityLog);
+    if (mergedLogs) keeper.activityLog = mergedLogs;
     if (!keeper.chauhaddiNorth && dup.chauhaddiNorth) keeper.chauhaddiNorth = dup.chauhaddiNorth;
     if (!keeper.chauhaddiSouth && dup.chauhaddiSouth) keeper.chauhaddiSouth = dup.chauhaddiSouth;
     if (!keeper.chauhaddiEast && dup.chauhaddiEast) keeper.chauhaddiEast = dup.chauhaddiEast;

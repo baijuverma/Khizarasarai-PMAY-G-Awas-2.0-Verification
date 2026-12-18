@@ -53,6 +53,7 @@ import {
   validateJobCardCode,
   type BeneficiaryRecord,
 } from "@shared/lib";
+import { ActivityHistoryBox } from "./ActivityHistoryBox";
 
 export interface BeneficiaryCardProps {
   record: BeneficiaryRecord;
@@ -1002,6 +1003,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
             </Show>
           </div>
         </Show>
+        <ActivityHistoryBox record={r()} />
       </div>
     </article>
   );

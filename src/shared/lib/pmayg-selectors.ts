@@ -46,7 +46,7 @@ export function getActorName(auth: AuthSession | null, sahayaks: SahayakConfig[]
   if (isSuperMasterUser(auth)) return "सुपर मास्टर";
   if (isMasterUser(auth)) return "मास्टर एडमिन";
   const sah = getLoggedInSahayak(auth, sahayaks);
-  return sah ? sah.name : "सहायक";
+  return sah ? sah.name : auth?.sahayakName || "सहायक";
 }
 
 /** Parse a priorityOrder value into a positive numeric rank; missing or invalid values sort last. */
@@ -137,7 +137,7 @@ function buildRecordHaystack(
   gpHi: string,
   gpCode: string,
 ): string {
-  return `${r.name || ""} ${r.father || ""} ${r.regNo || ""} ${r.id || ""} ${r.jobCard || ""} ${r.village || ""} ${r.panchayat || ""} ${gpHi || ""} ${gpCode || ""} ${r.category || ""} ${r.mobile || ""} ${r.aadhaarNo || ""} ${r.sahayakName || ""} ${r.remarks || ""} ${r.rejectionReason || ""} ${r.holdReason || ""} ${r.eligSanctionNote || ""} ${r.khataKhesra || ""} ${r.verifiedDate || ""} ${r.drdaSentDate || ""} ${r.updatedBy || ""} ${r.greenRedStatus || ""} ${r.priorityOrder || ""} ${r.status || ""}`;
+  return `${r.name || ""} ${r.father || ""} ${r.regNo || ""} ${r.id || ""} ${r.jobCard || ""} ${r.village || ""} ${r.panchayat || ""} ${gpHi || ""} ${gpCode || ""} ${r.category || ""} ${r.mobile || ""} ${r.aadhaarNo || ""} ${r.sahayakName || ""} ${r.remarks || ""} ${r.rejectionReason || ""} ${r.holdReason || ""} ${r.eligSanctionNote || ""} ${r.khataKhesra || ""} ${r.verifiedDate || ""} ${r.drdaSentDate || ""} ${r.updatedBy || ""} ${r.dataFilledBy || ""} ${r.greenRedStatus || ""} ${r.priorityOrder || ""} ${r.status || ""}`;
 }
 
 export function getFilteredRecords(

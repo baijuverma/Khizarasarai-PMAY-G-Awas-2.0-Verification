@@ -17,8 +17,10 @@ async function loadXlsx() {
   return mod.default ?? mod;
 }
 import {
+  appendRecordActivity,
   extractFirstField,
   formatPanchayatDisplay,
+  getActorName,
   getPanchayatCanonical,
   getStatusHindi,
   hasActualJobCard,
@@ -27,6 +29,7 @@ import {
   mergeRecordsPreservingUpdates,
   normKey,
   normalizeRecord,
+  nowTimeFormatted,
   showToast,
   todayFormatted,
   type BeneficiaryRecord,
@@ -601,31 +604,62 @@ export async function handleJobCardIdExcelFile(file: File | undefined): Promise<
       }
     }
 
+    const actor = getActorName(portalState.auth, portalState.sahayaks);
+    const timeStr = nowTimeFormatted();
+    const stamp = `${todayFormatted()} ${timeStr}`;
     const changedRecords: BeneficiaryRecord[] = [];
     const nextRecords = portalState.records.map((r) => {
       const info = updateMap.get(normKey(r.regNo)) || updateMap.get(normKey(r.id));
       if (!info) return r;
       const next = { ...r };
       let changed = false;
-      const setIfDiff = (key: keyof BeneficiaryRecord, val: string) => {
+      const changedLabels: string[] = [];
+      let jcOrPrioChanged = false;
+      const setIfDiff = (key: keyof BeneficiaryRecord, val: string, label?: string) => {
         if (val && String(next[key] || "") !== val) {
           (next as Record<string, unknown>)[key] = val;
           changed = true;
+          if (label && !changedLabels.includes(label)) {
+            changedLabels.push(label);
+          }
+          if (key === "jobCard" || key === "priorityOrder") {
+            jcOrPrioChanged = true;
+          }
         }
       };
-      setIfDiff("jobCard", info.jc);
-      setIfDiff("priorityOrder", info.prio);
-      setIfDiff("eligSanctionNote", info.eligNote);
-      setIfDiff("geoTagged", info.geoVal);
-      setIfDiff("jcMappedVerified", info.jcMapVal);
-      setIfDiff("aadhaarSeeding", info.seedVal);
-      setIfDiff("aadhaarVbgramg", info.vbgVal);
-      setIfDiff("aadhaarNotDup1", info.dup1Val);
-      setIfDiff("aadhaarNotDup2", info.dup2Val);
-      setIfDiff("eKycDone", info.ekycVal);
-      setIfDiff("aiValidation", info.aiVal);
-      setIfDiff("greenRedStatus", info.grVal);
-      if (changed) changedRecords.push(next);
+      setIfDiff("jobCard", info.jc, "जॉब कार्ड");
+      setIfDiff("priorityOrder", info.prio, "Priority No.");
+      setIfDiff("eligSanctionNote", info.eligNote, "8-पॉइंट स्टेटस");
+      setIfDiff("geoTagged", info.geoVal, "8-पॉइंट स्टेटस");
+      setIfDiff("jcMappedVerified", info.jcMapVal, "8-पॉइंट स्टेटस");
+      setIfDiff("aadhaarSeeding", info.seedVal, "8-पॉइंट स्टेटस");
+      setIfDiff("aadhaarVbgramg", info.vbgVal, "8-पॉइंट स्टेटस");
+      setIfDiff("aadhaarNotDup1", info.dup1Val, "8-पॉइंट स्टेटस");
+      setIfDiff("aadhaarNotDup2", info.dup2Val, "8-पॉइंट स्टेटस");
+      setIfDiff("eKycDone", info.ekycVal, "8-पॉइंट स्टेटस");
+      setIfDiff("aiValidation", info.aiVal, "8-पॉइंट स्टेटस");
+      setIfDiff("greenRedStatus", info.grVal, "8-पॉइंट स्टेटस");
+      if (changed) {
+        const logged = appendRecordActivity(
+          r,
+          {
+            by: actor,
+            at: stamp,
+            action: `Excel से डेटा अपडेट (${changedLabels.join(", ")})`,
+          },
+          { markDataFilled: jcOrPrioChanged },
+        );
+        const finalRec: BeneficiaryRecord = {
+          ...next,
+          activityLog: logged.activityLog,
+          dataFilledBy: logged.dataFilledBy,
+          dataFilledAt: logged.dataFilledAt,
+          updatedBy: actor,
+          updatedTime: timeStr,
+        };
+        changedRecords.push(finalRec);
+        return finalRec;
+      }
       return next;
     });
 

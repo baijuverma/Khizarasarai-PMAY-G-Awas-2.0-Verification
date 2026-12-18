@@ -31,6 +31,7 @@ import {
   STORAGE_KEY,
   SUMMARY_CACHE_KEY,
   analyzeDuplicates,
+  appendRecordActivity,
   cleanRemarksText,
   computeFilterFacetsAndFiltered,
   computeSinglePassPortalMetrics,
@@ -43,6 +44,7 @@ import {
   getPanchayatVbgramgUrl,
   getScopeRecords,
   hasActualJobCard,
+  hasKhataKhesraValue,
   isMasterUser,
   isReadOnlyUser,
   isSuperMasterUser,
@@ -51,13 +53,13 @@ import {
   normKey,
   normVillageKey,
   normalizeRecord,
-  nowStamp,
   nowTimeFormatted,
   serializeRecordForFirebase,
   setActiveUndoHandler,
   showToast,
   todayFormatted,
   validateJobCardCode,
+  type ActivityLogEntry,
   type AuthSession,
   type AuthTab,
   type BeneficiaryRecord,
@@ -941,6 +943,16 @@ function ensurePreconnect(rawUrl: string): void {
   }
 }
 
+function activityLogsEqual(a?: ActivityLogEntry[], b?: ActivityLogEntry[]): boolean {
+  const la = a?.length ?? 0;
+  const lb = b?.length ?? 0;
+  if (la !== lb) return false;
+  if (la === 0) return true;
+  const lastA = a![la - 1];
+  const lastB = b![lb - 1];
+  return lastA.by === lastB.by && lastA.at === lastB.at && lastA.action === lastB.action;
+}
+
 function recordsShallowEqual(a: BeneficiaryRecord, b: BeneficiaryRecord): boolean {
   if (a === b) return true;
   return (
@@ -970,6 +982,8 @@ function recordsShallowEqual(a: BeneficiaryRecord, b: BeneficiaryRecord): boolea
     a.chauhaddiWest === b.chauhaddiWest &&
     a.khataKhesra === b.khataKhesra &&
     Boolean(a.detailsFilled) === Boolean(b.detailsFilled) &&
+    (a.dataFilledBy || "") === (b.dataFilledBy || "") &&
+    (a.dataFilledAt || "") === (b.dataFilledAt || "") &&
     a.sanctionExported === b.sanctionExported &&
     a.rejectionExported === b.rejectionExported &&
     a.sentToDrda === b.sentToDrda &&
@@ -990,7 +1004,7 @@ function recordsShallowEqual(a: BeneficiaryRecord, b: BeneficiaryRecord): boolea
     a.aiValidation === b.aiValidation &&
     a.greenRedStatus === b.greenRedStatus &&
     a.editCount === b.editCount &&
-    (a.activityLog?.length ?? 0) === (b.activityLog?.length ?? 0)
+    activityLogsEqual(a.activityLog, b.activityLog)
   );
 }
 
@@ -1722,8 +1736,8 @@ function mutateRecordById(
 ): BeneficiaryRecord | null {
   const idx = portalState.records.findIndex((r) => r.id === recId);
   if (idx < 0) return null;
-  const previous = { ...portalState.records[idx] };
-  const updated = mutator({ ...previous });
+  const previous = toPlainRecord(portalState.records[idx]);
+  const updated = mutator(toPlainRecord(previous));
 
   if (withUndo) {
     setActiveUndoHandler(() => {
@@ -1760,31 +1774,48 @@ export function updateRecordStatus(
   }
 
   const actor = getActorName(portalState.auth, portalState.sahayaks);
+  const dateStr = todayFormatted();
+  const timeStr = nowTimeFormatted();
+  const stamp = `${dateStr} ${timeStr}`;
   const updated = mutateRecordById(recId, (rec) => {
+    const prevStatus = rec.status;
+    const prevRemarks = rec.remarks;
     const cleanedRem = cleanRemarksText(draftRemarks) || rec.remarks;
-    rec.status = newStatus;
-    rec.editCount = (Number(rec.editCount) || 0) + 1;
-    if (newStatus === "pending") {
-      rec.verifiedDate = "";
-      rec.rejectionReason = "";
-      rec.rejectionExported = false;
-      rec.sentToDrda = false;
-      rec.drdaSentDate = "";
-      rec.drdaSentBy = "";
-      rec.districtSanctioned = false;
-    } else {
-      rec.remarks = cleanedRem;
-      if (newStatus === "ineligible") {
-        rec.rejectionReason = cleanedRem;
-        rec.rejectionExported = false;
-        rec.sentToDrda = false;
-        rec.districtSanctioned = false;
-      }
-      rec.verifiedDate = todayFormatted();
-      rec.updatedBy = actor;
-      rec.updatedTime = nowTimeFormatted();
+    let next: BeneficiaryRecord = { ...rec };
+    if (prevStatus !== newStatus || cleanedRem !== prevRemarks) {
+      const action =
+        newStatus === "pending"
+          ? "लंबित (Pending) में वापस भेजा गया"
+          : newStatus === "ineligible"
+            ? `अयोग्य सत्यापित${cleanedRem ? ` (${cleanedRem})` : ""}`
+            : `अस्थाई पलायन मार्क${cleanedRem ? ` (${cleanedRem})` : ""}`;
+      next = appendRecordActivity(rec, { by: actor, at: stamp, action });
     }
-    return rec;
+    next.status = newStatus;
+    next.editCount = (Number(next.editCount) || 0) + 1;
+    if (newStatus === "pending") {
+      next.verifiedDate = "";
+      next.rejectionReason = "";
+      next.rejectionExported = false;
+      next.sentToDrda = false;
+      next.drdaSentDate = "";
+      next.drdaSentBy = "";
+      next.districtSanctioned = false;
+      next.updatedBy = actor;
+      next.updatedTime = timeStr;
+    } else {
+      next.remarks = cleanedRem;
+      if (newStatus === "ineligible") {
+        next.rejectionReason = cleanedRem;
+        next.rejectionExported = false;
+        next.sentToDrda = false;
+        next.districtSanctioned = false;
+      }
+      next.verifiedDate = dateStr;
+      next.updatedBy = actor;
+      next.updatedTime = timeStr;
+    }
+    return next;
   });
 
   if (updated) {
@@ -1832,43 +1863,121 @@ export function saveSanctionModalDetails(input: {
   }
 
   const actor = getActorName(portalState.auth, portalState.sahayaks);
+  const dateStr = todayFormatted();
+  const timeStr = nowTimeFormatted();
+  const stamp = `${dateStr} ${timeStr}`;
   return mutateRecordById(input.recId, (rec) => {
+    const prevPrio = String(rec.priorityOrder || "").trim();
+    const prevAadhaar = String(rec.aadhaarNo || "").trim();
     const prevMobile = String(rec.mobile || "").replace(/\D/g, "");
+    const prevKhata = String(rec.khataKhesra || "").trim();
+    const prevN = String(rec.chauhaddiNorth || "").trim();
+    const prevS = String(rec.chauhaddiSouth || "").trim();
+    const prevE = String(rec.chauhaddiEast || "").trim();
+    const prevW = String(rec.chauhaddiWest || "").trim();
+    const prevRemarks = String(rec.remarks || "").trim();
+    const prevStatus = rec.status;
+
+    const nextPrio = input.priorityOrder.trim();
+    const nextMobile =
+      input.mobile !== undefined ? (mobDigits.length === 10 ? mobDigits : "") : String(rec.mobile || "");
+    const nextKhata = input.khataKhesra.trim();
+    const nextN = input.chauhaddiNorth.trim();
+    const nextS = input.chauhaddiSouth.trim();
+    const nextE = input.chauhaddiEast.trim();
+    const nextW = input.chauhaddiWest.trim();
+    const finalRemarks = input.markEligible
+      ? input.remarks.trim() || rec.remarks || "योग्य"
+      : input.remarks.trim();
+
+    const filledLabels: string[] = [];
+    const updatedLabels: string[] = [];
+    const trackDiff = (label: string, prevVal: string, nextVal: string) => {
+      if (prevVal === nextVal) return;
+      if (!prevVal && nextVal) filledLabels.push(label);
+      else updatedLabels.push(label);
+    };
+
+    trackDiff("आधार", prevAadhaar, formattedAadhaar);
+    if (input.mobile !== undefined) {
+      trackDiff("मोबाइल", prevMobile, mobDigits.length === 10 ? mobDigits : "");
+    }
+    trackDiff("खाता/खेसरा", prevKhata, nextKhata);
+    const hadChauhaddi = Boolean(prevN || prevS || prevE || prevW);
+    const hasChauhaddi = Boolean(nextN || nextS || nextE || nextW);
+    if (prevN !== nextN || prevS !== nextS || prevE !== nextE || prevW !== nextW) {
+      if (!hadChauhaddi && hasChauhaddi) filledLabels.push("चौहद्दी");
+      else updatedLabels.push("चौहद्दी");
+    }
+    trackDiff("Priority No.", prevPrio, nextPrio);
+
+    const hasCoreFieldChange = filledLabels.length > 0 || updatedLabels.length > 0;
+    const remarksChanged =
+      finalRemarks !== prevRemarks &&
+      !(input.markEligible && prevStatus !== "eligible" && prevRemarks === "" && finalRemarks === "योग्य");
+
+    let detailPart = "";
+    if (filledLabels.length > 0 && updatedLabels.length > 0) {
+      detailPart = `डेटा फिल (${filledLabels.join(", ")}) व अपडेट (${updatedLabels.join(", ")})`;
+    } else if (filledLabels.length > 0) {
+      detailPart = `डेटा फिल (${filledLabels.join(", ")})`;
+    } else if (updatedLabels.length > 0) {
+      detailPart = `डेटा अपडेट (${updatedLabels.join(", ")})`;
+    } else if (remarksChanged) {
+      detailPart = "टिप्पणी अपडेट";
+    }
+
+    const becameEligible = input.markEligible && prevStatus !== "eligible";
+    const action = becameEligible
+      ? detailPart
+        ? `योग्य सत्यापित व ${detailPart}`
+        : "योग्य सत्यापित"
+      : detailPart;
+
     const hasCoreDetails = Boolean(
       formattedAadhaar ||
-        input.chauhaddiNorth.trim() ||
-        input.chauhaddiSouth.trim() ||
-        input.chauhaddiEast.trim() ||
-        input.chauhaddiWest.trim() ||
-        input.khataKhesra.trim(),
+        nextN ||
+        nextS ||
+        nextE ||
+        nextW ||
+        nextKhata,
     );
     const mobileAddedOrChanged = Boolean(mobDigits && mobDigits !== prevMobile);
-    rec.priorityOrder = input.priorityOrder.trim();
-    rec.aadhaarNo = formattedAadhaar;
+
+    const next: BeneficiaryRecord = action
+      ? appendRecordActivity(
+          rec,
+          { by: actor, at: stamp, action },
+          { markDataFilled: hasCoreFieldChange },
+        )
+      : { ...rec };
+
+    next.priorityOrder = nextPrio;
+    next.aadhaarNo = formattedAadhaar;
     if (input.mobile !== undefined) {
-      rec.mobile = mobDigits.length === 10 ? mobDigits : "";
+      next.mobile = nextMobile;
     }
-    rec.khataKhesra = input.khataKhesra.trim();
-    rec.chauhaddiNorth = input.chauhaddiNorth.trim();
-    rec.chauhaddiSouth = input.chauhaddiSouth.trim();
-    rec.chauhaddiEast = input.chauhaddiEast.trim();
-    rec.chauhaddiWest = input.chauhaddiWest.trim();
+    next.khataKhesra = nextKhata;
+    next.chauhaddiNorth = nextN;
+    next.chauhaddiSouth = nextS;
+    next.chauhaddiEast = nextE;
+    next.chauhaddiWest = nextW;
     if (input.markEligible) {
-      rec.remarks = input.remarks.trim() || rec.remarks || "योग्य";
-      rec.status = "eligible";
-      rec.verifiedDate = todayFormatted();
-      rec.sanctionExported = false;
-      rec.detailsFilled = Boolean(rec.detailsFilled || hasCoreDetails || mobileAddedOrChanged);
+      next.remarks = finalRemarks;
+      next.status = "eligible";
+      next.verifiedDate = dateStr;
+      next.sanctionExported = false;
+      next.detailsFilled = Boolean(next.detailsFilled || hasCoreDetails || mobileAddedOrChanged);
     } else {
       const remTrim = input.remarks.trim();
-      const hasPendingRemark = rec.status === "pending" && Boolean(remTrim) && remTrim !== "योग्य";
-      rec.remarks = remTrim;
-      rec.detailsFilled = Boolean(hasCoreDetails || mobDigits || hasPendingRemark);
+      const hasPendingRemark = next.status === "pending" && Boolean(remTrim) && remTrim !== "योग्य";
+      next.remarks = remTrim;
+      next.detailsFilled = Boolean(hasCoreDetails || mobDigits || hasPendingRemark);
     }
-    rec.editCount = (Number(rec.editCount) || 0) + 1;
-    rec.updatedBy = actor;
-    rec.updatedTime = nowTimeFormatted();
-    return rec;
+    next.editCount = (Number(next.editCount) || 0) + 1;
+    next.updatedBy = actor;
+    next.updatedTime = timeStr;
+    return next;
   });
 }
 
@@ -1880,14 +1989,33 @@ export function saveRecordKhataKhesra(recId: string, rawVal: string): boolean {
     return false;
   }
   const actor = getActorName(portalState.auth, portalState.sahayaks);
-  const updated = mutateRecordById(recId, (rec) => ({
-    ...rec,
-    khataKhesra: val,
-    detailsFilled: true,
-    editCount: (Number(rec.editCount) || 0) + 1,
-    updatedBy: actor,
-    updatedTime: nowTimeFormatted(),
-  }));
+  const timeStr = nowTimeFormatted();
+  const stamp = `${todayFormatted()} ${timeStr}`;
+  const updated = mutateRecordById(recId, (rec) => {
+    const prevVal = String(rec.khataKhesra || "").trim();
+    const next =
+      prevVal !== val
+        ? appendRecordActivity(
+            rec,
+            {
+              by: actor,
+              at: stamp,
+              action: hasKhataKhesraValue(prevVal)
+                ? `खाता/खेसरा अपडेट (${val})`
+                : `खाता/खेसरा डेटा फिल (${val})`,
+            },
+            { markDataFilled: true },
+          )
+        : { ...rec };
+    return {
+      ...next,
+      khataKhesra: val,
+      detailsFilled: true,
+      editCount: (Number(rec.editCount) || 0) + 1,
+      updatedBy: actor,
+      updatedTime: timeStr,
+    };
+  });
   if (updated) {
     showToast(
       `✅ ${updated.name || updated.regNo} — खाता/खेसरा सेव हो गया: ${val}`,
@@ -1919,14 +2047,20 @@ export async function sendRecordsToDrda(recordsToSend: BeneficiaryRecord[]): Pro
   const actor = getActorName(portalState.auth, portalState.sahayaks);
   const dateStr = todayFormatted();
   const timeStr = nowTimeFormatted();
+  const stamp = `${dateStr} ${timeStr}`;
   const changed: BeneficiaryRecord[] = [];
 
   setPortalState(
     "records",
     (r) => targetIds.has(r.id),
     (r) => {
+      const logged = appendRecordActivity(r, {
+        by: actor,
+        at: stamp,
+        action: r.status === "pending" ? "योग्य मार्क व Sent to DRDA भेजा गया" : "Sent to DRDA भेजा गया",
+      });
       const next: BeneficiaryRecord = {
-        ...r,
+        ...logged,
         status: r.status === "pending" ? "eligible" : r.status,
         verifiedDate: r.verifiedDate || dateStr,
         remarks: r.remarks || "योग्य",
@@ -1955,14 +2089,23 @@ export function rollbackRecordFromDrda(recId: string): void {
     return;
   }
   const actor = getActorName(portalState.auth, portalState.sahayaks);
-  const updated = mutateRecordById(recId, (rec) => ({
-    ...rec,
-    sentToDrda: false,
-    drdaSentDate: "",
-    drdaSentBy: "",
-    updatedBy: actor,
-    updatedTime: nowTimeFormatted(),
-  }));
+  const timeStr = nowTimeFormatted();
+  const stamp = `${todayFormatted()} ${timeStr}`;
+  const updated = mutateRecordById(recId, (rec) => {
+    const logged = appendRecordActivity(rec, {
+      by: actor,
+      at: stamp,
+      action: "DRDA से वापस लाया गया",
+    });
+    return {
+      ...logged,
+      sentToDrda: false,
+      drdaSentDate: "",
+      drdaSentBy: "",
+      updatedBy: actor,
+      updatedTime: timeStr,
+    };
+  });
   if (updated) {
     showToast(`↩ ${updated.name || updated.regNo} को DRDA से वापस लाया गया`, "info", true);
   }
@@ -1984,14 +2127,20 @@ export async function rollbackSelectedFromDrda(): Promise<void> {
   const targetIds = new Set(targets.map((r) => r.id));
   const actor = getActorName(portalState.auth, portalState.sahayaks);
   const timeStr = nowTimeFormatted();
+  const stamp = `${todayFormatted()} ${timeStr}`;
   const changed: BeneficiaryRecord[] = [];
 
   setPortalState(
     "records",
     (r) => targetIds.has(r.id),
     (r) => {
+      const logged = appendRecordActivity(r, {
+        by: actor,
+        at: stamp,
+        action: "DRDA से वापस लाया गया",
+      });
       const next: BeneficiaryRecord = {
-        ...r,
+        ...logged,
         sentToDrda: false,
         drdaSentDate: "",
         drdaSentBy: "",
@@ -2011,17 +2160,25 @@ export async function rollbackSelectedFromDrda(): Promise<void> {
 export function holdRecordFromDrda(recId: string): void {
   if (isReadOnlyUser(portalState.auth)) return;
   const actor = getActorName(portalState.auth, portalState.sahayaks);
+  const dateStr = todayFormatted();
+  const timeStr = nowTimeFormatted();
+  const stamp = `${dateStr} ${timeStr}`;
   const updated = mutateRecordById(recId, (rec) => {
     const issues = get8PointIssuesForRecord(rec);
     const autoReason =
       issues.length > 0 ? issues.join(", ") : rec.eligSanctionNote || "8-पॉइंट इश्यू / दस्तावेज़ लंबित";
+    const logged = appendRecordActivity(rec, {
+      by: actor,
+      at: stamp,
+      action: `Hold सूची में रखा गया (${autoReason})`,
+    });
     return {
-      ...rec,
+      ...logged,
       holdFromDrda: true,
       holdReason: autoReason,
-      holdDate: todayFormatted(),
+      holdDate: dateStr,
       updatedBy: actor,
-      updatedTime: nowTimeFormatted(),
+      updatedTime: timeStr,
     };
   });
   if (updated) {
@@ -2032,14 +2189,23 @@ export function holdRecordFromDrda(recId: string): void {
 export function releaseRecordFromHold(recId: string): void {
   if (isReadOnlyUser(portalState.auth)) return;
   const actor = getActorName(portalState.auth, portalState.sahayaks);
-  const updated = mutateRecordById(recId, (rec) => ({
-    ...rec,
-    holdFromDrda: false,
-    holdReason: "",
-    holdDate: "",
-    updatedBy: actor,
-    updatedTime: nowTimeFormatted(),
-  }));
+  const timeStr = nowTimeFormatted();
+  const stamp = `${todayFormatted()} ${timeStr}`;
+  const updated = mutateRecordById(recId, (rec) => {
+    const logged = appendRecordActivity(rec, {
+      by: actor,
+      at: stamp,
+      action: "Hold से सत्यापित में वापस लाया गया",
+    });
+    return {
+      ...logged,
+      holdFromDrda: false,
+      holdReason: "",
+      holdDate: "",
+      updatedBy: actor,
+      updatedTime: timeStr,
+    };
+  });
   if (updated) {
     showToast(
       `↩ ${updated.name || updated.regNo} को Hold से हटाकर सत्यापित सूची में वापस लाया गया`,
@@ -2068,6 +2234,7 @@ export async function holdSelectedFromDrda(): Promise<void> {
   const actor = getActorName(portalState.auth, portalState.sahayaks);
   const dateStr = todayFormatted();
   const timeStr = nowTimeFormatted();
+  const stamp = `${dateStr} ${timeStr}`;
   const changed: BeneficiaryRecord[] = [];
 
   setPortalState(
@@ -2075,10 +2242,17 @@ export async function holdSelectedFromDrda(): Promise<void> {
     (r) => targetIds.has(r.id),
     (r) => {
       const issues = get8PointIssuesForRecord(r);
+      const autoReason =
+        issues.length > 0 ? issues.join(", ") : r.eligSanctionNote || "8-पॉइंट इश्यू / दस्तावेज़ लंबित";
+      const logged = appendRecordActivity(r, {
+        by: actor,
+        at: stamp,
+        action: `Hold सूची में रखा गया (${autoReason})`,
+      });
       const next: BeneficiaryRecord = {
-        ...r,
+        ...logged,
         holdFromDrda: true,
-        holdReason: issues.length > 0 ? issues.join(", ") : r.eligSanctionNote || "8-पॉइंट इश्यू / दस्तावेज़ लंबित",
+        holdReason: autoReason,
         holdDate: dateStr,
         updatedBy: actor,
         updatedTime: timeStr,
@@ -2106,14 +2280,20 @@ export async function releaseSelectedFromHold(): Promise<void> {
   const targetIds = new Set(targets.map((r) => r.id));
   const actor = getActorName(portalState.auth, portalState.sahayaks);
   const timeStr = nowTimeFormatted();
+  const stamp = `${todayFormatted()} ${timeStr}`;
   const changed: BeneficiaryRecord[] = [];
 
   setPortalState(
     "records",
     (r) => targetIds.has(r.id),
     (r) => {
+      const logged = appendRecordActivity(r, {
+        by: actor,
+        at: stamp,
+        action: "Hold से सत्यापित में वापस लाया गया",
+      });
       const next: BeneficiaryRecord = {
-        ...r,
+        ...logged,
         holdFromDrda: false,
         holdReason: "",
         holdDate: "",
@@ -2148,14 +2328,20 @@ export async function returnSelectedToPending(): Promise<void> {
   const targetIds = new Set(targets.map((r) => r.id));
   const actor = getActorName(portalState.auth, portalState.sahayaks);
   const timeStr = nowTimeFormatted();
+  const stamp = `${todayFormatted()} ${timeStr}`;
   const changed: BeneficiaryRecord[] = [];
 
   setPortalState(
     "records",
     (r) => targetIds.has(r.id),
     (r) => {
+      const logged = appendRecordActivity(r, {
+        by: actor,
+        at: stamp,
+        action: "लंबित (Pending) में वापस भेजा गया",
+      });
       const next: BeneficiaryRecord = {
-        ...r,
+        ...logged,
         status: "pending",
         verifiedDate: "",
         rejectionReason: "",
@@ -2188,12 +2374,31 @@ export function saveRecordJobCard(recId: string, rawVal: string): boolean {
     return false;
   }
   const actor = getActorName(portalState.auth, portalState.sahayaks);
-  const updated = mutateRecordById(recId, (rec) => ({
-    ...rec,
-    jobCard: val,
-    updatedBy: actor,
-    updatedTime: nowTimeFormatted(),
-  }));
+  const timeStr = nowTimeFormatted();
+  const stamp = `${todayFormatted()} ${timeStr}`;
+  const updated = mutateRecordById(recId, (rec) => {
+    const prevJc = String(rec.jobCard || "").trim().toUpperCase();
+    const next =
+      prevJc !== val
+        ? appendRecordActivity(
+            rec,
+            {
+              by: actor,
+              at: stamp,
+              action: hasActualJobCard(prevJc)
+                ? `जॉब कार्ड अपडेट (${val})`
+                : `जॉब कार्ड डेटा फिल (${val})`,
+            },
+            { markDataFilled: true },
+          )
+        : { ...rec };
+    return {
+      ...next,
+      jobCard: val,
+      updatedBy: actor,
+      updatedTime: timeStr,
+    };
+  });
   if (updated) {
     setPortalState("editingTableRows", (prev) => prev.filter((id) => id !== recId));
     refreshLearnedVillagePrefixes();
@@ -2207,12 +2412,24 @@ export function saveRecordJobCard(recId: string, rawVal: string): boolean {
 export function clearRecordJobCard(recId: string): void {
   if (isReadOnlyUser(portalState.auth)) return;
   const actor = getActorName(portalState.auth, portalState.sahayaks);
-  const updated = mutateRecordById(recId, (rec) => ({
-    ...rec,
-    jobCard: "",
-    updatedBy: actor,
-    updatedTime: nowTimeFormatted(),
-  }));
+  const timeStr = nowTimeFormatted();
+  const stamp = `${todayFormatted()} ${timeStr}`;
+  const updated = mutateRecordById(recId, (rec) => {
+    const prevJc = String(rec.jobCard || "").trim();
+    const next = prevJc
+      ? appendRecordActivity(rec, {
+          by: actor,
+          at: stamp,
+          action: `जॉब कार्ड हटाया गया (${prevJc})`,
+        })
+      : { ...rec };
+    return {
+      ...next,
+      jobCard: "",
+      updatedBy: actor,
+      updatedTime: timeStr,
+    };
+  });
   if (updated) {
     refreshLearnedVillagePrefixes();
     saveStateToLocal();
@@ -2241,15 +2458,32 @@ export async function bulkSaveJobCardMap(entries: Array<{ recId: string; value: 
 
   const actor = getActorName(portalState.auth, portalState.sahayaks);
   const timeStr = nowTimeFormatted();
+  const stamp = `${todayFormatted()} ${timeStr}`;
   const changed: BeneficiaryRecord[] = [];
 
   setPortalState(
     "records",
     (r) => validMap.has(r.id),
     (r) => {
+      const val = validMap.get(r.id)!;
+      const prevJc = String(r.jobCard || "").trim().toUpperCase();
+      const logged =
+        prevJc !== val
+          ? appendRecordActivity(
+              r,
+              {
+                by: actor,
+                at: stamp,
+                action: hasActualJobCard(prevJc)
+                  ? `जॉब कार्ड अपडेट (${val})`
+                  : `जॉब कार्ड डेटा फिल (${val})`,
+              },
+              { markDataFilled: true },
+            )
+          : { ...r };
       const next: BeneficiaryRecord = {
-        ...r,
-        jobCard: validMap.get(r.id)!,
+        ...logged,
+        jobCard: val,
         updatedBy: actor,
         updatedTime: timeStr,
       };
@@ -2270,23 +2504,22 @@ export function setDistrictSanctionFlag(recIds: string[], flag: boolean): void {
   if (!isMasterUser(portalState.auth) && !isSuperMasterUser(portalState.auth)) return;
   const targetSet = new Set(recIds);
   const actor = getActorName(portalState.auth, portalState.sahayaks);
-  const stamp = nowStamp();
   const dateStr = todayFormatted();
   const timeStr = nowTimeFormatted();
+  const stamp = `${dateStr} ${timeStr}`;
   const changed: BeneficiaryRecord[] = [];
 
   setPortalState(
     "records",
     (r) => targetSet.has(r.id),
     (r) => {
-      const logs = [...(r.activityLog ?? [])];
-      logs.push({
+      const logged = appendRecordActivity(r, {
         by: actor,
         at: stamp,
         action: flag ? "जिला स्वीकृत मार्क" : "जिला स्वीकृति हटाई गई",
       });
       const next: BeneficiaryRecord = {
-        ...r,
+        ...logged,
         districtSanctioned: flag,
         sentToDrda: flag ? true : r.sentToDrda,
         holdFromDrda: flag ? false : r.holdFromDrda,
@@ -2295,7 +2528,6 @@ export function setDistrictSanctionFlag(recIds: string[], flag: boolean): void {
         remarks: flag ? r.remarks || "योग्य" : r.remarks,
         updatedBy: actor,
         updatedTime: timeStr,
-        activityLog: logs,
       };
       changed.push(next);
       return next;

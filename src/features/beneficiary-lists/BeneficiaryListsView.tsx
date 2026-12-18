@@ -4,7 +4,6 @@ import {
   CircleCheck,
   CirclePause,
   FilePenLine,
-  History,
   Landmark,
   Lock,
   Send,
@@ -36,6 +35,7 @@ import {
   type VerifiedSubfilter,
 } from "@shared/lib";
 import { BeneficiarySearchBar, PaginationBar } from "@shared/ui";
+import { ActivityHistoryBox } from "./ActivityHistoryBox";
 import { BeneficiaryCard } from "./BeneficiaryCard";
 
 export interface BeneficiaryListsViewProps {
@@ -882,23 +882,7 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                       पिता/पति: <strong>{r.father || "-"}</strong> • {r.panchayat} (
                       {r.village || "-"}) • कोटि: {r.category || "-"}
                     </div>
-                    <Show when={(r.activityLog?.length ?? 0) > 0}>
-                      <details class="mt-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-[11px]">
-                        <summary class="inline-flex cursor-pointer items-center gap-1.5 font-extrabold text-stone-700">
-                          <History size={12} class="shrink-0 text-stone-600" aria-hidden="true" />
-                          <span>कार्य इतिहास ({r.activityLog?.length})</span>
-                        </summary>
-                        <div class="mt-1 space-y-1">
-                          <For each={[...(r.activityLog ?? [])].reverse()}>
-                            {(l) => (
-                              <div>
-                                • <strong>{l.action}</strong> — {l.by} ({l.at})
-                              </div>
-                            )}
-                          </For>
-                        </div>
-                      </details>
-                    </Show>
+                    <ActivityHistoryBox record={r} />
                   </article>
                 )}
               </For>
