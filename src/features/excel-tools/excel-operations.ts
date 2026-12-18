@@ -19,6 +19,7 @@ async function loadXlsx() {
 import {
   appendRecordActivity,
   extractFirstField,
+  filterNoKhataBySubfilter,
   formatPanchayatDisplay,
   getActorName,
   getPanchayatCanonical,
@@ -112,7 +113,11 @@ export function exportAwaasJsonCsv(selectedOnly = false): void {
       baseList = baseList.filter((r) => r.status === sub);
     }
   } else if (portalState.activeTab === "noKhata") {
-    baseList = baseList.filter((r) => isWithoutKhataKhesra(r));
+    baseList = filterNoKhataBySubfilter(
+      baseList.filter((r) => isWithoutKhataKhesra(r)),
+      portalState.noKhataSubfilter,
+      baseList.filter((r) => Boolean(r.districtSanctioned)),
+    );
   } else if (portalState.activeTab === "pending") {
     baseList = baseList.filter((r) => r.status === "pending");
   }

@@ -17,7 +17,7 @@ export type VerifiedSubfilter =
   | "today_ineligible"
   | "migrated";
 
-export type NoKhataSubfilter = "all" | "eligible" | "hold_drda";
+export type NoKhataSubfilter = "all" | "eligible" | "hold_drda" | "sanctioned_no_khata";
 
 export type AuthTab = "sahayak" | "master" | "public";
 

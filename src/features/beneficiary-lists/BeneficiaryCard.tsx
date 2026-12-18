@@ -281,6 +281,12 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
               </span>
             </Show>
 
+            <Show when={r().districtSanctioned}>
+              <span class="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                <Landmark size={11} class="shrink-0" aria-hidden="true" />
+                <span>जिला स्वीकृत</span>
+              </span>
+            </Show>
             <Show when={r().sentToDrda && !r().districtSanctioned}>
               <span class="inline-flex items-center gap-1 rounded-full border border-purple-300 bg-purple-100 px-2.5 py-0.5 text-[11px] font-extrabold text-purple-900">
                 <Send size={11} class="shrink-0" aria-hidden="true" />
@@ -425,7 +431,19 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                   <ClipboardList size={13} class="shrink-0" aria-hidden="true" />
                   <span>आधार / चौहद्दी विवरण</span>
                 </button>
-                <Show when={r().status === "eligible" || (props.isNoKhataContext && r().holdFromDrda && !r().sentToDrda)}>
+                <Show when={r().districtSanctioned}>
+                  <span class="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-xs font-extrabold text-white shadow-2xs">
+                    <Landmark size={13} class="shrink-0" aria-hidden="true" />
+                    <span>जिला से स्वीकृत</span>
+                  </span>
+                </Show>
+                <Show
+                  when={
+                    !r().districtSanctioned &&
+                    (r().status === "eligible" ||
+                      (props.isNoKhataContext && r().holdFromDrda && !r().sentToDrda))
+                  }
+                >
                   <Show
                     when={r().sentToDrda}
                     fallback={
@@ -489,7 +507,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                     </Show>
                   </Show>
                 </Show>
-                <Show when={!r().sentToDrda}>
+                <Show when={!r().sentToDrda && !r().districtSanctioned}>
                   <button
                     type="button"
                     onClick={() => updateRecordStatus(r().id, "pending")}
@@ -767,7 +785,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="space-y-0.5">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <Show when={r().status === "eligible" || props.isNoKhataContext}>
+                  <Show when={!r().districtSanctioned && (r().status === "eligible" || props.isNoKhataContext)}>
                     <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-emerald-400 bg-white px-2 py-0.5 text-[10px] font-extrabold text-emerald-950 shadow-2xs">
                       <input
                         type="checkbox"

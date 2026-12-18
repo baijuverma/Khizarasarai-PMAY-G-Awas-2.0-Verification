@@ -969,6 +969,7 @@ export function computePanchayatProgressRows(
 export function filterNoKhataBySubfilter(
   noKhataList: BeneficiaryRecord[],
   subfilter: NoKhataSubfilter,
+  sanctionedList: BeneficiaryRecord[] = [],
 ): BeneficiaryRecord[] {
   switch (subfilter) {
     case "eligible":
@@ -979,6 +980,8 @@ export function filterNoKhataBySubfilter(
       return noKhataList.filter(
         (r) => (Boolean(r.sentToDrda) || Boolean(r.holdFromDrda)) && !r.districtSanctioned,
       );
+    case "sanctioned_no_khata":
+      return sanctionedList.filter((r) => !hasKhataKhesraValue(r.khataKhesra));
     case "all":
     default:
       return noKhataList;
