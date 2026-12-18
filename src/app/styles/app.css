@@ -14,12 +14,6 @@
     overscroll-behavior-y: none;
   }
 
-  select.appearance-none {
-    -webkit-appearance: none;
-    -moz-appearance: none;
-    appearance: none;
-  }
-
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
