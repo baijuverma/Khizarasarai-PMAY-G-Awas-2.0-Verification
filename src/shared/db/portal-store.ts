@@ -182,6 +182,7 @@ export const [portalState, setPortalState] = createStore<PortalState>(createInit
 
 export const [fbConnected, setFbConnected] = createSignal(false);
 export const [fbStatusText, setFbStatusText] = createSignal("कनेक्ट हो रहा है...");
+export const [fbRecordsLoading, setFbRecordsLoading] = createSignal(false);
 export const [fbRecordsNode, setFbRecordsNode] = createSignal<"recordsMap" | "records">("recordsMap");
 export const [fbRemoteRecordCount, setFbRemoteRecordCount] = createSignal(0);
 export const [fbDatabaseUrl, setFbDatabaseUrl] = createSignal(
@@ -224,6 +225,83 @@ export function getFirebaseKeyForRecord(record: BeneficiaryRecord): string {
   return sanitizeFirebaseKey(record._fbKey || record.id || record.regNo);
 }
 
+const IDB_NAME = "khizarsarai_pmayg_idb";
+const IDB_STORE = "snapshot";
+const IDB_KEY = "records_cache_v1";
+
+function openRecordsIdb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") {
+      reject(new Error("IndexedDB unavailable"));
+      return;
+    }
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(IDB_STORE)) {
+        db.createObjectStore(IDB_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error("IndexedDB open failed"));
+  });
+}
+
+let idbSaveTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleSaveRecordsToIdb(): void {
+  if (idbSaveTimer) clearTimeout(idbSaveTimer);
+  idbSaveTimer = setTimeout(() => {
+    idbSaveTimer = null;
+    void (async () => {
+      try {
+        const db = await openRecordsIdb();
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).put(
+          {
+            records: portalState.records.map((r) => ({ ...r })),
+            jcDirectory: portalState.jcDirectory.map((d) => ({ ...d })),
+          },
+          IDB_KEY,
+        );
+        tx.oncomplete = () => db.close();
+        tx.onerror = () => db.close();
+      } catch {
+        // IndexedDB optional cache; ignore in restricted contexts
+      }
+    })();
+  }, 300);
+}
+
+async function loadRecordsCacheFromIdb(): Promise<void> {
+  try {
+    const db = await openRecordsIdb();
+    const cached = await new Promise<{ records?: unknown[]; jcDirectory?: unknown[] } | null>(
+      (resolve) => {
+        const tx = db.transaction(IDB_STORE, "readonly");
+        const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
+        req.onsuccess = () => resolve((req.result as { records?: unknown[]; jcDirectory?: unknown[] }) ?? null);
+        req.onerror = () => resolve(null);
+        tx.oncomplete = () => db.close();
+      },
+    );
+    if (!cached) return;
+    if (portalState.jcDirectory.length === 0 && Array.isArray(cached.jcDirectory)) {
+      setPortalState("jcDirectory", cached.jcDirectory as JobCardDirectoryEntry[]);
+    }
+    if (portalState.records.length === 0 && Array.isArray(cached.records) && cached.records.length > 0) {
+      const normalized = cached.records
+        .map((r, i) => normalizeRecord(r, i, portalState.masterPanchayats))
+        .filter((r): r is BeneficiaryRecord => r !== null);
+      if (portalState.records.length === 0 && normalized.length > 0) {
+        setPortalState("records", normalized);
+        refreshLearnedVillagePrefixes();
+      }
+    }
+  } catch {
+    // ignore IndexedDB cache miss
+  }
+}
+
 export function saveStateToLocal(): void {
   try {
     const payload = {
@@ -239,13 +317,12 @@ export function saveStateToLocal(): void {
       enableDigitalSignatures: Boolean(portalState.enableDigitalSignatures),
       masterPanchayats: portalState.masterPanchayats,
       villageJobCardPrefixes: portalState.villageJobCardPrefixes,
-      jcDirectory: portalState.jcDirectory,
-      records: portalState.records,
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch {
-    // LocalStorage quota exceeded on large datasets; Firebase Live handles persistence.
+    // Ignore localStorage quota failures cleanly
   }
+  scheduleSaveRecordsToIdb();
 }
 
 export function loadStateFromLocal(): void {
@@ -308,6 +385,7 @@ export function loadStateFromLocal(): void {
   } catch (err) {
     console.warn("LocalStorage load failed:", err);
   }
+  void loadRecordsCacheFromIdb();
 }
 
 export function refreshLearnedVillagePrefixes(): void {
@@ -447,7 +525,12 @@ export function initFirebaseFromUrl(rawUrl: string): void {
 
     activeDbRef = ref(activeDb, PORTAL_ROOT);
     setFbConnected(true);
-    setFbStatusText("Firebase Live...");
+    setFbRecordsLoading(true);
+    setFbStatusText(
+      portalState.records.length > 0
+        ? `Firebase Sync (${portalState.records.length})...`
+        : "Firebase Live...",
+    );
 
     const metaUnsub = onValue(childRef(RTDB_PATHS.meta), (snap) => {
       const meta = snap.val() as Record<string, unknown> | null;
@@ -544,34 +627,40 @@ export function initFirebaseFromUrl(rawUrl: string): void {
     });
     fbUnsubs.push(metaUnsub);
 
+    const applyIncomingRecords = (parsed: BeneficiaryRecord[]) => {
+      setFbRemoteRecordCount(parsed.length);
+      if (parsed.length > 0) {
+        if (
+          parsed.length >= portalState.records.length ||
+          portalState.records.length === 0 ||
+          parsed.length >= 100
+        ) {
+          setPortalState("records", parsed);
+        } else {
+          setPortalState(
+            "records",
+            mergeRecordsPreservingUpdates(portalState.records, parsed),
+          );
+        }
+        refreshLearnedVillagePrefixes();
+        saveStateToLocal();
+      }
+      setFbRecordsLoading(false);
+      setFbConnected(true);
+      setFbStatusText(`Firebase Live (${portalState.records.length})`);
+    };
+
     const attachRecordsListener = (nodeName: "recordsMap" | "records") => {
       setFbRecordsNode(nodeName);
       const recUnsub = onValue(
         childRef(nodeName),
         (snap) => {
           const parsed = extractRecordsFromAnyNode(snap.val(), portalState.masterPanchayats);
-          setFbRemoteRecordCount(parsed.length);
-          if (parsed.length > 0) {
-            if (
-              parsed.length >= portalState.records.length ||
-              portalState.records.length === 0 ||
-              parsed.length >= 100
-            ) {
-              setPortalState("records", parsed);
-            } else {
-              setPortalState(
-                "records",
-                mergeRecordsPreservingUpdates(portalState.records, parsed),
-              );
-            }
-            refreshLearnedVillagePrefixes();
-            saveStateToLocal();
-          }
-          setFbConnected(true);
-          setFbStatusText(`Firebase Live (${portalState.records.length})`);
+          applyIncomingRecords(parsed);
         },
         (err) => {
           console.warn("Firebase records read error:", err);
+          setFbRecordsLoading(false);
           setFbConnected(false);
           setFbStatusText("Firebase त्रुटि");
         },
@@ -582,17 +671,25 @@ export function initFirebaseFromUrl(rawUrl: string): void {
     void Promise.all([
       get(childRef(RTDB_PATHS.recordsMap)).catch(() => null),
       get(childRef(RTDB_PATHS.records)).catch(() => null),
-    ]).then(([mapSnap, recSnap]) => {
-      const mapList = mapSnap ? extractRecordsFromAnyNode(mapSnap.val(), portalState.masterPanchayats) : [];
-      const recList = recSnap ? extractRecordsFromAnyNode(recSnap.val(), portalState.masterPanchayats) : [];
-      if (mapList.length > 0 && mapList.length >= recList.length) {
+    ])
+      .then(([mapSnap, recSnap]) => {
+        const mapList = mapSnap ? extractRecordsFromAnyNode(mapSnap.val(), portalState.masterPanchayats) : [];
+        const recList = recSnap ? extractRecordsFromAnyNode(recSnap.val(), portalState.masterPanchayats) : [];
+        if (mapList.length > 0 && mapList.length >= recList.length) {
+          applyIncomingRecords(mapList);
+          attachRecordsListener("recordsMap");
+        } else if (recList.length > 0) {
+          applyIncomingRecords(recList);
+          attachRecordsListener("records");
+        } else {
+          setFbRecordsLoading(false);
+          attachRecordsListener("recordsMap");
+        }
+      })
+      .catch(() => {
+        setFbRecordsLoading(false);
         attachRecordsListener("recordsMap");
-      } else if (recList.length > 0) {
-        attachRecordsListener("records");
-      } else {
-        attachRecordsListener("recordsMap");
-      }
-    });
+      });
 
     const absorbDirectory = (val: unknown) => {
       if (!val || typeof val !== "object") return;
@@ -653,6 +750,7 @@ export function initFirebaseFromUrl(rawUrl: string): void {
     fbUnsubs.push(batchUnsub);
   } catch (err) {
     console.error("Firebase init failed:", err);
+    setFbRecordsLoading(false);
     setFbConnected(false);
     setFbStatusText("Local Mode");
   }

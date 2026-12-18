@@ -137,11 +137,11 @@ export default function HomePage(): JSX.Element {
               onDownloadAwaasSample={downloadAwaasJsonSampleCsv}
             />
 
-            <nav class="grid grid-cols-2 gap-1.5 rounded-3xl border border-stone-200 bg-white p-2 shadow-sm sm:grid-cols-4 xl:flex xl:items-stretch xl:gap-1.5">
+            <nav class="grid grid-cols-2 gap-1.5 rounded-3xl border border-stone-200 bg-white p-2 shadow-sm sm:grid-cols-4 lg:flex lg:flex-nowrap lg:items-stretch lg:gap-1">
               <button
                 type="button"
                 onClick={() => setPortalState("activeTab", "dashboard")}
-                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-3 text-xs font-extrabold transition xl:flex-1 ${tabClass("dashboard")}`}
+                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-2.5 text-xs font-extrabold transition lg:flex-1 lg:px-2 xl:px-3 ${tabClass("dashboard")}`}
               >
                 <span>📊</span>
                 <span>डैशबोर्ड</span>
@@ -149,7 +149,7 @@ export default function HomePage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setPortalState("activeTab", "pending")}
-                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-3 text-xs font-extrabold transition xl:flex-1 ${tabClass("pending")}`}
+                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-2.5 text-xs font-extrabold transition lg:flex-1 lg:px-2 xl:px-3 ${tabClass("pending")}`}
               >
                 <span>⏳</span>
                 <span>लंबित सूची</span>
@@ -160,7 +160,7 @@ export default function HomePage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setPortalState("activeTab", "verified")}
-                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-3 text-xs font-extrabold transition xl:flex-1 ${tabClass("verified")}`}
+                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-2.5 text-xs font-extrabold transition lg:flex-1 lg:px-2 xl:px-3 ${tabClass("verified")}`}
               >
                 <span>✅</span>
                 <span>सत्यापित सूची</span>
@@ -171,7 +171,7 @@ export default function HomePage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setPortalState("activeTab", "hold")}
-                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-3 text-xs font-extrabold transition xl:flex-1 ${tabClass("hold")}`}
+                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-2.5 text-xs font-extrabold transition lg:flex-1 lg:px-2 xl:px-3 ${tabClass("hold")}`}
               >
                 <span>⏸</span>
                 <span>Hold / रोका गया</span>
@@ -182,7 +182,7 @@ export default function HomePage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setPortalState("activeTab", "drda")}
-                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-3 text-xs font-extrabold transition xl:flex-1 ${tabClass("drda")}`}
+                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-2.5 text-xs font-extrabold transition lg:flex-1 lg:px-2 xl:px-3 ${tabClass("drda")}`}
               >
                 <span>📤</span>
                 <span>Sent to DRDA</span>
@@ -193,7 +193,7 @@ export default function HomePage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setPortalState("activeTab", "sanctioned")}
-                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-3 text-xs font-extrabold transition xl:flex-1 ${tabClass("sanctioned")}`}
+                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-2.5 text-xs font-extrabold transition lg:flex-1 lg:px-2 xl:px-3 ${tabClass("sanctioned")}`}
               >
                 <span>🏛️</span>
                 <span>जिला से स्वीकृत</span>
@@ -204,7 +204,7 @@ export default function HomePage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setPortalState("activeTab", "jctable")}
-                class={`col-span-2 flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-3 text-xs font-extrabold transition sm:col-span-2 xl:col-span-1 xl:flex-1 ${tabClass("jctable")}`}
+                class={`col-span-2 flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-2.5 text-xs font-extrabold transition sm:col-span-2 lg:col-span-1 lg:flex-1 lg:px-2 xl:px-3 ${tabClass("jctable")}`}
               >
                 <span>📋</span>
                 <span>जॉब कार्ड टेबल</span>

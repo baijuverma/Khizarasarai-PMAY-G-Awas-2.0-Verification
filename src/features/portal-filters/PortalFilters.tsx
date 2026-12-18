@@ -1,5 +1,5 @@
 import { For, Show, createMemo, createSignal, createUniqueId, onCleanup, onMount, type JSX } from "solid-js";
-import { filteredRecords, portalState, resetFilters, setPortalState } from "@shared/db";
+import { fbRecordsLoading, filteredRecords, portalState, resetFilters, setPortalState } from "@shared/db";
 import {
   VBGRAMG_PORTAL_URL,
   formatPanchayatDisplay,
@@ -327,7 +327,9 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
 
         <div class="flex flex-wrap items-center gap-2 lg:shrink-0">
           <span class="tabular-metrics inline-flex h-10 items-center rounded-2xl border border-stone-200 bg-stone-100 px-3.5 text-xs font-extrabold text-stone-800">
-            कुल प्रदर्शित: {filteredRecords().length}
+            {fbRecordsLoading() && portalState.records.length === 0
+              ? "⏳ सूची लोड हो रही है..."
+              : `कुल प्रदर्शित: ${filteredRecords().length}`}
           </span>
           <Show when={hasActiveFilter()}>
             <button
@@ -382,7 +384,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
       </Show>
 
       {/* 5 Balanced Dropdown Filters */}
-      <div class="grid grid-cols-1 gap-2.5 border-t border-stone-100 pt-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+      <div class="grid grid-cols-1 gap-2.5 border-t border-stone-100 pt-3 sm:grid-cols-2 lg:grid-cols-5">
         <div class="min-w-0">
           <label for={sahId} class="mb-1 block text-[11px] font-bold text-stone-500">
             सहायक
@@ -472,7 +474,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
           </div>
         </div>
 
-        <div class="min-w-0 sm:col-span-2 md:col-span-1">
+        <div class="min-w-0 sm:col-span-2 lg:col-span-1">
           <label for={jcId} class="mb-1 block text-[11px] font-bold text-stone-500">
             जॉब कार्ड / एंट्री फ़िल्टर
           </label>

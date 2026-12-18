@@ -1,6 +1,7 @@
 import { For, Show, createMemo, type JSX } from "solid-js";
 import {
   fbConnected,
+  fbRecordsLoading,
   fbRemoteRecordCount,
   filteredRecords,
   getVbgramgUrlForRecord,
@@ -174,6 +175,13 @@ export function DashboardView(): JSX.Element {
 
   return (
     <section class="space-y-5">
+      <Show when={fbRecordsLoading() && portalState.records.length === 0}>
+        <div class="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs font-extrabold text-emerald-900 shadow-xs">
+          <span class="h-3 w-3 animate-pulse rounded-full bg-emerald-600" />
+          <span>⏳ Firebase Live से लाभुक सूची लोड हो रही है — कृपया 2–3 सेकंड प्रतीक्षा करें...</span>
+        </div>
+      </Show>
+
       <Show when={searchPreview()}>
         {(preview) => (
           <div class="rounded-3xl border border-emerald-200 bg-emerald-50/50 p-4 shadow-sm">
