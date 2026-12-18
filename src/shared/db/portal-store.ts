@@ -988,6 +988,7 @@ export function saveSanctionModalDetails(input: {
   markEligible: boolean;
   priorityOrder: string;
   aadhaarNo: string;
+  mobile?: string;
   khataKhesra: string;
   chauhaddiNorth: string;
   chauhaddiSouth: string;
@@ -1005,22 +1006,33 @@ export function saveSanctionModalDetails(input: {
       ? `${digits.slice(0, 4)}-${digits.slice(4, 8)}-${digits.slice(8, 12)}`
       : input.aadhaarNo.trim();
 
+  const mobDigits = (input.mobile ?? "").replace(/\D/g, "");
+  if (input.mobile !== undefined && mobDigits.length > 0 && mobDigits.length !== 10) {
+    showToast("⚠️ मोबाइल नंबर दर्ज करने पर पूरे 10 अंक होने चाहिए (या खाली छोड़ दें)", "warn");
+    return null;
+  }
+
   const actor = getActorName(portalState.auth, portalState.sahayaks);
   return mutateRecordById(input.recId, (rec) => {
     rec.priorityOrder = input.priorityOrder.trim();
     rec.aadhaarNo = formattedAadhaar;
+    if (input.mobile !== undefined) {
+      rec.mobile = mobDigits.length === 10 ? mobDigits : "";
+    }
     rec.khataKhesra = input.khataKhesra.trim();
     rec.chauhaddiNorth = input.chauhaddiNorth.trim();
     rec.chauhaddiSouth = input.chauhaddiSouth.trim();
     rec.chauhaddiEast = input.chauhaddiEast.trim();
     rec.chauhaddiWest = input.chauhaddiWest.trim();
-    rec.remarks = input.remarks.trim() || "योग्य";
-    if (input.markEligible || rec.status === "pending") {
+    if (input.markEligible) {
+      rec.remarks = input.remarks.trim() || rec.remarks || "योग्य";
       rec.status = "eligible";
       rec.verifiedDate = todayFormatted();
-      rec.editCount = (Number(rec.editCount) || 0) + 1;
       rec.sanctionExported = false;
+    } else {
+      rec.remarks = input.remarks.trim();
     }
+    rec.editCount = (Number(rec.editCount) || 0) + 1;
     rec.updatedBy = actor;
     rec.updatedTime = nowTimeFormatted();
     return rec;

@@ -210,6 +210,42 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
             {r().village ? ` (${r().village})` : ""}
             {r().mobile ? ` • 📞 ${r().mobile}` : ""}
           </div>
+          <Show
+            when={
+              r().aadhaarNo ||
+              r().khataKhesra ||
+              r().chauhaddiNorth ||
+              r().chauhaddiSouth ||
+              r().chauhaddiEast ||
+              r().chauhaddiWest
+            }
+          >
+            <div class="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px] font-bold text-stone-700">
+              <Show when={r().aadhaarNo}>
+                <span class="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-emerald-900">
+                  🆔 आधार: {r().aadhaarNo}
+                </span>
+              </Show>
+              <Show when={r().khataKhesra}>
+                <span class="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-sky-900">
+                  🌾 खाता/खेसरा: {r().khataKhesra}
+                </span>
+              </Show>
+              <Show
+                when={
+                  r().chauhaddiNorth ||
+                  r().chauhaddiSouth ||
+                  r().chauhaddiEast ||
+                  r().chauhaddiWest
+                }
+              >
+                <span class="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-950">
+                  🧭 चौहद्दी: उ-{r().chauhaddiNorth || "-"} / द-{r().chauhaddiSouth || "-"} / पू-
+                  {r().chauhaddiEast || "-"} / प-{r().chauhaddiWest || "-"}
+                </span>
+              </Show>
+            </div>
+          </Show>
         </div>
 
         <Show when={props.isDrdaContext}>
@@ -297,6 +333,14 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
             }
           >
             <div class="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => openSanctionModal(r().id, false, draftRemarks())}
+                title="योग्य, अयोग्य या पलायन मार्क किए बिना आधार, मोबाइल, खाता-खेसरा व चौहद्दी विवरण भरें"
+                class="min-h-9 cursor-pointer rounded-xl border border-sky-300 bg-sky-50 px-3 text-xs font-extrabold text-sky-900 transition hover:bg-sky-700 hover:text-white"
+              >
+                📝 विवरण भरें
+              </button>
               <button
                 type="button"
                 onClick={() => updateRecordStatus(r().id, "eligible", draftRemarks())}

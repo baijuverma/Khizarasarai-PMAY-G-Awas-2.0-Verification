@@ -23,6 +23,7 @@ function formatAadhaar4x4(raw: string): string {
 export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Element {
   const prioId = createUniqueId();
   const aadhaarId = createUniqueId();
+  const mobId = createUniqueId();
   const khataId = createUniqueId();
   const northId = createUniqueId();
   const southId = createUniqueId();
@@ -32,12 +33,13 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
 
   const [priority, setPriority] = createSignal("");
   const [aadhaar, setAadhaar] = createSignal("");
+  const [mobile, setMobile] = createSignal("");
   const [khata, setKhata] = createSignal("");
   const [north, setNorth] = createSignal("");
   const [south, setSouth] = createSignal("");
   const [east, setEast] = createSignal("");
   const [west, setWest] = createSignal("");
-  const [remarks, setRemarks] = createSignal("योग्य");
+  const [remarks, setRemarks] = createSignal("");
 
   const activeRecord = () =>
     portalState.records.find((r) => r.id === portalState.sanctionModal.recId);
@@ -50,12 +52,17 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
       getNextPriorityOrderForRecord(rec, portalState.records, portalState.masterPanchayats),
     );
     setAadhaar(formatAadhaar4x4(rec.aadhaarNo || ""));
+    setMobile(String(rec.mobile || "").replace(/\D/g, "").slice(-10));
     setKhata(rec.khataKhesra || "");
     setNorth(rec.chauhaddiNorth || "");
     setSouth(rec.chauhaddiSouth || "");
     setEast(rec.chauhaddiEast || "");
     setWest(rec.chauhaddiWest || "");
-    setRemarks(portalState.sanctionModal.draftRemarks || rec.remarks || "योग्य");
+    setRemarks(
+      portalState.sanctionModal.draftRemarks ||
+        rec.remarks ||
+        (portalState.sanctionModal.markEligible ? "योग्य" : ""),
+    );
   });
 
   const handleCalcTruePriority = () => {
@@ -72,13 +79,15 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
     }
   };
 
-  const submitDetails = (andPrint = false) => {
+  const submitDetails = (andPrint = false, forceMarkEligible?: boolean) => {
     const modal = portalState.sanctionModal;
+    const shouldMarkEligible = forceMarkEligible ?? modal.markEligible;
     const saved = saveSanctionModalDetails({
       recId: modal.recId,
-      markEligible: modal.markEligible,
+      markEligible: shouldMarkEligible,
       priorityOrder: priority(),
       aadhaarNo: aadhaar(),
+      mobile: mobile(),
       khataKhesra: khata(),
       chauhaddiNorth: north(),
       chauhaddiSouth: south(),
@@ -88,7 +97,13 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
     });
     if (!saved) return;
     closeSanctionModal();
-    showToast(`✅ ${saved.name || saved.regNo} — योग्य व स्वीकृति विवरण सेव हो गया!`);
+    if (shouldMarkEligible) {
+      showToast(`✅ ${saved.name || saved.regNo} — योग्य व स्वीकृति विवरण सेव हो गया!`);
+    } else {
+      showToast(
+        `💾 ${saved.name || saved.regNo} — विवरण बिना स्टेटस बदले सेव हो गया!`,
+      );
+    }
     if (andPrint) {
       props.onPrintSingleSanction(saved);
     }
@@ -104,11 +119,14 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
                 <h3 class="text-base font-extrabold">
                   {portalState.sanctionModal.markEligible
                     ? "✓ योग्य सत्यापन एवं स्वीकृति प्रपत्र विवरण (Optional)"
-                    : "📋 योग्य लाभुक विवरण एवं स्वीकृति प्रपत्र (Optional)"}
+                    : rec().status === "pending"
+                      ? "📝 लंबित लाभुक विवरण भरें (बिना मार्क किए सेव)"
+                      : "📋 लाभुक आधार / खाता-खेसरा / चौहद्दी विवरण"}
                 </h3>
                 <p class="text-xs text-emerald-100">
-                  Priority No. ऑटो-फ़ेच रहेगा — आधार, खाता-खेसरा व चौहद्दी वैकल्पिक (Optional) हैं,
-                  बिना भरे भी "योग्य" सेव कर सकते हैं
+                  {portalState.sanctionModal.markEligible
+                    ? 'Priority No. ऑटो-फ़ेच रहेगा — आधार, मोबाइल, खाता-खेसरा व चौहद्दी वैकल्पिक हैं, बिना भरे भी "योग्य" सेव कर सकते हैं'
+                    : "आधार, मोबाइल, चौहद्दी, खाता-खेसरा या टिप्पणी में से कोई भी फ़ील्ड अपनी सुविधा अनुसार खाली छोड़कर भी सेव कर सकते हैं — स्टेटस नहीं बदलेगा"}
                 </p>
               </div>
               <button
@@ -154,7 +172,7 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
                 </div>
               </div>
 
-              <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div>
                   <div class="mb-1 flex items-center justify-between gap-1">
                     <label for={prioId} class="block text-xs font-extrabold text-stone-700">
@@ -166,7 +184,7 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
                       title="पंचायत एवं कोटि की सूची से वास्तविक क्रम निकालें"
                       class="cursor-pointer rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-950 hover:bg-amber-200"
                     >
-                      🔄 सूची क्रम निकालें
+                      🔄 क्रम
                     </button>
                   </div>
                   <input
@@ -175,13 +193,13 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
                     min="1"
                     value={priority()}
                     onInput={(e) => setPriority(e.currentTarget.value)}
-                    placeholder="Priority No. दर्ज करें..."
+                    placeholder="Priority No..."
                     class="min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-xs font-bold text-stone-900 focus:border-emerald-700 focus:outline-none"
                   />
                 </div>
                 <div>
                   <label for={aadhaarId} class="mb-1 block text-xs font-extrabold text-emerald-900">
-                    आधार संख्या (12 अंक - Optional)
+                    आधार (12 अंक - Opt.)
                   </label>
                   <input
                     id={aadhaarId}
@@ -195,8 +213,23 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
                   />
                 </div>
                 <div>
+                  <label for={mobId} class="mb-1 block text-xs font-extrabold text-stone-700">
+                    मोबाइल नं. (Opt.)
+                  </label>
+                  <input
+                    id={mobId}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={10}
+                    value={mobile()}
+                    onInput={(e) => setMobile(e.currentTarget.value.replace(/\D/g, "").slice(0, 10))}
+                    placeholder="10 अंकों का नं..."
+                    class="min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 font-mono text-xs font-bold text-stone-900 focus:border-emerald-700 focus:outline-none"
+                  />
+                </div>
+                <div>
                   <label for={khataId} class="mb-1 block text-xs font-extrabold text-stone-700">
-                    खाता / खेसरा (Optional)
+                    खाता / खेसरा (Opt.)
                   </label>
                   <input
                     id={khataId}
@@ -278,19 +311,36 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
                   type="text"
                   value={remarks()}
                   onInput={(e) => setRemarks(e.currentTarget.value)}
-                  placeholder="योग्य / सत्यापित"
+                  placeholder={
+                    portalState.sanctionModal.markEligible
+                      ? "योग्य / सत्यापित"
+                      : "टिप्पणी दर्ज करें (वैकल्पिक)"
+                  }
                   class="min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-900"
                 />
               </div>
 
               <div class="flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3">
-                <button
-                  type="button"
-                  onClick={() => submitDetails(true)}
-                  class="min-h-10 cursor-pointer rounded-xl bg-amber-500 px-4 text-xs font-extrabold text-stone-950 shadow-sm hover:bg-amber-400"
+                <Show
+                  when={portalState.sanctionModal.markEligible || rec().status === "eligible"}
+                  fallback={
+                    <button
+                      type="button"
+                      onClick={() => submitDetails(false, true)}
+                      class="min-h-10 cursor-pointer rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 text-xs font-extrabold text-emerald-900 transition hover:bg-emerald-700 hover:text-white"
+                    >
+                      ✓ सेव + योग्य मार्क करें
+                    </button>
+                  }
                 >
-                  💾 योग्य सेव करें और PDF डाउनलोड करें
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => submitDetails(true)}
+                    class="min-h-10 cursor-pointer rounded-xl bg-amber-500 px-4 text-xs font-extrabold text-stone-950 shadow-sm hover:bg-amber-400"
+                  >
+                    💾 योग्य सेव करें और PDF डाउनलोड करें
+                  </button>
+                </Show>
                 <div class="flex items-center gap-2">
                   <button
                     type="button"
@@ -303,7 +353,11 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
                     type="submit"
                     class="min-h-10 cursor-pointer rounded-xl bg-emerald-800 px-5 text-xs font-extrabold text-white hover:bg-emerald-900"
                   >
-                    ✓ योग्य सेव करें
+                    {portalState.sanctionModal.markEligible
+                      ? "✓ योग्य सेव करें"
+                      : rec().status === "pending"
+                        ? "💾 विवरण सेव करें (लंबित ही रखें)"
+                        : "💾 विवरण अपडेट करें"}
                   </button>
                 </div>
               </div>
