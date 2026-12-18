@@ -839,18 +839,24 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                 {(r, idx) => (
                   <article class="rounded-2xl border border-emerald-400 bg-emerald-50/60 p-4 shadow-sm">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                      <div class="flex flex-wrap items-center gap-2">
+                      <div class="flex min-w-0 flex-wrap items-center gap-2">
                         <Show when={isMaster()}>
                           <input
                             type="checkbox"
                             checked={portalState.selectedSanctionedIds.includes(r.id)}
                             onChange={() => toggleSelectionId("selectedSanctionedIds", r.id)}
+                            aria-label={`${r.name || r.regNo || r.id} चुनें`}
                             class="h-4 w-4 accent-emerald-700"
                           />
                         </Show>
                         <span class="tabular-metrics rounded-lg bg-stone-800 px-2 py-0.5 text-[11px] font-extrabold text-white">
                           #{sanctionedPage().start + idx() + 1}
                         </span>
+                        <Show when={String(r.priorityOrder || "").trim()}>
+                          <span class="tabular-metrics rounded-lg border border-amber-200 bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                            Priority No.: {String(r.priorityOrder).trim()}
+                          </span>
+                        </Show>
                         <strong class="text-sm font-extrabold text-stone-900">
                           {r.name || "(बिना नाम)"}
                         </strong>
