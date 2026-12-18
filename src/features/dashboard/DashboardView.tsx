@@ -4,15 +4,15 @@ import {
   fbRecordsLoading,
   fbRemoteRecordCount,
   filteredRecords,
-  getVbgramgUrlForRecord,
+  idbHydrating,
+  portalMetrics,
   portalState,
   pushAllRecordsToFirebase,
   setPortalState,
+  warmSummaryCache,
 } from "@shared/db";
 import {
   analyzeDuplicates,
-  computeKpiStats,
-  computePanchayatProgressRows,
   formatPanchayatDisplay,
   isSuperMasterUser,
   type BeneficiaryRecord,
@@ -26,7 +26,9 @@ export interface SyncStatusBannerProps {
 export function SyncStatusBanner(props: SyncStatusBannerProps): JSX.Element {
   const isSuper = () => isSuperMasterUser(portalState.auth);
   const dupReport = createMemo(() =>
-    isSuper() ? analyzeDuplicates(portalState.records) : { keepList: [], removeList: [] },
+    isSuper() && portalState.records.length > 0
+      ? analyzeDuplicates(portalState.records)
+      : { keepList: [], removeList: [] },
   );
 
   return (
@@ -35,11 +37,19 @@ export function SyncStatusBanner(props: SyncStatusBannerProps): JSX.Element {
         when={dupReport().removeList.length > 0}
         fallback={
           <Show
-            when={fbConnected() && portalState.records.length === 0}
+            when={
+              fbConnected() &&
+              !fbRecordsLoading() &&
+              !idbHydrating() &&
+              !warmSummaryCache() &&
+              portalState.records.length === 0
+            }
             fallback={
               <Show
                 when={
                   fbConnected() &&
+                  !fbRecordsLoading() &&
+                  !idbHydrating() &&
                   portalState.records.length > fbRemoteRecordCount() &&
                   portalState.records.length > 0
                 }
@@ -107,24 +117,11 @@ export function SyncStatusBanner(props: SyncStatusBannerProps): JSX.Element {
 }
 
 export function DashboardView(): JSX.Element {
-  const stats = createMemo(() => {
-    const list = filteredRecords();
-    const s = computeKpiStats(list);
-    let nonDrdaEligible = 0;
-    for (const r of list) {
-      if (!r.sentToDrda && r.status === "eligible") nonDrdaEligible++;
-    }
-    return { ...s, nonDrdaEligible };
-  });
+  const warm = () => (portalState.records.length === 0 ? warmSummaryCache() : null);
 
-  const rows = createMemo(() =>
-    computePanchayatProgressRows(
-      filteredRecords(),
-      portalState.sahayaks,
-      portalState.masterPanchayats,
-      getVbgramgUrlForRecord,
-    ),
-  );
+  const stats = createMemo(() => warm()?.kpi ?? portalMetrics().kpi);
+
+  const rows = createMemo(() => warm()?.panchayatRows ?? portalMetrics().panchayatRows);
 
   const jumpTo = (target: "all" | "pending" | "verified" | "eligible" | "drda" | "ineligible" | "migrated") => {
     if (target === "pending") {
@@ -175,7 +172,7 @@ export function DashboardView(): JSX.Element {
 
   return (
     <section class="space-y-5">
-      <Show when={fbRecordsLoading() && portalState.records.length === 0}>
+      <Show when={fbRecordsLoading() && portalState.records.length === 0 && !warmSummaryCache()}>
         <div class="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs font-extrabold text-emerald-900 shadow-xs">
           <span class="h-3 w-3 animate-pulse rounded-full bg-emerald-600" />
           <span>⏳ Firebase Live से लाभुक सूची लोड हो रही है — कृपया 2–3 सेकंड प्रतीक्षा करें...</span>

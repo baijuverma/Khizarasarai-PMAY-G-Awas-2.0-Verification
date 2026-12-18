@@ -2,7 +2,12 @@ import { getApps, initializeApp } from "firebase/app";
 import {
   get,
   getDatabase,
+  limitToFirst,
+  onChildAdded,
+  onChildChanged,
+  onChildRemoved,
   onValue,
+  query,
   ref,
   set,
   update,
@@ -10,10 +15,11 @@ import {
   type DatabaseReference,
   type Unsubscribe,
 } from "firebase/database";
-import { createMemo, createSignal } from "solid-js";
-import { createStore } from "solid-js/store";
+import { batch, createMemo, createSignal } from "solid-js";
+import { createStore, unwrap, type SetStoreFunction } from "solid-js/store";
 import {
   AUTH_SESSION_KEY,
+  CACHE_SCHEMA_VERSION,
   DEFAULT_MASTER_PIN,
   DEFAULT_PANCHAYATS,
   DEFAULT_PUBLIC_PIN,
@@ -23,12 +29,15 @@ import {
   DEFAULT_VILLAGE_JC_PREFIXES,
   FIREBASE_CONFIG_STORAGE_KEY,
   STORAGE_KEY,
+  SUMMARY_CACHE_KEY,
   analyzeDuplicates,
   cleanRemarksText,
+  computeFilterFacetsAndFiltered,
+  computeSinglePassPortalMetrics,
+  createPanchayatResolver,
   extractRecordsFromAnyNode,
   get8PointIssuesForRecord,
   getActorName,
-  getFilteredRecords,
   getLoggedInSahayak,
   getPanchayatCanonical,
   getPanchayatVbgramgUrl,
@@ -52,6 +61,7 @@ import {
   type AuthSession,
   type AuthTab,
   type BeneficiaryRecord,
+  type FilterFacetsResult,
   type JobCardDirectoryEntry,
   type MainTab,
   type PanchayatInfo,
@@ -59,6 +69,7 @@ import {
   type PortalPages,
   type SahayakConfig,
   type SharedBatch,
+  type SinglePassPortalMetrics,
   type VerificationStatus,
   type VerifiedSubfilter,
 } from "@shared/lib";
@@ -178,7 +189,90 @@ function createInitialState(): PortalState {
   };
 }
 
-export const [portalState, setPortalState] = createStore<PortalState>(createInitialState());
+const [recordsSignal, setRecordsSignal] = createSignal<BeneficiaryRecord[]>([], { equals: false });
+const [jcDirectorySignal, setJcDirectorySignal] = createSignal<JobCardDirectoryEntry[]>([], { equals: false });
+const [rawPortalState, rawSetPortalState] = createStore<PortalState>(createInitialState());
+
+export const portalState: PortalState = new Proxy(rawPortalState, {
+  get(target, prop, receiver) {
+    if (prop === "records") return recordsSignal();
+    if (prop === "jcDirectory") return jcDirectorySignal();
+    return Reflect.get(target, prop, receiver);
+  },
+});
+
+export const setPortalState = ((...args: unknown[]) => {
+  if (args[0] === "records") {
+    if (args.length === 2) {
+      const val = args[1];
+      setRecordsSignal((prev) =>
+        typeof val === "function"
+          ? (val as (p: BeneficiaryRecord[]) => BeneficiaryRecord[])(prev)
+          : (val as BeneficiaryRecord[]),
+      );
+      return;
+    }
+    if (args.length === 3) {
+      const selector = args[1];
+      const updater = args[2];
+      setRecordsSignal((prev) => {
+        if (typeof selector === "number") {
+          const next = prev.slice();
+          const cur = next[selector];
+          next[selector] =
+            typeof updater === "function"
+              ? (updater as (r: BeneficiaryRecord) => BeneficiaryRecord)(cur)
+              : (updater as BeneficiaryRecord);
+          return next;
+        }
+        if (typeof selector === "function") {
+          const pred = selector as (r: BeneficiaryRecord, i: number) => boolean;
+          let changed = false;
+          const next = prev.map((r, i) => {
+            if (!pred(r, i)) return r;
+            changed = true;
+            return typeof updater === "function"
+              ? (updater as (r: BeneficiaryRecord) => BeneficiaryRecord)(r)
+              : (updater as BeneficiaryRecord);
+          });
+          return changed ? next : prev;
+        }
+        return prev;
+      });
+      return;
+    }
+  }
+  if (args[0] === "jcDirectory" && args.length === 2) {
+    const val = args[1];
+    setJcDirectorySignal((prev) =>
+      typeof val === "function"
+        ? (val as (p: JobCardDirectoryEntry[]) => JobCardDirectoryEntry[])(prev)
+        : (val as JobCardDirectoryEntry[]),
+    );
+    return;
+  }
+  return (rawSetPortalState as (...a: unknown[]) => unknown)(...args);
+}) as SetStoreFunction<PortalState>;
+
+export interface WarmSummaryCache {
+  version: number;
+  dbKey: string;
+  scopeKey: string;
+  recordsNode: "recordsMap" | "records";
+  remoteRecordCount: number;
+  totalRecords: number;
+  updatedAt: number;
+  kpi: SinglePassPortalMetrics["kpi"];
+  tabCounts: SinglePassPortalMetrics["tabCounts"];
+  newExportCounts: SinglePassPortalMetrics["newExportCounts"];
+  panchayatRows: SinglePassPortalMetrics["panchayatRows"];
+  facets: {
+    panchayats: FilterFacetsResult["panchayats"];
+    villages: FilterFacetsResult["villages"];
+    categories: FilterFacetsResult["categories"];
+    jcStats: FilterFacetsResult["jcStats"];
+  };
+}
 
 export const [fbConnected, setFbConnected] = createSignal(false);
 export const [fbStatusText, setFbStatusText] = createSignal("कनेक्ट हो रहा है...");
@@ -191,13 +285,23 @@ export const [fbDatabaseUrl, setFbDatabaseUrl] = createSignal(
 );
 export const [prefillShareMobile, setPrefillShareMobile] = createSignal("");
 export const [printHtml, setPrintHtml] = createSignal("");
+export const [warmSummaryCache, setWarmSummaryCache] = createSignal<WarmSummaryCache | null>(null);
+export const [idbHydrating, setIdbHydrating] = createSignal(false);
 
 let activeDb: Database = defaultRtdb;
 let activeDbRef: DatabaseReference | null = null;
 let fbUnsubs: Unsubscribe[] = [];
+let recordUnsubs: Unsubscribe[] = [];
 let fbMetaIsStringPanchayats = false;
 let fbMetaTimer: ReturnType<typeof setTimeout> | null = null;
 let initialized = false;
+let bootStartMs = 0;
+
+let rafDeltaId: number | null = null;
+let rafIsTimeout = false;
+const pendingUpserts = new Map<string, unknown>();
+const pendingRemovals = new Set<string>();
+const validServerKeys = new Set<string>();
 
 export const scopeRecords = createMemo(() =>
   getScopeRecords(
@@ -208,10 +312,9 @@ export const scopeRecords = createMemo(() =>
   ),
 );
 
-export const filteredRecords = createMemo(() =>
-  getFilteredRecords(
-    portalState.records,
-    portalState.auth,
+export const filterFacets = createMemo(() =>
+  computeFilterFacetsAndFiltered(
+    scopeRecords(),
     portalState.sahayaks,
     portalState.filters,
     portalState.villageJobCardPrefixes,
@@ -221,13 +324,58 @@ export const filteredRecords = createMemo(() =>
   ),
 );
 
+export const filteredRecords = createMemo(() => filterFacets().filtered);
+
+export const portalMetrics = createMemo(() =>
+  computeSinglePassPortalMetrics(
+    filteredRecords(),
+    portalState.sahayaks,
+    portalState.masterPanchayats,
+    getVbgramgUrlForRecord,
+  ),
+);
+
 export function getFirebaseKeyForRecord(record: BeneficiaryRecord): string {
   return sanitizeFirebaseKey(record._fbKey || record.id || record.regNo);
 }
 
 const IDB_NAME = "khizarsarai_pmayg_idb";
 const IDB_STORE = "snapshot";
-const IDB_KEY = "records_cache_v1";
+const IDB_KEY = "records_cache_v2";
+const LEGACY_IDB_KEY = "records_cache_v1";
+
+function getDbCacheKey(fbUrl = fbDatabaseUrl()): string {
+  return `${normalizeFirebaseUrl(fbUrl)}|${PORTAL_ROOT}`;
+}
+
+function getAuthScopeKey(authObj: AuthSession | null): string {
+  if (!authObj) return "anon";
+  if (authObj.role === "sahayak") return `sahayak:${authObj.sahayakId || ""}`;
+  if (authObj.role === "shared_mobile") return `shared:${authObj.mobile || ""}`;
+  return authObj.role;
+}
+
+function toPlainRecord(r: BeneficiaryRecord): BeneficiaryRecord {
+  const raw = unwrap(r);
+  if (!raw.activityLog) return { ...raw };
+  const rawLogs = unwrap(raw.activityLog);
+  return {
+    ...raw,
+    activityLog: Array.isArray(rawLogs) ? rawLogs.map((a) => ({ ...unwrap(a) })) : undefined,
+  };
+}
+
+function toPlainSharedBatches(batches: Record<string, SharedBatch>): Record<string, SharedBatch> {
+  const raw = unwrap(batches);
+  const out: Record<string, SharedBatch> = {};
+  for (const key of Object.keys(raw)) {
+    const b = unwrap(raw[key]);
+    if (b && typeof b === "object") {
+      out[key] = { ...b, ids: Array.isArray(b.ids) ? [...unwrap(b.ids)] : [] };
+    }
+  }
+  return out;
+}
 
 function openRecordsIdb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -248,18 +396,135 @@ function openRecordsIdb(): Promise<IDBDatabase> {
 }
 
 let idbSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let summarySaveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function persistWarmSummaryCacheNow(): void {
+  if (!portalState.auth || portalState.records.length === 0) return;
+  try {
+    const scoped = getScopeRecords(
+      unwrap(portalState.records),
+      portalState.auth,
+      unwrap(portalState.sahayaks),
+      unwrap(portalState.masterPanchayats),
+    );
+    const defaultFilters: PortalFilters = {
+      sahayak:
+        portalState.auth.role === "sahayak" && portalState.auth.sahayakId
+          ? portalState.auth.sahayakId
+          : "ALL",
+      panchayat: "ALL",
+      village: "ALL",
+      category: "ALL",
+      jobCard: "ALL",
+      search: "",
+    };
+    const masterGps = unwrap(portalState.masterPanchayats);
+    const sahs = unwrap(portalState.sahayaks);
+    const facets = computeFilterFacetsAndFiltered(
+      scoped,
+      sahs,
+      defaultFilters,
+      unwrap(portalState.villageJobCardPrefixes),
+      unwrap(portalState.learnedVillagePrefixes),
+      validateJobCardCode,
+      masterGps,
+    );
+    const metrics = computeSinglePassPortalMetrics(
+      facets.filtered,
+      sahs,
+      masterGps,
+      getVbgramgUrlForRecord,
+    );
+    const summaryPayload: WarmSummaryCache = {
+      version: CACHE_SCHEMA_VERSION,
+      dbKey: getDbCacheKey(),
+      scopeKey: getAuthScopeKey(portalState.auth),
+      recordsNode: fbRecordsNode(),
+      remoteRecordCount: fbRemoteRecordCount() || portalState.records.length,
+      totalRecords: portalState.records.length,
+      updatedAt: Date.now(),
+      kpi: metrics.kpi,
+      tabCounts: metrics.tabCounts,
+      newExportCounts: metrics.newExportCounts,
+      panchayatRows: metrics.panchayatRows,
+      facets: {
+        panchayats: facets.panchayats,
+        villages: facets.villages,
+        categories: facets.categories,
+        jcStats: facets.jcStats,
+      },
+    };
+    setWarmSummaryCache(summaryPayload);
+    localStorage.setItem(SUMMARY_CACHE_KEY, JSON.stringify(summaryPayload));
+  } catch {
+    // ignore localStorage quota errors cleanly
+  }
+}
+
+function scheduleWarmSummaryCache(): void {
+  if (summarySaveTimer) clearTimeout(summarySaveTimer);
+  summarySaveTimer = setTimeout(() => {
+    summarySaveTimer = null;
+    persistWarmSummaryCacheNow();
+  }, 60);
+}
+
+function clearIdbCacheSafely(): void {
+  if (idbSaveTimer) {
+    clearTimeout(idbSaveTimer);
+    idbSaveTimer = null;
+  }
+  void (async () => {
+    try {
+      const db = await openRecordsIdb();
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      const store = tx.objectStore(IDB_STORE);
+      store.delete(IDB_KEY);
+      store.delete(LEGACY_IDB_KEY);
+      tx.oncomplete = () => db.close();
+      tx.onerror = () => db.close();
+    } catch {
+      // ignore in restricted contexts
+    }
+  })();
+}
+
+export function clearAllDataCachesSafely(): void {
+  if (summarySaveTimer) {
+    clearTimeout(summarySaveTimer);
+    summarySaveTimer = null;
+  }
+  try {
+    localStorage.removeItem(SUMMARY_CACHE_KEY);
+  } catch {
+    // ignore
+  }
+  setWarmSummaryCache(null);
+  clearIdbCacheSafely();
+}
+
 function scheduleSaveRecordsToIdb(): void {
+  scheduleWarmSummaryCache();
   if (idbSaveTimer) clearTimeout(idbSaveTimer);
   idbSaveTimer = setTimeout(() => {
     idbSaveTimer = null;
     void (async () => {
       try {
         const db = await openRecordsIdb();
+        const plainRecords = unwrap(portalState.records).map(toPlainRecord);
+        const plainJc = unwrap(portalState.jcDirectory).map((d) => ({ ...unwrap(d) }));
+        const plainBatches = toPlainSharedBatches(portalState.sharedBatches);
         const tx = db.transaction(IDB_STORE, "readwrite");
         tx.objectStore(IDB_STORE).put(
           {
-            records: portalState.records.map((r) => ({ ...r })),
-            jcDirectory: portalState.jcDirectory.map((d) => ({ ...d })),
+            version: CACHE_SCHEMA_VERSION,
+            dbKey: getDbCacheKey(),
+            recordsNode: fbRecordsNode(),
+            remoteRecordCount: fbRemoteRecordCount(),
+            updatedAt: Date.now(),
+            records: plainRecords,
+            jcDirectory: plainJc,
+            sharedBatches: plainBatches,
           },
           IDB_KEY,
         );
@@ -269,129 +534,229 @@ function scheduleSaveRecordsToIdb(): void {
         // IndexedDB optional cache; ignore in restricted contexts
       }
     })();
-  }, 300);
+  }, 220);
 }
 
-async function loadRecordsCacheFromIdb(): Promise<void> {
+interface IdbSnapshotPayload {
+  version?: number;
+  dbKey?: string;
+  recordsNode?: "recordsMap" | "records";
+  remoteRecordCount?: number;
+  records?: BeneficiaryRecord[];
+  jcDirectory?: JobCardDirectoryEntry[];
+  sharedBatches?: Record<string, SharedBatch>;
+}
+
+async function loadRecordsCacheFromIdb(expectedDbUrl: string): Promise<void> {
+  const idbT0 = typeof performance !== "undefined" ? performance.now() : 0;
+  setIdbHydrating(true);
   try {
     const db = await openRecordsIdb();
-    const cached = await new Promise<{ records?: unknown[]; jcDirectory?: unknown[] } | null>(
-      (resolve) => {
+    const cached = await new Promise<IdbSnapshotPayload | null>((resolve) => {
+      const tx = db.transaction(IDB_STORE, "readonly");
+      const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
+      req.onsuccess = () => resolve((req.result as IdbSnapshotPayload) ?? null);
+      req.onerror = () => resolve(null);
+      tx.oncomplete = () => db.close();
+    });
+
+    if (!cached) {
+      // Check if legacy v1 cache exists and purge on version mismatch
+      const hasLegacy = await new Promise<boolean>((resolve) => {
         const tx = db.transaction(IDB_STORE, "readonly");
-        const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
-        req.onsuccess = () => resolve((req.result as { records?: unknown[]; jcDirectory?: unknown[] }) ?? null);
-        req.onerror = () => resolve(null);
+        const req = tx.objectStore(IDB_STORE).getKey(LEGACY_IDB_KEY);
+        req.onsuccess = () => resolve(Boolean(req.result));
+        req.onerror = () => resolve(false);
         tx.oncomplete = () => db.close();
-      },
-    );
-    if (!cached) return;
-    if (portalState.jcDirectory.length === 0 && Array.isArray(cached.jcDirectory)) {
-      setPortalState("jcDirectory", cached.jcDirectory as JobCardDirectoryEntry[]);
+      }).catch(() => false);
+      if (hasLegacy) {
+        clearAllDataCachesSafely();
+      }
+      return;
     }
-    if (portalState.records.length === 0 && Array.isArray(cached.records) && cached.records.length > 0) {
-      const normalized = cached.records
-        .map((r, i) => normalizeRecord(r, i, portalState.masterPanchayats))
-        .filter((r): r is BeneficiaryRecord => r !== null);
-      if (portalState.records.length === 0 && normalized.length > 0) {
-        setPortalState("records", normalized);
+
+    const expectedDbKey = getDbCacheKey(expectedDbUrl);
+    if (cached.version !== CACHE_SCHEMA_VERSION || cached.dbKey !== expectedDbKey) {
+      console.info("[PMAYG Perf] Cache schema/version mismatch — clearing stale cache safely.");
+      clearAllDataCachesSafely();
+      return;
+    }
+
+    const idbReadEnd = typeof performance !== "undefined" ? performance.now() : 0;
+    batch(() => {
+      if (cached.recordsNode === "recordsMap" || cached.recordsNode === "records") {
+        setFbRecordsNode(cached.recordsNode);
+      }
+      if (typeof cached.remoteRecordCount === "number" && cached.remoteRecordCount > 0 && fbRemoteRecordCount() === 0) {
+        setFbRemoteRecordCount(cached.remoteRecordCount);
+      }
+      if (
+        cached.sharedBatches &&
+        typeof cached.sharedBatches === "object" &&
+        Object.keys(portalState.sharedBatches).length === 0
+      ) {
+        setPortalState("sharedBatches", cached.sharedBatches);
+      }
+      if (portalState.jcDirectory.length === 0 && Array.isArray(cached.jcDirectory)) {
+        setPortalState("jcDirectory", cached.jcDirectory);
+      }
+      if (portalState.records.length === 0 && Array.isArray(cached.records) && cached.records.length > 0) {
+        setPortalState("records", cached.records);
         refreshLearnedVillagePrefixes();
       }
+    });
+
+    if (portalState.records.length > 0 && portalState.auth && !warmSummaryCache()) {
+      persistWarmSummaryCacheNow();
+    }
+
+    if (typeof performance !== "undefined") {
+      const readMs = (idbReadEnd - idbT0).toFixed(1);
+      const applyMs = (performance.now() - idbReadEnd).toFixed(1);
+      const totalMs = (performance.now() - idbT0).toFixed(1);
+      console.info(
+        `[PMAYG Perf] IDB hydrated ${portalState.records.length} records in ${totalMs}ms (read ${readMs}ms + apply ${applyMs}ms)`,
+      );
     }
   } catch {
     // ignore IndexedDB cache miss
+  } finally {
+    setIdbHydrating(false);
   }
 }
 
-export function saveStateToLocal(): void {
+export function saveConfigToLocal(): void {
   try {
     const payload = {
       masterPin: portalState.masterPin || DEFAULT_MASTER_PIN,
       superMasterPin: portalState.superMasterPin || DEFAULT_SUPER_MASTER_PIN,
       publicPin: portalState.publicPin || DEFAULT_PUBLIC_PIN,
       showSahayakActionTabs: Boolean(portalState.showSahayakActionTabs),
-      sahayaks: portalState.sahayaks,
+      sahayaks: unwrap(portalState.sahayaks),
       supervisorSignature: portalState.supervisorSignature || "",
       bdoSignature: portalState.bdoSignature || "",
       enableSupervisorSignature: portalState.enableSupervisorSignature !== false,
       enableBdoSignature: portalState.enableBdoSignature !== false,
       enableDigitalSignatures: Boolean(portalState.enableDigitalSignatures),
-      masterPanchayats: portalState.masterPanchayats,
-      villageJobCardPrefixes: portalState.villageJobCardPrefixes,
+      masterPanchayats: unwrap(portalState.masterPanchayats),
+      villageJobCardPrefixes: unwrap(portalState.villageJobCardPrefixes),
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch {
     // Ignore localStorage quota failures cleanly
   }
+}
+
+export function saveStateToLocal(): void {
+  saveConfigToLocal();
   scheduleSaveRecordsToIdb();
 }
 
-export function loadStateFromLocal(): void {
+function loadWarmSummarySync(expectedDbUrl: string, session: AuthSession | null): void {
+  try {
+    const raw = localStorage.getItem(SUMMARY_CACHE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as WarmSummaryCache | null;
+    if (!parsed || typeof parsed !== "object") return;
+    const expectedDbKey = getDbCacheKey(expectedDbUrl);
+    if (parsed.version !== CACHE_SCHEMA_VERSION || parsed.dbKey !== expectedDbKey) {
+      clearAllDataCachesSafely();
+      return;
+    }
+    if (parsed.scopeKey === getAuthScopeKey(session)) {
+      setWarmSummaryCache(parsed);
+      if (parsed.recordsNode === "recordsMap" || parsed.recordsNode === "records") {
+        setFbRecordsNode(parsed.recordsNode);
+      }
+      if (parsed.remoteRecordCount > 0) {
+        setFbRemoteRecordCount(parsed.remoteRecordCount);
+      }
+      if (parsed.totalRecords > 0) {
+        setFbStatusText(`Firebase Sync (${parsed.totalRecords})...`);
+      }
+    }
+  } catch {
+    try {
+      localStorage.removeItem(SUMMARY_CACHE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function loadStateFromLocal(
+  expectedDbUrl = getSavedFirebaseDatabaseUrl(),
+  session: AuthSession | null = loadAuthSession(),
+): void {
+  loadWarmSummarySync(expectedDbUrl, session);
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (!parsed || typeof parsed !== "object") return;
 
-    if (parsed.masterPin) setPortalState("masterPin", String(parsed.masterPin));
-    if (parsed.superMasterPin) setPortalState("superMasterPin", String(parsed.superMasterPin));
-    if (parsed.publicPin) setPortalState("publicPin", String(parsed.publicPin));
-    if (typeof parsed.showSahayakActionTabs === "boolean") {
-      setPortalState("showSahayakActionTabs", parsed.showSahayakActionTabs);
-    }
-    if (typeof parsed.supervisorSignature === "string") {
-      setPortalState("supervisorSignature", parsed.supervisorSignature);
-    }
-    if (typeof parsed.bdoSignature === "string") {
-      setPortalState("bdoSignature", parsed.bdoSignature);
-    }
-    if (typeof parsed.enableSupervisorSignature === "boolean") {
-      setPortalState("enableSupervisorSignature", parsed.enableSupervisorSignature);
-    }
-    if (typeof parsed.enableBdoSignature === "boolean") {
-      setPortalState("enableBdoSignature", parsed.enableBdoSignature);
-    }
-    if (typeof parsed.enableDigitalSignatures === "boolean") {
-      setPortalState("enableDigitalSignatures", parsed.enableDigitalSignatures);
-    }
-    if (Array.isArray(parsed.sahayaks) && parsed.sahayaks.length > 0) {
-      setPortalState(
-        "sahayaks",
-        (parsed.sahayaks as SahayakConfig[]).map((s) => ({
-          ...s,
-          signature: s.signature ?? "",
-          enableSignature: s.enableSignature !== false,
-          panchayats: Array.isArray(s.panchayats) ? s.panchayats : [],
-        })),
-      );
-    }
-    if (Array.isArray(parsed.masterPanchayats) && parsed.masterPanchayats.length > 0) {
-      setPortalState("masterPanchayats", parsed.masterPanchayats as PanchayatInfo[]);
-    }
-    if (parsed.villageJobCardPrefixes && typeof parsed.villageJobCardPrefixes === "object") {
-      setPortalState("villageJobCardPrefixes", {
-        ...DEFAULT_VILLAGE_JC_PREFIXES,
-        ...(parsed.villageJobCardPrefixes as Record<string, string>),
-      });
-    }
-    if (Array.isArray(parsed.jcDirectory)) {
-      setPortalState("jcDirectory", parsed.jcDirectory as JobCardDirectoryEntry[]);
-    }
-    if (Array.isArray(parsed.records) && parsed.records.length > 0) {
-      const normalized = parsed.records
-        .map((r, i) => normalizeRecord(r, i, portalState.masterPanchayats))
-        .filter((r): r is BeneficiaryRecord => r !== null);
-      setPortalState("records", normalized);
-    }
+    batch(() => {
+      if (parsed.masterPin) setPortalState("masterPin", String(parsed.masterPin));
+      if (parsed.superMasterPin) setPortalState("superMasterPin", String(parsed.superMasterPin));
+      if (parsed.publicPin) setPortalState("publicPin", String(parsed.publicPin));
+      if (typeof parsed.showSahayakActionTabs === "boolean") {
+        setPortalState("showSahayakActionTabs", parsed.showSahayakActionTabs);
+      }
+      if (typeof parsed.supervisorSignature === "string") {
+        setPortalState("supervisorSignature", parsed.supervisorSignature);
+      }
+      if (typeof parsed.bdoSignature === "string") {
+        setPortalState("bdoSignature", parsed.bdoSignature);
+      }
+      if (typeof parsed.enableSupervisorSignature === "boolean") {
+        setPortalState("enableSupervisorSignature", parsed.enableSupervisorSignature);
+      }
+      if (typeof parsed.enableBdoSignature === "boolean") {
+        setPortalState("enableBdoSignature", parsed.enableBdoSignature);
+      }
+      if (typeof parsed.enableDigitalSignatures === "boolean") {
+        setPortalState("enableDigitalSignatures", parsed.enableDigitalSignatures);
+      }
+      if (Array.isArray(parsed.sahayaks) && parsed.sahayaks.length > 0) {
+        setPortalState(
+          "sahayaks",
+          (parsed.sahayaks as SahayakConfig[]).map((s) => ({
+            ...s,
+            signature: s.signature ?? "",
+            enableSignature: s.enableSignature !== false,
+            panchayats: Array.isArray(s.panchayats) ? s.panchayats : [],
+          })),
+        );
+      }
+      if (Array.isArray(parsed.masterPanchayats) && parsed.masterPanchayats.length > 0) {
+        setPortalState("masterPanchayats", parsed.masterPanchayats as PanchayatInfo[]);
+      }
+      if (parsed.villageJobCardPrefixes && typeof parsed.villageJobCardPrefixes === "object") {
+        setPortalState("villageJobCardPrefixes", {
+          ...DEFAULT_VILLAGE_JC_PREFIXES,
+          ...(parsed.villageJobCardPrefixes as Record<string, string>),
+        });
+      }
+      if (Array.isArray(parsed.jcDirectory)) {
+        setPortalState("jcDirectory", parsed.jcDirectory as JobCardDirectoryEntry[]);
+      }
+      if (Array.isArray(parsed.records) && parsed.records.length > 0) {
+        const resolveGp = createPanchayatResolver(portalState.masterPanchayats);
+        const normalized = parsed.records
+          .map((r, i) => normalizeRecord(r, i, portalState.masterPanchayats, resolveGp))
+          .filter((r): r is BeneficiaryRecord => r !== null);
+        setPortalState("records", normalized);
+      }
+    });
   } catch (err) {
     console.warn("LocalStorage load failed:", err);
   }
-  void loadRecordsCacheFromIdb();
 }
 
 export function refreshLearnedVillagePrefixes(): void {
   setPortalState(
     "learnedVillagePrefixes",
-    learnVillageJobCardPrefixesFromRecords(portalState.records),
+    learnVillageJobCardPrefixesFromRecords(unwrap(portalState.records)),
   );
 }
 
@@ -409,6 +774,13 @@ export function saveAuthSession(authObj: AuthSession | null): void {
   const sah = getLoggedInSahayak(authObj, portalState.sahayaks);
   if (authObj?.role === "sahayak" && sah) {
     setPortalState("filters", "sahayak", sah.id);
+  }
+  if (authObj) {
+    if (portalState.records.length > 0) {
+      scheduleSaveRecordsToIdb();
+    } else if (fbConnected()) {
+      initFirebaseFromUrl(fbDatabaseUrl());
+    }
   }
 }
 
@@ -433,14 +805,44 @@ function loadAuthSession(): AuthSession | null {
 }
 
 export function logoutPortal(): void {
+  clearPendingDeltaBatch();
+  clearAllDataCachesSafely();
+  setActiveUndoHandler(null);
   saveAuthSession(null);
-  setPortalState("filters", {
-    sahayak: "ALL",
-    panchayat: "ALL",
-    village: "ALL",
-    category: "ALL",
-    jobCard: "ALL",
-    search: "",
+  batch(() => {
+    setPortalState("records", []);
+    setPortalState("jcDirectory", []);
+    setPortalState("learnedVillagePrefixes", {});
+    setPortalState("selectedSanctionIds", []);
+    setPortalState("selectedRejectionIds", []);
+    setPortalState("selectedSanctionedIds", []);
+    setPortalState("selectedShareIds", []);
+    setPortalState("editingTableRows", []);
+    setPortalState("activeTab", "dashboard");
+    setPortalState("verifiedSubfilter", "all");
+    setPortalState("setupModalOpen", false);
+    setPortalState("firebaseModalOpen", false);
+    setPortalState("dedupeModalOpen", false);
+    setPortalState("shareMobileModalOpen", false);
+    setPortalState("sanctionModal", { open: false, recId: "", markEligible: false, draftRemarks: "" });
+    setPortalState("filters", {
+      sahayak: "ALL",
+      panchayat: "ALL",
+      village: "ALL",
+      category: "ALL",
+      jobCard: "ALL",
+      search: "",
+    });
+    setPortalState("pages", {
+      pending: 1,
+      verified: 1,
+      hold: 1,
+      drda: 1,
+      sanctioned: 1,
+      jctable: 1,
+    });
+    setFbRemoteRecordCount(0);
+    setFbRecordsLoading(false);
   });
 }
 
@@ -475,7 +877,34 @@ export function getSavedFirebaseDatabaseUrl(): string {
   );
 }
 
+function clearPendingDeltaBatch(): void {
+  if (rafDeltaId !== null) {
+    if (rafIsTimeout) {
+      clearTimeout(rafDeltaId);
+    } else if (typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(rafDeltaId);
+    }
+    rafDeltaId = null;
+  }
+  pendingUpserts.clear();
+  pendingRemovals.clear();
+  validServerKeys.clear();
+}
+
+function clearRecordListeners(): void {
+  for (const unsub of recordUnsubs) {
+    try {
+      unsub();
+    } catch {
+      // ignore
+    }
+  }
+  recordUnsubs = [];
+  clearPendingDeltaBatch();
+}
+
 function clearFbListeners(): void {
+  clearRecordListeners();
   for (const unsub of fbUnsubs) {
     try {
       unsub();
@@ -490,6 +919,94 @@ function childRef(subPath: string): DatabaseReference {
   return ref(activeDb, `${PORTAL_ROOT}/${subPath}`);
 }
 
+function ensurePreconnect(rawUrl: string): void {
+  if (typeof document === "undefined") return;
+  try {
+    const origin = new URL(rawUrl).origin;
+    if (!document.head.querySelector(`link[rel="preconnect"][href="${origin}"]`)) {
+      const link = document.createElement("link");
+      link.rel = "preconnect";
+      link.href = origin;
+      link.crossOrigin = "anonymous";
+      document.head.appendChild(link);
+    }
+  } catch {
+    // ignore invalid URL
+  }
+}
+
+function recordsShallowEqual(a: BeneficiaryRecord, b: BeneficiaryRecord): boolean {
+  if (a === b) return true;
+  return (
+    a._fbKey === b._fbKey &&
+    a._origPanchayat === b._origPanchayat &&
+    a.id === b.id &&
+    a.regNo === b.regNo &&
+    a.name === b.name &&
+    a.father === b.father &&
+    a.panchayat === b.panchayat &&
+    a.village === b.village &&
+    a.category === b.category &&
+    a.jobCard === b.jobCard &&
+    a.mobile === b.mobile &&
+    a.status === b.status &&
+    a.rejectionReason === b.rejectionReason &&
+    a.remarks === b.remarks &&
+    a.verifiedDate === b.verifiedDate &&
+    a.updatedBy === b.updatedBy &&
+    a.updatedTime === b.updatedTime &&
+    a.sahayakName === b.sahayakName &&
+    a.priorityOrder === b.priorityOrder &&
+    a.aadhaarNo === b.aadhaarNo &&
+    a.chauhaddiNorth === b.chauhaddiNorth &&
+    a.chauhaddiSouth === b.chauhaddiSouth &&
+    a.chauhaddiEast === b.chauhaddiEast &&
+    a.chauhaddiWest === b.chauhaddiWest &&
+    a.khataKhesra === b.khataKhesra &&
+    a.sanctionExported === b.sanctionExported &&
+    a.rejectionExported === b.rejectionExported &&
+    a.sentToDrda === b.sentToDrda &&
+    a.drdaSentDate === b.drdaSentDate &&
+    a.drdaSentBy === b.drdaSentBy &&
+    a.holdFromDrda === b.holdFromDrda &&
+    a.holdReason === b.holdReason &&
+    a.holdDate === b.holdDate &&
+    a.districtSanctioned === b.districtSanctioned &&
+    a.eligSanctionNote === b.eligSanctionNote &&
+    a.geoTagged === b.geoTagged &&
+    a.jcMappedVerified === b.jcMappedVerified &&
+    a.aadhaarSeeding === b.aadhaarSeeding &&
+    a.aadhaarVbgramg === b.aadhaarVbgramg &&
+    a.aadhaarNotDup1 === b.aadhaarNotDup1 &&
+    a.aadhaarNotDup2 === b.aadhaarNotDup2 &&
+    a.eKycDone === b.eKycDone &&
+    a.aiValidation === b.aiValidation &&
+    a.greenRedStatus === b.greenRedStatus &&
+    a.editCount === b.editCount &&
+    (a.activityLog?.length ?? 0) === (b.activityLog?.length ?? 0)
+  );
+}
+
+async function probeShallowKeys(
+  baseUrl: string,
+  nodeName: "recordsMap" | "records",
+): Promise<string[] | null> {
+  try {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
+    const res = await fetch(`${baseUrl}/${PORTAL_ROOT}/${nodeName}.json?shallow=true`, {
+      signal: ctrl?.signal,
+    });
+    if (timer) clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = (await res.json()) as Record<string, unknown> | unknown[] | null;
+    if (!data || typeof data !== "object") return [];
+    return Object.keys(data);
+  } catch {
+    return null;
+  }
+}
+
 export function initFirebaseFromUrl(rawUrl: string): void {
   const url = normalizeFirebaseUrl(rawUrl);
   if (!url) {
@@ -498,8 +1015,10 @@ export function initFirebaseFromUrl(rawUrl: string): void {
     return;
   }
 
+  ensurePreconnect(url);
   clearFbListeners();
   setFbDatabaseUrl(url);
+  const fbT0 = typeof performance !== "undefined" ? performance.now() : 0;
 
   try {
     const defaultUrl =
@@ -529,171 +1048,437 @@ export function initFirebaseFromUrl(rawUrl: string): void {
     setFbStatusText(
       portalState.records.length > 0
         ? `Firebase Sync (${portalState.records.length})...`
-        : "Firebase Live...",
+        : warmSummaryCache()?.totalRecords
+          ? `Firebase Sync (${warmSummaryCache()!.totalRecords})...`
+          : "Firebase Live...",
     );
 
     const metaUnsub = onValue(childRef(RTDB_PATHS.meta), (snap) => {
       const meta = snap.val() as Record<string, unknown> | null;
       if (!meta || typeof meta !== "object") return;
 
-      if (meta.masterPin) setPortalState("masterPin", String(meta.masterPin));
-      if (meta.superMasterPin) setPortalState("superMasterPin", String(meta.superMasterPin));
-      if (meta.publicPin) setPortalState("publicPin", String(meta.publicPin));
-      if (typeof meta.showSahayakActionTabs === "boolean") {
-        setPortalState("showSahayakActionTabs", meta.showSahayakActionTabs);
-      }
-      if (typeof meta.supervisorSignature === "string") {
-        setPortalState("supervisorSignature", meta.supervisorSignature);
-      }
-      if (typeof meta.bdoSignature === "string") {
-        setPortalState("bdoSignature", meta.bdoSignature);
-      }
-      if (typeof meta.enableSupervisorSignature === "boolean") {
-        setPortalState("enableSupervisorSignature", meta.enableSupervisorSignature);
-      }
-      if (typeof meta.enableBdoSignature === "boolean") {
-        setPortalState("enableBdoSignature", meta.enableBdoSignature);
-      }
-      if (typeof meta.enableDigitalSignatures === "boolean") {
-        setPortalState("enableDigitalSignatures", meta.enableDigitalSignatures);
-      }
-      if (Array.isArray(meta.sahayaks) && meta.sahayaks.length > 0) {
-        const nextSahayaks = (meta.sahayaks as SahayakConfig[]).map((s) => ({
-          ...s,
-          pin: String(s.pin || DEFAULT_SAHAYAK_PIN),
-          signature: String(s.signature || ""),
-          enableSignature: s.enableSignature !== false,
-          panchayats: Array.isArray(s.panchayats) ? s.panchayats : [],
-        }));
-        setPortalState("sahayaks", nextSahayaks);
-      }
-      if (Array.isArray(meta.masterPanchayats) && meta.masterPanchayats.length > 0) {
-        fbMetaIsStringPanchayats = typeof meta.masterPanchayats[0] === "string";
-        const mergedGps = new Map<string, PanchayatInfo>();
-        for (const d of DEFAULT_PANCHAYATS) mergedGps.set(d.code, { ...d });
-        for (const item of meta.masterPanchayats as Array<string | Partial<PanchayatInfo>>) {
-          if (typeof item === "string") {
-            const canon = getPanchayatCanonical(item, undefined, portalState.masterPanchayats);
-            const base = mergedGps.get(canon) || { code: canon, hi: item, jcCode: "", url: "" };
-            if (/[\u0900-\u097F]/.test(item) && !base.hi) base.hi = item;
-            mergedGps.set(canon, base);
-          } else if (item && typeof item === "object" && item.code) {
-            const canon = getPanchayatCanonical(item.code, undefined, portalState.masterPanchayats);
-            const def = mergedGps.get(canon) || { code: canon, hi: "", jcCode: "", url: "" };
-            mergedGps.set(canon, { ...def, ...item, code: canon });
+      batch(() => {
+        if (meta.masterPin) setPortalState("masterPin", String(meta.masterPin));
+        if (meta.superMasterPin) setPortalState("superMasterPin", String(meta.superMasterPin));
+        if (meta.publicPin) setPortalState("publicPin", String(meta.publicPin));
+        if (typeof meta.showSahayakActionTabs === "boolean") {
+          setPortalState("showSahayakActionTabs", meta.showSahayakActionTabs);
+        }
+        if (typeof meta.supervisorSignature === "string") {
+          setPortalState("supervisorSignature", meta.supervisorSignature);
+        }
+        if (typeof meta.bdoSignature === "string") {
+          setPortalState("bdoSignature", meta.bdoSignature);
+        }
+        if (typeof meta.enableSupervisorSignature === "boolean") {
+          setPortalState("enableSupervisorSignature", meta.enableSupervisorSignature);
+        }
+        if (typeof meta.enableBdoSignature === "boolean") {
+          setPortalState("enableBdoSignature", meta.enableBdoSignature);
+        }
+        if (typeof meta.enableDigitalSignatures === "boolean") {
+          setPortalState("enableDigitalSignatures", meta.enableDigitalSignatures);
+        }
+        if (Array.isArray(meta.sahayaks) && meta.sahayaks.length > 0) {
+          const nextSahayaks = (meta.sahayaks as SahayakConfig[]).map((s) => ({
+            ...s,
+            pin: String(s.pin || DEFAULT_SAHAYAK_PIN),
+            signature: String(s.signature || ""),
+            enableSignature: s.enableSignature !== false,
+            panchayats: Array.isArray(s.panchayats) ? s.panchayats : [],
+          }));
+          setPortalState("sahayaks", nextSahayaks);
+        }
+        if (Array.isArray(meta.masterPanchayats) && meta.masterPanchayats.length > 0) {
+          fbMetaIsStringPanchayats = typeof meta.masterPanchayats[0] === "string";
+          const mergedGps = new Map<string, PanchayatInfo>();
+          for (const d of DEFAULT_PANCHAYATS) mergedGps.set(d.code, { ...d });
+          const resolveGp = createPanchayatResolver(portalState.masterPanchayats);
+          for (const item of meta.masterPanchayats as Array<string | Partial<PanchayatInfo>>) {
+            if (typeof item === "string") {
+              const canon = resolveGp(item);
+              const base = mergedGps.get(canon) || { code: canon, hi: item, jcCode: "", url: "" };
+              if (/[\u0900-\u097F]/.test(item) && !base.hi) base.hi = item;
+              mergedGps.set(canon, base);
+            } else if (item && typeof item === "object" && item.code) {
+              const canon = resolveGp(item.code);
+              const def = mergedGps.get(canon) || { code: canon, hi: "", jcCode: "", url: "" };
+              mergedGps.set(canon, { ...def, ...item, code: canon });
+            }
+          }
+          setPortalState("masterPanchayats", Array.from(mergedGps.values()));
+        }
+        if (meta.panchayatJobCardCodes && typeof meta.panchayatJobCardCodes === "object") {
+          const mapCodes = meta.panchayatJobCardCodes as Record<string, string>;
+          const nextGps = unwrap(portalState.masterPanchayats).map((p) => ({ ...p }));
+          const resolveGp = createPanchayatResolver(nextGps);
+          for (const k of Object.keys(mapCodes)) {
+            const canon = resolveGp(k);
+            const m = String(mapCodes[k] || "").match(/BH-07-004-(\d{3})/);
+            const target = nextGps.find((p) => p.code === canon);
+            if (target && m) target.jcCode = m[1];
+          }
+          setPortalState("masterPanchayats", nextGps);
+        }
+        if (meta.panchayatVbgramgUrls && typeof meta.panchayatVbgramgUrls === "object") {
+          const mapUrls = meta.panchayatVbgramgUrls as Record<string, string>;
+          const nextGps = unwrap(portalState.masterPanchayats).map((p) => ({ ...p }));
+          const resolveGp = createPanchayatResolver(nextGps);
+          for (const k of Object.keys(mapUrls)) {
+            const canon = resolveGp(k);
+            const u = String(mapUrls[k] || "").trim();
+            const target = nextGps.find((p) => p.code === canon);
+            if (target && u) target.url = u;
+          }
+          setPortalState("masterPanchayats", nextGps);
+        }
+        const mergedVillagePrefs: Record<string, string> = { ...DEFAULT_VILLAGE_JC_PREFIXES };
+        if (meta.villageJobCardCodes && typeof meta.villageJobCardCodes === "object") {
+          const vMap = meta.villageJobCardCodes as Record<string, string>;
+          const resolveGp = createPanchayatResolver(portalState.masterPanchayats);
+          for (const k of Object.keys(vMap)) {
+            if (k.includes("::")) {
+              const [gpPart, vilPart] = k.split("::");
+              mergedVillagePrefs[normVillageKey(resolveGp(gpPart), vilPart)] = String(
+                vMap[k],
+              ).toUpperCase();
+            }
           }
         }
-        setPortalState("masterPanchayats", Array.from(mergedGps.values()));
-      }
-      if (meta.panchayatJobCardCodes && typeof meta.panchayatJobCardCodes === "object") {
-        const mapCodes = meta.panchayatJobCardCodes as Record<string, string>;
-        const nextGps = portalState.masterPanchayats.map((p) => ({ ...p }));
-        for (const k of Object.keys(mapCodes)) {
-          const canon = getPanchayatCanonical(k, undefined, nextGps);
-          const m = String(mapCodes[k] || "").match(/BH-07-004-(\d{3})/);
-          const target = nextGps.find((p) => p.code === canon);
-          if (target && m) target.jcCode = m[1];
+        if (meta.villageJobCardPrefixes && typeof meta.villageJobCardPrefixes === "object") {
+          Object.assign(mergedVillagePrefs, meta.villageJobCardPrefixes as Record<string, string>);
         }
-        setPortalState("masterPanchayats", nextGps);
-      }
-      if (meta.panchayatVbgramgUrls && typeof meta.panchayatVbgramgUrls === "object") {
-        const mapUrls = meta.panchayatVbgramgUrls as Record<string, string>;
-        const nextGps = portalState.masterPanchayats.map((p) => ({ ...p }));
-        for (const k of Object.keys(mapUrls)) {
-          const canon = getPanchayatCanonical(k, undefined, nextGps);
-          const u = String(mapUrls[k] || "").trim();
-          const target = nextGps.find((p) => p.code === canon);
-          if (target && u) target.url = u;
-        }
-        setPortalState("masterPanchayats", nextGps);
-      }
-      const mergedVillagePrefs: Record<string, string> = { ...DEFAULT_VILLAGE_JC_PREFIXES };
-      if (meta.villageJobCardCodes && typeof meta.villageJobCardCodes === "object") {
-        const vMap = meta.villageJobCardCodes as Record<string, string>;
-        for (const k of Object.keys(vMap)) {
-          if (k.includes("::")) {
-            const [gpPart, vilPart] = k.split("::");
-            mergedVillagePrefs[
-              normVillageKey(getPanchayatCanonical(gpPart, undefined, portalState.masterPanchayats), vilPart)
-            ] = String(vMap[k]).toUpperCase();
-          }
-        }
-      }
-      if (meta.villageJobCardPrefixes && typeof meta.villageJobCardPrefixes === "object") {
-        Object.assign(mergedVillagePrefs, meta.villageJobCardPrefixes as Record<string, string>);
-      }
-      setPortalState("villageJobCardPrefixes", mergedVillagePrefs);
-      saveStateToLocal();
+        setPortalState("villageJobCardPrefixes", mergedVillagePrefs);
+      });
+      saveConfigToLocal();
     });
     fbUnsubs.push(metaUnsub);
 
-    const applyIncomingRecords = (parsed: BeneficiaryRecord[]) => {
-      setFbRemoteRecordCount(parsed.length);
-      if (parsed.length > 0) {
-        if (
-          parsed.length >= portalState.records.length ||
-          portalState.records.length === 0 ||
-          parsed.length >= 100
-        ) {
-          setPortalState("records", parsed);
-        } else {
-          setPortalState(
-            "records",
-            mergeRecordsPreservingUpdates(portalState.records, parsed),
-          );
-        }
-        refreshLearnedVillagePrefixes();
-        saveStateToLocal();
-      }
-      setFbRecordsLoading(false);
-      setFbConnected(true);
-      setFbStatusText(`Firebase Live (${portalState.records.length})`);
-    };
-
-    const attachRecordsListener = (nodeName: "recordsMap" | "records") => {
+    const attachIncrementalRecordsListener = (nodeName: "recordsMap" | "records") => {
+      clearRecordListeners();
       setFbRecordsNode(nodeName);
-      const recUnsub = onValue(
-        childRef(nodeName),
-        (snap) => {
-          const parsed = extractRecordsFromAnyNode(snap.val(), portalState.masterPanchayats);
-          applyIncomingRecords(parsed);
-        },
-        (err) => {
-          console.warn("Firebase records read error:", err);
-          setFbRecordsLoading(false);
-          setFbConnected(false);
-          setFbStatusText("Firebase त्रुटि");
-        },
+      const nodeRef = childRef(nodeName);
+      const initialServerKeys = new Set<string>();
+      let initialSyncDone = false;
+
+      const flushPendingDeltaBatch = () => {
+        rafDeltaId = null;
+        if (pendingUpserts.size === 0 && pendingRemovals.size === 0 && !initialSyncDone) {
+          return;
+        }
+        const deltaT0 = typeof performance !== "undefined" ? performance.now() : 0;
+        const upserts = new Map(pendingUpserts);
+        const removals = new Set(pendingRemovals);
+        pendingUpserts.clear();
+        pendingRemovals.clear();
+
+        const prevScrollY = typeof window !== "undefined" ? window.scrollY : 0;
+        const currentRecords = unwrap(portalState.records);
+        const keyToIndex = new Map<string, number>();
+        const idToIndex = new Map<string, number>();
+        const regToIndex = new Map<string, number>();
+
+        for (let i = 0; i < currentRecords.length; i++) {
+          const rec = currentRecords[i];
+          const fbK = rec._fbKey || getFirebaseKeyForRecord(rec);
+          if (fbK) keyToIndex.set(fbK, i);
+          const idK = normKey(rec.id);
+          if (idK) idToIndex.set(idK, i);
+          const regK = normKey(rec.regNo);
+          if (regK) regToIndex.set(regK, i);
+        }
+
+        const masterGps = unwrap(portalState.masterPanchayats);
+        const resolveGp = createPanchayatResolver(masterGps);
+        const updates: Array<{ idx: number; rec: BeneficiaryRecord }> = [];
+        const additions: BeneficiaryRecord[] = [];
+        const removalIndices = new Set<number>();
+        let jcOrVillageChanged = false;
+        let idxCounter = currentRecords.length;
+
+        for (const [key, rawVal] of upserts.entries()) {
+          if (!rawVal || typeof rawVal !== "object") {
+            validServerKeys.delete(key);
+            const hit = keyToIndex.get(key);
+            if (hit !== undefined) removalIndices.add(hit);
+            continue;
+          }
+          const normalized = normalizeRecord(
+            { ...(rawVal as Record<string, unknown>), _fbKey: key },
+            idxCounter++,
+            masterGps,
+            resolveGp,
+          );
+          if (!normalized) {
+            validServerKeys.delete(key);
+            const hit = keyToIndex.get(key);
+            if (hit !== undefined) removalIndices.add(hit);
+            continue;
+          }
+          validServerKeys.add(key);
+
+          const existingIdx =
+            keyToIndex.get(key) ??
+            idToIndex.get(normKey(normalized.id)) ??
+            regToIndex.get(normKey(normalized.regNo));
+
+          if (existingIdx !== undefined) {
+            const existing = currentRecords[existingIdx];
+            if (!recordsShallowEqual(existing, normalized)) {
+              updates.push({ idx: existingIdx, rec: normalized });
+              if (
+                existing.jobCard !== normalized.jobCard ||
+                existing.village !== normalized.village ||
+                existing.panchayat !== normalized.panchayat
+              ) {
+                jcOrVillageChanged = true;
+              }
+            }
+          } else {
+            additions.push(normalized);
+            if (hasActualJobCard(normalized.jobCard)) {
+              jcOrVillageChanged = true;
+            }
+          }
+        }
+
+        for (const remKey of removals) {
+          validServerKeys.delete(remKey);
+          const hit = keyToIndex.get(remKey);
+          if (hit !== undefined) {
+            removalIndices.add(hit);
+            jcOrVillageChanged = true;
+          }
+        }
+
+        const hasStructuralChanges = additions.length > 0 || removalIndices.size > 0;
+        const hasAnyMutation = updates.length > 0 || hasStructuralChanges;
+
+        batch(() => {
+          if (hasAnyMutation) {
+            if (currentRecords.length === 0 && additions.length > 0) {
+              setPortalState("records", additions);
+            } else if (!hasStructuralChanges && updates.length <= 50) {
+              for (let i = 0; i < updates.length; i++) {
+                setPortalState("records", updates[i].idx, updates[i].rec);
+              }
+            } else {
+              const updateMap = new Map<number, BeneficiaryRecord>();
+              for (let i = 0; i < updates.length; i++) {
+                updateMap.set(updates[i].idx, updates[i].rec);
+              }
+              const nextList: BeneficiaryRecord[] = [];
+              for (let i = 0; i < currentRecords.length; i++) {
+                if (removalIndices.has(i)) continue;
+                nextList.push(updateMap.get(i) ?? currentRecords[i]);
+              }
+              for (let i = 0; i < additions.length; i++) {
+                nextList.push(additions[i]);
+              }
+              setPortalState("records", nextList);
+            }
+            if (jcOrVillageChanged) {
+              refreshLearnedVillagePrefixes();
+            }
+          }
+
+          if (initialSyncDone) {
+            setFbRemoteRecordCount(validServerKeys.size);
+            setFbRecordsLoading(false);
+          }
+          setFbConnected(true);
+          setFbStatusText(
+            portalState.records.length > 0
+              ? `Firebase Live (${portalState.records.length})`
+              : "Firebase Live (0)",
+          );
+        });
+
+        if (hasAnyMutation) {
+          scheduleSaveRecordsToIdb();
+          if (
+            hasStructuralChanges &&
+            prevScrollY > 0 &&
+            typeof window !== "undefined" &&
+            typeof document !== "undefined" &&
+            document.activeElement === document.body
+          ) {
+            if (Math.abs(window.scrollY - prevScrollY) > 4) {
+              window.scrollTo(0, prevScrollY);
+            }
+          }
+        }
+
+        if (typeof performance !== "undefined" && (hasAnyMutation || initialSyncDone)) {
+          const deltaMs = (performance.now() - deltaT0).toFixed(1);
+          if (updates.length + additions.length + removalIndices.size > 0) {
+            console.info(
+              `[PMAYG Perf] RAF delta batch (+${additions.length} ~${updates.length} -${removalIndices.size}) applied in ${deltaMs}ms`,
+            );
+          }
+        }
+      };
+
+      const scheduleRafFlush = () => {
+        if (rafDeltaId !== null) return;
+        if (typeof requestAnimationFrame === "function" && typeof document !== "undefined" && !document.hidden) {
+          rafIsTimeout = false;
+          rafDeltaId = requestAnimationFrame(flushPendingDeltaBatch);
+        } else {
+          rafIsTimeout = true;
+          rafDeltaId = window.setTimeout(flushPendingDeltaBatch, 16) as unknown as number;
+        }
+      };
+
+      const onStreamErr = (err: Error) => {
+        console.warn("Firebase records read error:", err);
+        setFbRecordsLoading(false);
+        setFbConnected(false);
+        setFbStatusText("Firebase त्रुटि");
+      };
+
+      recordUnsubs.push(
+        onChildAdded(
+          nodeRef,
+          (snap) => {
+            const key = snap.key;
+            if (!key) return;
+            if (!initialSyncDone) initialServerKeys.add(key);
+            pendingRemovals.delete(key);
+            pendingUpserts.set(key, snap.val());
+            scheduleRafFlush();
+          },
+          onStreamErr,
+        ),
       );
-      fbUnsubs.push(recUnsub);
+
+      recordUnsubs.push(
+        onChildChanged(
+          nodeRef,
+          (snap) => {
+            const key = snap.key;
+            if (!key) return;
+            pendingRemovals.delete(key);
+            pendingUpserts.set(key, snap.val());
+            scheduleRafFlush();
+          },
+          onStreamErr,
+        ),
+      );
+
+      recordUnsubs.push(
+        onChildRemoved(
+          nodeRef,
+          (snap) => {
+            const key = snap.key;
+            if (!key) return;
+            pendingUpserts.delete(key);
+            pendingRemovals.add(key);
+            if (initialSyncDone) validServerKeys.delete(key);
+            scheduleRafFlush();
+          },
+          onStreamErr,
+        ),
+      );
+
+      recordUnsubs.push(
+        onValue(
+          nodeRef,
+          (snap) => {
+            initialSyncDone = true;
+            if (snap.exists() && initialServerKeys.size === 0) {
+              snap.forEach((child) => {
+                if (child.key) {
+                  initialServerKeys.add(child.key);
+                  pendingUpserts.set(child.key, child.val());
+                }
+              });
+            }
+
+            const localRecs = unwrap(portalState.records);
+            const authoritativeRemote =
+              initialServerKeys.size > 0 &&
+              (localRecs.length === 0 ||
+                initialServerKeys.size >= localRecs.length ||
+                initialServerKeys.size >= 100);
+
+            if (authoritativeRemote) {
+              for (let i = 0; i < localRecs.length; i++) {
+                const k = getFirebaseKeyForRecord(localRecs[i]);
+                if (k && !initialServerKeys.has(k)) {
+                  pendingRemovals.add(k);
+                }
+              }
+            }
+
+            const fbMs = typeof performance !== "undefined" ? (performance.now() - fbT0).toFixed(1) : "0";
+            console.info(
+              `[PMAYG Perf] Firebase RTDB initial sync (${nodeName}: ${initialServerKeys.size} keys) in ${fbMs}ms`,
+            );
+            scheduleRafFlush();
+          },
+          onStreamErr,
+          { onlyOnce: true },
+        ),
+      );
     };
 
+    // Resolve active node cleanly in parallel without downloading both full datasets
     void Promise.all([
-      get(childRef(RTDB_PATHS.recordsMap)).catch(() => null),
-      get(childRef(RTDB_PATHS.records)).catch(() => null),
+      probeShallowKeys(url, RTDB_PATHS.recordsMap),
+      probeShallowKeys(url, RTDB_PATHS.records),
     ])
-      .then(([mapSnap, recSnap]) => {
-        const mapList = mapSnap ? extractRecordsFromAnyNode(mapSnap.val(), portalState.masterPanchayats) : [];
-        const recList = recSnap ? extractRecordsFromAnyNode(recSnap.val(), portalState.masterPanchayats) : [];
-        if (mapList.length > 0 && mapList.length >= recList.length) {
-          applyIncomingRecords(mapList);
-          attachRecordsListener("recordsMap");
-        } else if (recList.length > 0) {
-          applyIncomingRecords(recList);
-          attachRecordsListener("records");
+      .then(async ([mapKeys, recKeys]) => {
+        if (mapKeys !== null || recKeys !== null) {
+          const mapLen = mapKeys?.length ?? 0;
+          const recLen = recKeys?.length ?? 0;
+          const chosen: "recordsMap" | "records" =
+            mapLen >= recLen && mapLen > 0 ? "recordsMap" : recLen > 0 ? "records" : "recordsMap";
+          const chosenKeys = chosen === "recordsMap" ? mapKeys ?? [] : recKeys ?? [];
+          if (chosenKeys.length > 0) {
+            setFbRemoteRecordCount(chosenKeys.length);
+            // Early deletion reconciliation using shallow keys while full child values stream in
+            const localRecs = unwrap(portalState.records);
+            if (
+              localRecs.length > 0 &&
+              (chosenKeys.length >= localRecs.length || chosenKeys.length >= 100)
+            ) {
+              const keySet = new Set(chosenKeys);
+              const filteredLocal = localRecs.filter((r) => {
+                const k = getFirebaseKeyForRecord(r);
+                return !k || keySet.has(k);
+              });
+              if (filteredLocal.length !== localRecs.length) {
+                setPortalState("records", filteredLocal);
+                scheduleSaveRecordsToIdb();
+              }
+            }
+          }
+          attachIncrementalRecordsListener(chosen);
+          return;
+        }
+
+        // Fallback when REST ?shallow=true is unavailable: probe only 1 child per node
+        const [mapFirst, recFirst] = await Promise.all([
+          get(query(childRef(RTDB_PATHS.recordsMap), limitToFirst(1))).catch(() => null),
+          get(query(childRef(RTDB_PATHS.records), limitToFirst(1))).catch(() => null),
+        ]);
+        if (mapFirst?.exists()) {
+          attachIncrementalRecordsListener("recordsMap");
+        } else if (recFirst?.exists()) {
+          attachIncrementalRecordsListener("records");
         } else {
-          setFbRecordsLoading(false);
-          attachRecordsListener("recordsMap");
+          attachIncrementalRecordsListener(fbRecordsNode());
         }
       })
       .catch(() => {
-        setFbRecordsLoading(false);
-        attachRecordsListener("recordsMap");
+        attachIncrementalRecordsListener(fbRecordsNode());
       });
 
     const absorbDirectory = (val: unknown) => {
       if (!val || typeof val !== "object") return;
       const collected: JobCardDirectoryEntry[] = [];
+      const resolveGp = createPanchayatResolver(portalState.masterPanchayats);
       const pushEntry = (x: Record<string, unknown>, fallbackGp = "") => {
         const jc = String(x.jobCard || x.jc || "").trim().toUpperCase();
         if (!hasActualJobCard(jc)) return;
@@ -701,7 +1486,7 @@ export function initFirebaseFromUrl(rawUrl: string): void {
           jobCard: jc,
           name: String(x.name || "").trim(),
           father: String(x.father || "").trim(),
-          panchayat: getPanchayatCanonical(x.panchayat || x.gp || fallbackGp, jc, portalState.masterPanchayats),
+          panchayat: resolveGp(x.panchayat || x.gp || fallbackGp, jc),
           village: String(x.village || x.vil || "").trim(),
         });
       };
@@ -725,11 +1510,27 @@ export function initFirebaseFromUrl(rawUrl: string): void {
       }
 
       if (collected.length > 0) {
+        const existingDir = unwrap(portalState.jcDirectory);
         const dedup = new Map<string, JobCardDirectoryEntry>();
-        for (const d of portalState.jcDirectory) dedup.set(d.jobCard, d);
-        for (const d of collected) dedup.set(d.jobCard, d);
-        setPortalState("jcDirectory", Array.from(dedup.values()));
-        saveStateToLocal();
+        for (const d of existingDir) dedup.set(d.jobCard, d);
+        let changed = false;
+        for (const d of collected) {
+          const prev = dedup.get(d.jobCard);
+          if (
+            !prev ||
+            prev.name !== d.name ||
+            prev.father !== d.father ||
+            prev.panchayat !== d.panchayat ||
+            prev.village !== d.village
+          ) {
+            dedup.set(d.jobCard, d);
+            changed = true;
+          }
+        }
+        if (changed) {
+          setPortalState("jcDirectory", Array.from(dedup.values()));
+          scheduleSaveRecordsToIdb();
+        }
       }
     };
 
@@ -741,9 +1542,9 @@ export function initFirebaseFromUrl(rawUrl: string): void {
       if (!val || typeof val !== "object") return;
       setPortalState("sharedBatches", val);
       if (portalState.auth?.role === "shared_mobile" && portalState.auth.mobile) {
-        const batch = val[portalState.auth.mobile];
-        if (batch && Array.isArray(batch.ids)) {
-          saveAuthSession({ ...portalState.auth, allowedIds: batch.ids });
+        const batchEntry = val[portalState.auth.mobile];
+        if (batchEntry && Array.isArray(batchEntry.ids)) {
+          saveAuthSession({ ...portalState.auth, allowedIds: batchEntry.ids });
         }
       }
     });
@@ -857,6 +1658,7 @@ export async function pushAllRecordsToFirebase(): Promise<void> {
         }
       }
       await update(childRef(node), updates);
+      for (const k of Object.keys(updates)) validServerKeys.add(k);
       const done = Math.min(total, start + CHUNK_SIZE);
       const percent = Math.round((done / total) * 100);
       setPortalState("syncOverlay", {
@@ -866,6 +1668,8 @@ export async function pushAllRecordsToFirebase(): Promise<void> {
         percent,
       });
     }
+    setFbRemoteRecordCount(total);
+    setFbStatusText(`Firebase Live (${total})`);
     showToast(`☁️ सभी ${total} रिकॉर्ड सफलतापूर्वक Firebase Live पर मर्ज हो गए!`);
   } catch (err) {
     console.error("Bulk Firebase sync error:", err);
@@ -885,9 +1689,15 @@ export async function reloadFromFirebase(): Promise<void> {
     const parsed = extractRecordsFromAnyNode(snap.val(), portalState.masterPanchayats);
     setFbRemoteRecordCount(parsed.length);
     if (parsed.length > 0) {
+      validServerKeys.clear();
+      for (const r of parsed) {
+        const k = getFirebaseKeyForRecord(r);
+        if (k) validServerKeys.add(k);
+      }
       setPortalState("records", parsed);
       refreshLearnedVillagePrefixes();
-      saveStateToLocal();
+      scheduleSaveRecordsToIdb();
+      setFbStatusText(`Firebase Live (${parsed.length})`);
       showToast(`🔄 Firebase (${fbRecordsNode()}) से ${parsed.length} रिकॉर्ड रीलोड हो गए`);
     } else {
       showToast("Firebase सर्वर पर कोई रिकॉर्ड नहीं मिला", "warn");
@@ -1467,14 +2277,18 @@ export async function runSafeDedupeCleanup(): Promise<void> {
     const keepKeys = new Set<string>();
     const node = fbRecordsNode();
     const cleanedKeep = keepList.map((r) => {
-      const key = getFirebaseKeyForRecord(r);
+      const plain = toPlainRecord(r);
+      const key = getFirebaseKeyForRecord(plain);
       if (key) keepKeys.add(key);
-      return { ...r, _fbKey: key };
+      return { ...plain, _fbKey: key };
     });
 
+    validServerKeys.clear();
+    for (const k of keepKeys) validServerKeys.add(k);
+    setFbRemoteRecordCount(cleanedKeep.length);
     setPortalState("records", cleanedKeep);
     refreshLearnedVillagePrefixes();
-    saveStateToLocal();
+    scheduleSaveRecordsToIdb();
 
     if (activeDbRef) {
       const updates: Record<string, unknown> = {};
@@ -1610,22 +2424,42 @@ export function getVbgramgUrlForRecord(gpCode: string, jcHint = ""): string {
 export function bootstrapPortal(): void {
   if (initialized) return;
   initialized = true;
-
-  loadStateFromLocal();
-  refreshLearnedVillagePrefixes();
-
-  const urlParams = new URLSearchParams(window.location.search);
-  const sharedMobParam = String(urlParams.get("shareMobile") || "").replace(/\D/g, "");
-  if (sharedMobParam.length === 10) {
-    setPortalState("authTab", "public");
-    setPrefillShareMobile(sharedMobParam);
-  }
-
-  const savedSession = loadAuthSession();
-  if (savedSession) {
-    saveAuthSession(savedSession);
-  }
+  bootStartMs = typeof performance !== "undefined" ? performance.now() : 0;
 
   const fbUrl = getSavedFirebaseDatabaseUrl();
+  const savedSession = loadAuthSession();
+  const urlParams = new URLSearchParams(window.location.search);
+  const sharedMobParam = String(urlParams.get("shareMobile") || "").replace(/\D/g, "");
+
+  loadStateFromLocal(fbUrl, savedSession);
+
+  batch(() => {
+    if (sharedMobParam.length === 10) {
+      setPortalState("authTab", "public");
+      setPrefillShareMobile(sharedMobParam);
+    }
+    if (savedSession) {
+      setPortalState("auth", savedSession);
+      const sah = getLoggedInSahayak(savedSession, portalState.sahayaks);
+      if (savedSession.role === "sahayak" && sah) {
+        setPortalState("filters", "sahayak", sah.id);
+      }
+    }
+    if (portalState.records.length > 0) {
+      refreshLearnedVillagePrefixes();
+    }
+  });
+
+  if (typeof performance !== "undefined") {
+    const syncBootMs = (performance.now() - bootStartMs).toFixed(2);
+    console.info(
+      `[PMAYG Perf] Sync boot + localStorage paint in ${syncBootMs}ms (warmCache: ${
+        warmSummaryCache()?.totalRecords ?? portalState.records.length
+      } records)`,
+    );
+  }
+
+  // Parallel background initialization: IDB hydration + Firebase RTDB sync run concurrently
+  void loadRecordsCacheFromIdb(fbUrl);
   initFirebaseFromUrl(fbUrl);
 }

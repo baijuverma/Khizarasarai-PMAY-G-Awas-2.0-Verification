@@ -1,12 +1,15 @@
 import { DEFAULT_PANCHAYATS } from "./pmayg-constants";
 import {
+  createPanchayatResolver,
+  formatPanchayatDisplay,
   getPanchayatCanonical,
   getPanchayatInfo,
   getSahayakForPanchayat,
   hasActualJobCard,
   isJunkOrSummaryRecord,
-  matchesSearchQuery,
+  matchesPreparedSearchQuery,
   normKey,
+  prepareSearchQuery,
   todayFormatted,
 } from "./pmayg-normalize";
 import type {
@@ -51,24 +54,80 @@ export function getScopeRecords(
   sahayaks: SahayakConfig[],
   masterPanchayats: PanchayatInfo[] = DEFAULT_PANCHAYATS,
 ): BeneficiaryRecord[] {
+  const resolveGp = createPanchayatResolver(masterPanchayats);
   if (auth && auth.role === "shared_mobile") {
     const allowedIds = new Set((auth.allowedIds || []).map((x) => normKey(x)));
-    return records.filter(
-      (r) => (allowedIds.has(normKey(r.id)) || allowedIds.has(normKey(r.regNo))) && !isJunkOrSummaryRecord(r),
-    );
+    const out: BeneficiaryRecord[] = [];
+    for (let i = 0; i < records.length; i++) {
+      const r = records[i];
+      if ((allowedIds.has(normKey(r.id)) || allowedIds.has(normKey(r.regNo))) && !isJunkOrSummaryRecord(r)) {
+        out.push(r);
+      }
+    }
+    return out;
   }
   const loggedSah = getLoggedInSahayak(auth, sahayaks);
   if (loggedSah) {
     const allowed = new Set(
-      (loggedSah.panchayats || []).map((p) => getPanchayatCanonical(p, undefined, masterPanchayats)),
+      (loggedSah.panchayats || []).map((p) => resolveGp(p)),
     );
-    return records.filter(
-      (r) =>
-        allowed.has(getPanchayatCanonical(r.panchayat, undefined, masterPanchayats)) &&
-        !isJunkOrSummaryRecord(r),
-    );
+    const out: BeneficiaryRecord[] = [];
+    for (let i = 0; i < records.length; i++) {
+      const r = records[i];
+      if (allowed.has(resolveGp(r.panchayat)) && !isJunkOrSummaryRecord(r)) {
+        out.push(r);
+      }
+    }
+    return out;
   }
-  return records.filter((r) => !isJunkOrSummaryRecord(r));
+  const out: BeneficiaryRecord[] = [];
+  for (let i = 0; i < records.length; i++) {
+    const r = records[i];
+    if (!isJunkOrSummaryRecord(r)) out.push(r);
+  }
+  return out;
+}
+
+type JcValidatorFn = (
+  r: BeneficiaryRecord,
+  vMap: Record<string, string>,
+  lMap: Record<string, string>,
+  gps: PanchayatInfo[],
+) => { valid: boolean; message: string };
+
+function buildRecordHaystack(
+  r: BeneficiaryRecord,
+  gpHi: string,
+  gpCode: string,
+): string {
+  return [
+    r.name,
+    r.father,
+    r.regNo,
+    r.id,
+    r.jobCard,
+    r.village,
+    r.panchayat,
+    gpHi,
+    gpCode,
+    r.category,
+    r.mobile,
+    r.aadhaarNo,
+    r.sahayakName,
+    r.remarks,
+    r.rejectionReason,
+    r.holdReason,
+    r.eligSanctionNote,
+    r.khataKhesra,
+    r.verifiedDate,
+    r.drdaSentDate,
+    r.updatedBy,
+    r.greenRedStatus,
+    r.priorityOrder,
+    r.status,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 export function getFilteredRecords(
@@ -78,108 +137,294 @@ export function getFilteredRecords(
   filters: PortalFilters,
   villageJobCardPrefixes: Record<string, string>,
   learnedVillagePrefixes: Record<string, string>,
-  validateJcFn: (
-    r: BeneficiaryRecord,
-    vMap: Record<string, string>,
-    lMap: Record<string, string>,
-    gps: PanchayatInfo[],
-  ) => { valid: boolean; message: string },
+  validateJcFn: JcValidatorFn,
   masterPanchayats: PanchayatInfo[] = DEFAULT_PANCHAYATS,
   excludeFilterKey: keyof PortalFilters | null = null,
 ): BeneficiaryRecord[] {
-  let list = getScopeRecords(records, auth, sahayaks, masterPanchayats);
+  const scoped = getScopeRecords(records, auth, sahayaks, masterPanchayats);
+  const resolveGp = createPanchayatResolver(masterPanchayats);
 
+  let sahAllowed: Set<string> | null = null;
   if (excludeFilterKey !== "sahayak" && filters.sahayak !== "ALL") {
     const sah = sahayaks.find((s) => s.id === filters.sahayak);
     if (sah) {
-      const allowed = new Set(
-        (sah.panchayats || []).map((p) => getPanchayatCanonical(p, undefined, masterPanchayats)),
-      );
-      list = list.filter((r) =>
-        allowed.has(getPanchayatCanonical(r.panchayat, undefined, masterPanchayats)),
-      );
+      sahAllowed = new Set((sah.panchayats || []).map((p) => resolveGp(p)));
     }
   }
 
-  if (excludeFilterKey !== "panchayat" && filters.panchayat !== "ALL") {
-    const targetGp = getPanchayatCanonical(filters.panchayat, undefined, masterPanchayats);
-    list = list.filter(
-      (r) => getPanchayatCanonical(r.panchayat, undefined, masterPanchayats) === targetGp,
-    );
+  const targetGp =
+    excludeFilterKey !== "panchayat" && filters.panchayat !== "ALL"
+      ? resolveGp(filters.panchayat)
+      : "";
+  const targetVil =
+    excludeFilterKey !== "village" && filters.village !== "ALL"
+      ? normKey(filters.village)
+      : "";
+  const targetCat =
+    excludeFilterKey !== "category" && filters.category !== "ALL"
+      ? normKey(filters.category)
+      : "";
+  const targetJc =
+    excludeFilterKey !== "jobCard" && filters.jobCard !== "ALL"
+      ? filters.jobCard
+      : "";
+  const preparedSearch =
+    excludeFilterKey !== "search" ? prepareSearchQuery(filters.search) : prepareSearchQuery("");
+
+  if (!sahAllowed && !targetGp && !targetVil && !targetCat && !targetJc && preparedSearch.empty) {
+    return scoped;
   }
 
-  if (excludeFilterKey !== "village" && filters.village !== "ALL") {
-    const targetVil = normKey(filters.village);
-    list = list.filter((r) => normKey(r.village || "") === targetVil);
-  }
+  const gpInfoCache = new Map<string, PanchayatInfo>();
+  const getCachedGpInfo = (gp: string) => {
+    let info = gpInfoCache.get(gp);
+    if (!info) {
+      info = getPanchayatInfo(gp, masterPanchayats);
+      gpInfoCache.set(gp, info);
+    }
+    return info;
+  };
 
-  if (excludeFilterKey !== "category" && filters.category !== "ALL") {
-    const targetCat = normKey(filters.category);
-    if (targetCat === "SC_ST") {
-      list = list.filter((r) => {
-        const c = normKey(r.category || "");
-        return c === "SC" || c === "ST";
-      });
-    } else {
-      list = list.filter((r) => (normKey(r.category || "") || "UNSPECIFIED") === targetCat);
+  const out: BeneficiaryRecord[] = [];
+  for (let i = 0; i < scoped.length; i++) {
+    const r = scoped[i];
+    const gp = resolveGp(r.panchayat);
+
+    if (sahAllowed && !sahAllowed.has(gp)) continue;
+    if (targetGp && gp !== targetGp) continue;
+    if (targetVil && normKey(r.village || "") !== targetVil) continue;
+
+    if (targetCat) {
+      const c = normKey(r.category || "");
+      if (targetCat === "SC_ST") {
+        if (c !== "SC" && c !== "ST") continue;
+      } else if ((c || "UNSPECIFIED") !== targetCat) {
+        continue;
+      }
+    }
+
+    if (targetJc) {
+      if (targetJc === "WITH_JC" && !hasActualJobCard(r.jobCard)) continue;
+      if (targetJc === "WITHOUT_JC" && hasActualJobCard(r.jobCard)) continue;
+      if (
+        targetJc === "INVALID_JC" &&
+        (!hasActualJobCard(r.jobCard) ||
+          validateJcFn(r, villageJobCardPrefixes, learnedVillagePrefixes, masterPanchayats).valid)
+      ) {
+        continue;
+      }
+      if (targetJc === "STATUS_GREEN" && normKey(r.greenRedStatus) !== "GREEN") continue;
+      if (targetJc === "STATUS_RED" && normKey(r.greenRedStatus) !== "RED") continue;
+    }
+
+    if (!preparedSearch.empty) {
+      const info = getCachedGpInfo(gp);
+      const hay = buildRecordHaystack(r, info.hi, info.code);
+      if (!matchesPreparedSearchQuery(hay, preparedSearch)) continue;
+    }
+
+    out.push(r);
+  }
+  return out;
+}
+
+export interface FilterFacetsResult {
+  filtered: BeneficiaryRecord[];
+  panchayats: { total: number; items: Array<{ code: string; label: string }> };
+  villages: { total: number; items: Array<{ label: string; count: number }> };
+  categories: {
+    total: number;
+    scStTotal: number;
+    showScSt: boolean;
+    items: Array<{ value: string; label: string }>;
+  };
+  jcStats: {
+    total: number;
+    withJc: number;
+    withoutJc: number;
+    invalidJc: number;
+    greenCount: number;
+    redCount: number;
+  };
+}
+
+export function computeFilterFacetsAndFiltered(
+  scoped: BeneficiaryRecord[],
+  sahayaks: SahayakConfig[],
+  filters: PortalFilters,
+  villageJobCardPrefixes: Record<string, string>,
+  learnedVillagePrefixes: Record<string, string>,
+  validateJcFn: JcValidatorFn,
+  masterPanchayats: PanchayatInfo[] = DEFAULT_PANCHAYATS,
+): FilterFacetsResult {
+  const resolveGp = createPanchayatResolver(masterPanchayats);
+  let sahAllowed: Set<string> | null = null;
+  if (filters.sahayak !== "ALL") {
+    const sah = sahayaks.find((s) => s.id === filters.sahayak);
+    if (sah) {
+      sahAllowed = new Set((sah.panchayats || []).map((p) => resolveGp(p)));
     }
   }
 
-  if (excludeFilterKey !== "jobCard" && filters.jobCard !== "ALL") {
-    if (filters.jobCard === "WITH_JC") {
-      list = list.filter((r) => hasActualJobCard(r.jobCard));
-    } else if (filters.jobCard === "WITHOUT_JC") {
-      list = list.filter((r) => !hasActualJobCard(r.jobCard));
-    } else if (filters.jobCard === "INVALID_JC") {
-      list = list.filter(
-        (r) =>
-          hasActualJobCard(r.jobCard) &&
-          !validateJcFn(r, villageJobCardPrefixes, learnedVillagePrefixes, masterPanchayats).valid,
-      );
-    } else if (filters.jobCard === "STATUS_GREEN") {
-      list = list.filter((r) => normKey(r.greenRedStatus) === "GREEN");
-    } else if (filters.jobCard === "STATUS_RED") {
-      list = list.filter((r) => normKey(r.greenRedStatus) === "RED");
+  const targetGp = filters.panchayat !== "ALL" ? resolveGp(filters.panchayat) : "";
+  const targetVil = filters.village !== "ALL" ? normKey(filters.village) : "";
+  const targetCat = filters.category !== "ALL" ? normKey(filters.category) : "";
+  const targetJc = filters.jobCard !== "ALL" ? filters.jobCard : "";
+  const preparedSearch = prepareSearchQuery(filters.search);
+
+  const gpInfoCache = new Map<string, PanchayatInfo>();
+  const getCachedGpInfo = (gp: string) => {
+    let info = gpInfoCache.get(gp);
+    if (!info) {
+      info = getPanchayatInfo(gp, masterPanchayats);
+      gpInfoCache.set(gp, info);
+    }
+    return info;
+  };
+
+  const filtered: BeneficiaryRecord[] = [];
+  const gpCounts = new Map<string, number>();
+  let gpTotal = 0;
+
+  const vilMap = new Map<string, { label: string; count: number }>();
+  let vilTotal = 0;
+
+  const catCounts = new Map<string, number>();
+  let catTotal = 0;
+  let scStTotal = 0;
+
+  let jcTotal = 0;
+  let withJc = 0;
+  let withoutJc = 0;
+  let invalidJc = 0;
+  let greenCount = 0;
+  let redCount = 0;
+
+  for (let i = 0; i < scoped.length; i++) {
+    const r = scoped[i];
+    const gp = resolveGp(r.panchayat);
+
+    if (sahAllowed && !sahAllowed.has(gp)) continue;
+
+    if (!preparedSearch.empty) {
+      const info = getCachedGpInfo(gp);
+      if (!matchesPreparedSearchQuery(buildRecordHaystack(r, info.hi, info.code), preparedSearch)) {
+        continue;
+      }
+    }
+
+    const mGp = !targetGp || gp === targetGp;
+    const vilTrimmed = String(r.village || "").trim();
+    const vilNorm = normKey(vilTrimmed);
+    const mVil = !targetVil || vilNorm === targetVil;
+
+    const catNorm = normKey(r.category || "");
+    const catBucket = catNorm || "UNSPECIFIED";
+    const mCat = !targetCat
+      ? true
+      : targetCat === "SC_ST"
+        ? catNorm === "SC" || catNorm === "ST"
+        : catBucket === targetCat;
+
+    const actualJc = hasActualJobCard(r.jobCard);
+    const grNorm = normKey(r.greenRedStatus);
+    let jcValidMemo: boolean | null = null;
+    const isJcValid = () => {
+      if (jcValidMemo === null) {
+        jcValidMemo = !actualJc
+          ? true
+          : validateJcFn(r, villageJobCardPrefixes, learnedVillagePrefixes, masterPanchayats).valid;
+      }
+      return jcValidMemo;
+    };
+
+    let mJc = true;
+    if (targetJc === "WITH_JC") mJc = actualJc;
+    else if (targetJc === "WITHOUT_JC") mJc = !actualJc;
+    else if (targetJc === "INVALID_JC") mJc = actualJc && !isJcValid();
+    else if (targetJc === "STATUS_GREEN") mJc = grNorm === "GREEN";
+    else if (targetJc === "STATUS_RED") mJc = grNorm === "RED";
+
+    if (mVil && mCat && mJc) {
+      gpTotal++;
+      gpCounts.set(gp, (gpCounts.get(gp) ?? 0) + 1);
+    }
+
+    if (mGp && mCat && mJc) {
+      vilTotal++;
+      if (vilTrimmed) {
+        const prev = vilMap.get(vilNorm);
+        if (prev) prev.count += 1;
+        else vilMap.set(vilNorm, { label: vilTrimmed, count: 1 });
+      }
+    }
+
+    if (mGp && mVil && mJc) {
+      catTotal++;
+      catCounts.set(catBucket, (catCounts.get(catBucket) ?? 0) + 1);
+      if (catBucket === "SC" || catBucket === "ST") scStTotal++;
+    }
+
+    if (mGp && mVil && mCat) {
+      jcTotal++;
+      if (actualJc) {
+        withJc++;
+        if (!isJcValid()) invalidJc++;
+      } else {
+        withoutJc++;
+      }
+      if (grNorm === "GREEN") greenCount++;
+      else if (grNorm === "RED") redCount++;
+    }
+
+    if (mGp && mVil && mCat && mJc) {
+      filtered.push(r);
     }
   }
 
-  const q = normKey(filters.search);
-  if (excludeFilterKey !== "search" && q) {
-    list = list.filter((r) => {
-      const gpInfo = getPanchayatInfo(r.panchayat, masterPanchayats);
-      const hay = [
-        r.name,
-        r.father,
-        r.regNo,
-        r.id,
-        r.jobCard,
-        r.village,
-        r.panchayat,
-        gpInfo?.hi,
-        gpInfo?.code,
-        r.category,
-        r.mobile,
-        r.aadhaarNo,
-        r.sahayakName,
-        r.remarks,
-        r.rejectionReason,
-        r.holdReason,
-        r.eligSanctionNote,
-        r.khataKhesra,
-        r.verifiedDate,
-        r.drdaSentDate,
-        r.updatedBy,
-        r.greenRedStatus,
-        r.priorityOrder,
-        r.status,
-      ]
-        .filter(Boolean)
-        .join(" ");
-      return matchesSearchQuery(hay, filters.search);
-    });
-  }
+  const ordered = ["SC", "ST", "OBC", "EBC", "GEN", "UR", "OTHERS"];
+  const sortedCats = Array.from(catCounts.keys()).sort((a, b) => {
+    const ia = ordered.indexOf(a);
+    const ib = ordered.indexOf(b);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return a.localeCompare(b);
+  });
 
-  return list;
+  return {
+    filtered,
+    panchayats: {
+      total: gpTotal,
+      items: Array.from(gpCounts.entries())
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([code, count]) => ({
+          code,
+          label: `${formatPanchayatDisplay(code, masterPanchayats)} (${count})`,
+        })),
+    },
+    villages: {
+      total: vilTotal,
+      items: Array.from(vilMap.values()).sort((a, b) => a.label.localeCompare(b.label)),
+    },
+    categories: {
+      total: catTotal,
+      scStTotal,
+      showScSt: scStTotal > 0 || catCounts.has("SC") || catCounts.has("ST"),
+      items: sortedCats.map((c) => ({
+        value: c,
+        label: `${c === "UNSPECIFIED" ? "कोटि दर्ज नहीं" : c} (${catCounts.get(c) ?? 0})`,
+      })),
+    },
+    jcStats: {
+      total: jcTotal,
+      withJc,
+      withoutJc,
+      invalidJc,
+      greenCount,
+      redCount,
+    },
+  };
 }
 
 export function get8PointIssuesForRecord(r: BeneficiaryRecord): string[] {
@@ -282,42 +527,248 @@ export interface PanchayatProgressRow {
   vbUrl: string;
 }
 
+export interface SinglePassPortalMetrics {
+  kpi: KpiStats & { nonDrdaEligible: number };
+  tabCounts: {
+    total: number;
+    pending: number;
+    verified: number;
+    hold: number;
+    drda: number;
+    sanctioned: number;
+  };
+  newExportCounts: {
+    newSanction: number;
+    newRejection: number;
+  };
+  panchayatRows: PanchayatProgressRow[];
+  buckets: {
+    pendingList: BeneficiaryRecord[];
+    verifiedAll: BeneficiaryRecord[];
+    holdList: BeneficiaryRecord[];
+    drdaList: BeneficiaryRecord[];
+    sanctionedList: BeneficiaryRecord[];
+  };
+  verifiedSubCounts: {
+    all: number;
+    eligible: number;
+    todayEligible: number;
+    ineligible: number;
+    todayIneligible: number;
+    migrated: number;
+  };
+}
+
+export function computeSinglePassPortalMetrics(
+  list: BeneficiaryRecord[],
+  sahayaks: SahayakConfig[],
+  masterPanchayats: PanchayatInfo[],
+  vbUrlResolver: (gp: string, jcHint?: string) => string,
+): SinglePassPortalMetrics {
+  const resolveGp = createPanchayatResolver(masterPanchayats);
+  const todayStr = todayFormatted();
+
+  let pending = 0;
+  let eligible = 0;
+  let nonDrdaEligible = 0;
+  let ineligible = 0;
+  let migrated = 0;
+  let drda = 0;
+  let hold = 0;
+  let sanctioned = 0;
+  let jcDone = 0;
+
+  let tabPending = 0;
+  let tabVerified = 0;
+  let tabHold = 0;
+  let tabDrda = 0;
+  let tabSanctioned = 0;
+
+  let newSanction = 0;
+  let newRejection = 0;
+
+  let vEligible = 0;
+  let vTodayEligible = 0;
+  let vIneligible = 0;
+  let vTodayIneligible = 0;
+  let vMigrated = 0;
+
+  const pendingList: BeneficiaryRecord[] = [];
+  const verifiedAll: BeneficiaryRecord[] = [];
+  const holdList: BeneficiaryRecord[] = [];
+  const drdaList: BeneficiaryRecord[] = [];
+  const sanctionedList: BeneficiaryRecord[] = [];
+
+  const gpAggMap = new Map<
+    string,
+    {
+      total: number;
+      pending: number;
+      eligible: number;
+      drda: number;
+      ineligible: number;
+      migrated: number;
+      jcDone: number;
+      firstJc: string;
+    }
+  >();
+
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i];
+    const hasJc = hasActualJobCard(r.jobCard);
+    const isDrda = Boolean(r.sentToDrda);
+    const isHold = Boolean(r.holdFromDrda);
+    const isSanctioned = Boolean(r.districtSanctioned);
+
+    if (r.status === "pending") {
+      pending++;
+    } else if (r.status === "eligible") {
+      eligible++;
+      if (!isDrda) nonDrdaEligible++;
+      if (!r.sanctionExported) newSanction++;
+    } else if (r.status === "ineligible") {
+      ineligible++;
+      if (!r.rejectionExported) newRejection++;
+    } else if (r.status === "migrated") {
+      migrated++;
+    }
+
+    if (isDrda) drda++;
+    if (isHold && !isDrda) hold++;
+    if (isSanctioned) {
+      sanctioned++;
+      tabSanctioned++;
+      sanctionedList.push(r);
+    }
+    if (hasJc) jcDone++;
+
+    if (isDrda) {
+      tabDrda++;
+      drdaList.push(r);
+    } else if (isHold) {
+      tabHold++;
+      holdList.push(r);
+    } else if (r.status === "pending") {
+      tabPending++;
+      pendingList.push(r);
+    } else {
+      tabVerified++;
+      verifiedAll.push(r);
+      if (r.status === "eligible") {
+        vEligible++;
+        if (r.verifiedDate === todayStr) vTodayEligible++;
+      } else if (r.status === "ineligible") {
+        vIneligible++;
+        if (r.verifiedDate === todayStr) vTodayIneligible++;
+      } else if (r.status === "migrated") {
+        vMigrated++;
+      }
+    }
+
+    const gp = resolveGp(r.panchayat);
+    let agg = gpAggMap.get(gp);
+    if (!agg) {
+      agg = {
+        total: 0,
+        pending: 0,
+        eligible: 0,
+        drda: 0,
+        ineligible: 0,
+        migrated: 0,
+        jcDone: 0,
+        firstJc: "",
+      };
+      gpAggMap.set(gp, agg);
+    }
+    agg.total++;
+    if (r.status === "pending") agg.pending++;
+    else if (r.status === "eligible") agg.eligible++;
+    else if (r.status === "ineligible") agg.ineligible++;
+    else if (r.status === "migrated") agg.migrated++;
+    if (isDrda) agg.drda++;
+    if (hasJc) {
+      agg.jcDone++;
+      if (!agg.firstJc) agg.firstJc = r.jobCard;
+    }
+  }
+
+  const total = list.length;
+  const verified = total - pending;
+  const pct = total > 0 ? Math.round((verified / total) * 100) : 0;
+
+  const panchayatRows: PanchayatProgressRow[] = [];
+  for (const [gp, agg] of gpAggMap.entries()) {
+    const info = getPanchayatInfo(gp, masterPanchayats);
+    const sah = getSahayakForPanchayat(gp, sahayaks, masterPanchayats);
+    panchayatRows.push({
+      code: info.code || gp,
+      hi: info.hi || "",
+      sahayakName: sah ? sah.name : "—",
+      total: agg.total,
+      pending: agg.pending,
+      eligible: agg.eligible,
+      drda: agg.drda,
+      ineligible: agg.ineligible,
+      migrated: agg.migrated,
+      jcDone: agg.jcDone,
+      vbUrl: vbUrlResolver(gp, agg.firstJc),
+    });
+  }
+  panchayatRows.sort((a, b) => a.code.localeCompare(b.code));
+
+  return {
+    kpi: {
+      total,
+      pending,
+      verified,
+      eligible,
+      nonDrdaEligible,
+      ineligible,
+      migrated,
+      drda,
+      hold,
+      sanctioned,
+      jcDone,
+      pct,
+    },
+    tabCounts: {
+      total,
+      pending: tabPending,
+      verified: tabVerified,
+      hold: tabHold,
+      drda: tabDrda,
+      sanctioned: tabSanctioned,
+    },
+    newExportCounts: {
+      newSanction,
+      newRejection,
+    },
+    panchayatRows,
+    buckets: {
+      pendingList,
+      verifiedAll,
+      holdList,
+      drdaList,
+      sanctionedList,
+    },
+    verifiedSubCounts: {
+      all: verifiedAll.length,
+      eligible: vEligible,
+      todayEligible: vTodayEligible,
+      ineligible: vIneligible,
+      todayIneligible: vTodayIneligible,
+      migrated: vMigrated,
+    },
+  };
+}
+
 export function computePanchayatProgressRows(
   list: BeneficiaryRecord[],
   sahayaks: SahayakConfig[],
   masterPanchayats: PanchayatInfo[],
   vbUrlResolver: (gp: string, jcHint?: string) => string,
 ): PanchayatProgressRow[] {
-  const byGp = new Map<string, BeneficiaryRecord[]>();
-  for (const r of list) {
-    const gp = getPanchayatCanonical(r.panchayat, undefined, masterPanchayats);
-    const arr = byGp.get(gp);
-    if (arr) arr.push(r);
-    else byGp.set(gp, [r]);
-  }
-
-  const rows: PanchayatProgressRow[] = [];
-  for (const [gp, items] of byGp.entries()) {
-    const info = getPanchayatInfo(gp, masterPanchayats);
-    const sah = getSahayakForPanchayat(gp, sahayaks, masterPanchayats);
-    const stats = computeKpiStats(items);
-    rows.push({
-      code: info.code || gp,
-      hi: info.hi || "",
-      sahayakName: sah ? sah.name : "—",
-      total: stats.total,
-      pending: stats.pending,
-      eligible: stats.eligible,
-      drda: stats.drda,
-      ineligible: stats.ineligible,
-      migrated: stats.migrated,
-      jcDone: stats.jcDone,
-      vbUrl: vbUrlResolver(gp, items.find((x) => hasActualJobCard(x.jobCard))?.jobCard ?? ""),
-    });
-  }
-
-  rows.sort((a, b) => a.code.localeCompare(b.code));
-  return rows;
+  return computeSinglePassPortalMetrics(list, sahayaks, masterPanchayats, vbUrlResolver).panchayatRows;
 }
 
 export function filterVerifiedBySubfilter(

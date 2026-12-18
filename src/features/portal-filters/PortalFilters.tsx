@@ -1,16 +1,20 @@
-import { For, Show, createMemo, createSignal, createUniqueId, onCleanup, onMount, type JSX } from "solid-js";
-import { fbRecordsLoading, filteredRecords, portalState, resetFilters, setPortalState } from "@shared/db";
+import { For, Index, Show, createMemo, createSignal, createUniqueId, onCleanup, onMount, type JSX } from "solid-js";
+import {
+  fbRecordsLoading,
+  filterFacets,
+  filteredRecords,
+  portalMetrics,
+  portalState,
+  resetFilters,
+  setPortalState,
+  warmSummaryCache,
+} from "@shared/db";
 import {
   VBGRAMG_PORTAL_URL,
-  formatPanchayatDisplay,
-  getFilteredRecords,
   getLoggedInSahayak,
-  getPanchayatCanonical,
   hasActualJobCard,
   isMasterUser,
   isSuperMasterUser,
-  normKey,
-  validateJobCardCode,
   type MainTab,
   type PortalFilters as PortalFiltersType,
 } from "@shared/lib";
@@ -47,127 +51,47 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
       (portalState.auth?.role === "sahayak" && Boolean(portalState.showSahayakActionTabs)),
   );
 
-  const excludeBase = (key: keyof PortalFiltersType) =>
-    getFilteredRecords(
-      portalState.records,
-      portalState.auth,
-      portalState.sahayaks,
-      portalState.filters,
-      portalState.villageJobCardPrefixes,
-      portalState.learnedVillagePrefixes,
-      validateJobCardCode,
-      portalState.masterPanchayats,
-      key,
-    );
+  const warm = () => (portalState.records.length === 0 ? warmSummaryCache() : null);
 
-  const panchayatOptions = createMemo(() => {
-    const base = excludeBase("panchayat");
-    const counts = new Map<string, number>();
-    for (const r of base) {
-      const code = getPanchayatCanonical(r.panchayat, undefined, portalState.masterPanchayats);
-      counts.set(code, (counts.get(code) ?? 0) + 1);
-    }
-    const items = Array.from(counts.entries())
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([code, count]) => ({
-        code,
-        label: `${formatPanchayatDisplay(code, portalState.masterPanchayats)} (${count})`,
-      }));
-    return { total: base.length, items };
-  });
-
-  const villageOptions = createMemo(() => {
-    const base = excludeBase("village");
-    const map = new Map<string, { label: string; count: number }>();
-    for (const r of base) {
-      const vLabel = String(r.village || "").trim();
-      if (!vLabel) continue;
-      const vk = normKey(vLabel);
-      const prev = map.get(vk);
-      if (prev) prev.count += 1;
-      else map.set(vk, { label: vLabel, count: 1 });
-    }
-    const items = Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
-    return { total: base.length, items };
-  });
-
-  const categoryOptions = createMemo(() => {
-    const base = excludeBase("category");
-    const counts = new Map<string, number>();
-    let scStTotal = 0;
-    for (const r of base) {
-      const c = normKey(r.category || "") || "UNSPECIFIED";
-      counts.set(c, (counts.get(c) ?? 0) + 1);
-      if (c === "SC" || c === "ST") scStTotal += 1;
-    }
-    const ordered = ["SC", "ST", "OBC", "EBC", "GEN", "UR", "OTHERS"];
-    const sorted = Array.from(counts.keys()).sort((a, b) => {
-      const ia = ordered.indexOf(a);
-      const ib = ordered.indexOf(b);
-      if (ia !== -1 && ib !== -1) return ia - ib;
-      if (ia !== -1) return -1;
-      if (ib !== -1) return 1;
-      return a.localeCompare(b);
-    });
-    return {
-      total: base.length,
-      scStTotal,
-      showScSt: scStTotal > 0 || counts.has("SC") || counts.has("ST"),
-      items: sorted.map((c) => ({
-        value: c,
-        label: `${c === "UNSPECIFIED" ? "कोटि दर्ज नहीं" : c} (${counts.get(c) ?? 0})`,
-      })),
-    };
-  });
-
-  const jcFilterStats = createMemo(() => {
-    const base = excludeBase("jobCard");
-    let withJc = 0;
-    let withoutJc = 0;
-    let invalidJc = 0;
-    let greenCount = 0;
-    let redCount = 0;
-    for (const r of base) {
-      if (hasActualJobCard(r.jobCard)) {
-        withJc += 1;
-        if (
-          !validateJobCardCode(
-            r,
-            portalState.villageJobCardPrefixes,
-            portalState.learnedVillagePrefixes,
-            portalState.masterPanchayats,
-          ).valid
-        ) {
-          invalidJc += 1;
-        }
-      } else {
-        withoutJc += 1;
-      }
-      if (normKey(r.greenRedStatus) === "GREEN") greenCount += 1;
-      else if (normKey(r.greenRedStatus) === "RED") redCount += 1;
-    }
-    return { total: base.length, withJc, withoutJc, invalidJc, greenCount, redCount };
-  });
+  const panchayatOptions = createMemo(() => warm()?.facets.panchayats ?? filterFacets().panchayats);
+  const villageOptions = createMemo(() => warm()?.facets.villages ?? filterFacets().villages);
+  const categoryOptions = createMemo(() => warm()?.facets.categories ?? filterFacets().categories);
+  const jcFilterStats = createMemo(() => warm()?.facets.jcStats ?? filterFacets().jcStats);
 
   const actionCounts = createMemo(() => {
+    const w = warm();
+    if (w) {
+      return {
+        selSanction: 0,
+        newSanction: w.newExportCounts.newSanction,
+        selRejection: 0,
+        newRejection: w.newExportCounts.newRejection,
+        selAwaasJson: 0,
+      };
+    }
+
+    const { newSanction, newRejection } = portalMetrics().newExportCounts;
+    const hasSelections =
+      portalState.selectedSanctionIds.length > 0 ||
+      portalState.selectedRejectionIds.length > 0 ||
+      portalState.editingTableRows.length > 0;
+
+    if (!hasSelections) {
+      return { selSanction: 0, newSanction, selRejection: 0, newRejection, selAwaasJson: 0 };
+    }
+
     const list = filteredRecords();
     const selS = new Set(portalState.selectedSanctionIds);
     const selR = new Set(portalState.selectedRejectionIds);
     const selT = new Set(portalState.editingTableRows);
     let selSanction = 0;
-    let newSanction = 0;
     let selRejection = 0;
-    let newRejection = 0;
     let selAwaasJson = 0;
 
-    for (const r of list) {
-      if (r.status === "eligible") {
-        if (selS.has(r.id)) selSanction++;
-        if (!r.sanctionExported) newSanction++;
-      } else if (r.status === "ineligible") {
-        if (selR.has(r.id)) selRejection++;
-        if (!r.rejectionExported) newRejection++;
-      }
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      if (r.status === "eligible" && selS.has(r.id)) selSanction++;
+      else if (r.status === "ineligible" && selR.has(r.id)) selRejection++;
       if ((selS.has(r.id) || selT.has(r.id)) && hasActualJobCard(r.jobCard)) {
         selAwaasJson++;
       }
@@ -197,22 +121,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
     });
   };
 
-  const searchTabCounts = createMemo(() => {
-    const list = filteredRecords();
-    let pending = 0;
-    let verified = 0;
-    let hold = 0;
-    let drda = 0;
-    let sanctioned = 0;
-    for (const r of list) {
-      if (r.districtSanctioned) sanctioned++;
-      if (r.sentToDrda) drda++;
-      else if (r.holdFromDrda) hold++;
-      else if (r.status === "pending") pending++;
-      else verified++;
-    }
-    return { total: list.length, pending, verified, hold, drda, sanctioned };
-  });
+  const searchTabCounts = createMemo(() => warm()?.tabCounts ?? portalMetrics().tabCounts);
 
   const searchJumpTabs: Array<{ key: MainTab; label: string; count: () => number }> = [
     { key: "pending", label: "⏳ लंबित", count: () => searchTabCounts().pending },
@@ -327,9 +236,9 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
 
         <div class="flex flex-wrap items-center gap-2 lg:shrink-0">
           <span class="tabular-metrics inline-flex h-10 items-center rounded-2xl border border-stone-200 bg-stone-100 px-3.5 text-xs font-extrabold text-stone-800">
-            {fbRecordsLoading() && portalState.records.length === 0
+            {fbRecordsLoading() && portalState.records.length === 0 && !warmSummaryCache()
               ? "⏳ सूची लोड हो रही है..."
-              : `कुल प्रदर्शित: ${filteredRecords().length}`}
+              : `कुल प्रदर्शित: ${warm()?.tabCounts.total ?? filteredRecords().length}`}
           </span>
           <Show when={hasActiveFilter()}>
             <button
@@ -401,10 +310,16 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
                 when={!loggedSah()}
                 fallback={<option value={loggedSah()!.id}>{loggedSah()!.name}</option>}
               >
-                <option value="ALL">सभी सहायक ({portalState.sahayaks.length})</option>
-                <For each={portalState.sahayaks}>
-                  {(s) => <option value={s.id}>{s.name}</option>}
-                </For>
+                <option value="ALL" selected={portalState.filters.sahayak === "ALL"}>
+                  सभी सहायक ({portalState.sahayaks.length})
+                </option>
+                <Index each={portalState.sahayaks}>
+                  {(s) => (
+                    <option value={s().id} selected={portalState.filters.sahayak === s().id}>
+                      {s().name}
+                    </option>
+                  )}
+                </Index>
               </Show>
             </select>
           </div>
@@ -421,10 +336,19 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
               onChange={(e) => updateFilter("panchayat", e.currentTarget.value)}
               class="h-10 w-full cursor-pointer rounded-2xl border border-stone-300 bg-white px-3 text-xs font-bold text-stone-900 focus:border-emerald-700 focus:outline-none"
             >
-              <option value="ALL">सभी पंचायतें ({panchayatOptions().total})</option>
-              <For each={panchayatOptions().items}>
-                {(item) => <option value={item.code}>{item.label}</option>}
-              </For>
+              <option value="ALL" selected={portalState.filters.panchayat === "ALL"}>
+                सभी पंचायतें ({panchayatOptions().total})
+              </option>
+              <Index each={panchayatOptions().items}>
+                {(item) => (
+                  <option
+                    value={item().code}
+                    selected={portalState.filters.panchayat === item().code}
+                  >
+                    {item().label}
+                  </option>
+                )}
+              </Index>
             </select>
           </div>
         </div>
@@ -440,14 +364,19 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
               onChange={(e) => updateFilter("village", e.currentTarget.value)}
               class="h-10 w-full cursor-pointer rounded-2xl border border-stone-300 bg-white px-3 text-xs font-bold text-stone-900 focus:border-emerald-700 focus:outline-none"
             >
-              <option value="ALL">सभी गाँव / वार्ड ({villageOptions().total})</option>
-              <For each={villageOptions().items}>
+              <option value="ALL" selected={portalState.filters.village === "ALL"}>
+                सभी गाँव / वार्ड ({villageOptions().total})
+              </option>
+              <Index each={villageOptions().items}>
                 {(item) => (
-                  <option value={item.label}>
-                    {item.label} ({item.count})
+                  <option
+                    value={item().label}
+                    selected={portalState.filters.village === item().label}
+                  >
+                    {item().label} ({item().count})
                   </option>
                 )}
-              </For>
+              </Index>
             </select>
           </div>
         </div>
@@ -463,13 +392,24 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
               onChange={(e) => updateFilter("category", e.currentTarget.value)}
               class="h-10 w-full cursor-pointer rounded-2xl border-2 border-emerald-400 bg-emerald-50/50 px-3 text-xs font-extrabold text-emerald-950 focus:border-emerald-700 focus:outline-none"
             >
-              <option value="ALL">सभी कोटि ({categoryOptions().total})</option>
+              <option value="ALL" selected={portalState.filters.category === "ALL"}>
+                सभी कोटि ({categoryOptions().total})
+              </option>
               <Show when={categoryOptions().showScSt}>
-                <option value="SC_ST">SC / ST एक साथ ({categoryOptions().scStTotal})</option>
+                <option value="SC_ST" selected={portalState.filters.category === "SC_ST"}>
+                  SC / ST एक साथ ({categoryOptions().scStTotal})
+                </option>
               </Show>
-              <For each={categoryOptions().items}>
-                {(item) => <option value={item.value}>{item.label}</option>}
-              </For>
+              <Index each={categoryOptions().items}>
+                {(item) => (
+                  <option
+                    value={item().value}
+                    selected={portalState.filters.category === item().value}
+                  >
+                    {item().label}
+                  </option>
+                )}
+              </Index>
             </select>
           </div>
         </div>

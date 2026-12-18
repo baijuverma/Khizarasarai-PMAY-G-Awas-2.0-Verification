@@ -1,5 +1,4 @@
-import { createTypstCompiler, loadFonts, type TypstCompiler } from "@myriaddreamin/typst.ts";
-import { createSignal } from "solid-js";
+import type { TypstCompiler } from "@myriaddreamin/typst.ts";
 import {
   filteredRecords,
   markRejectionExported,
@@ -15,8 +14,9 @@ import {
   todayFormatted,
   type BeneficiaryRecord,
 } from "@shared/lib";
+import { pdfGenerating, setPdfGenerating } from "./pdf-state";
 
-export const [pdfGenerating, setPdfGenerating] = createSignal(false);
+export { pdfGenerating };
 
 const BASE_PREFIX = (() => {
   const raw = import.meta.env.BASE_URL || "/";
@@ -63,6 +63,9 @@ function yieldToUi(): Promise<void> {
 export function preloadPdfEngine(): Promise<TypstCompiler> {
   if (!warmCompilerPromise) {
     warmCompilerPromise = (async () => {
+      const [{ createTypstCompiler, loadFonts }] = await Promise.all([
+        import("@myriaddreamin/typst.ts"),
+      ]);
       const wasmUrl = resolveAssetUrl("typst_ts_web_compiler_bg.wasm");
       const regFontUrl = resolveAssetUrl("fonts/NotoSansDevanagari-Regular.ttf");
       const boldFontUrl = resolveAssetUrl("fonts/NotoSansDevanagari-Bold.ttf");

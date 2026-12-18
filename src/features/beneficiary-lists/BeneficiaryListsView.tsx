@@ -1,7 +1,7 @@
 import { For, Match, Show, Switch, createMemo, type JSX } from "solid-js";
 import {
-  filteredRecords,
   holdSelectedFromDrda,
+  portalMetrics,
   portalState,
   releaseSelectedFromHold,
   returnSelectedToPending,
@@ -33,39 +33,17 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
   const isSuper = () => isSuperMasterUser(portalState.auth);
   const isMaster = () => isMasterUser(portalState.auth);
 
-  const pendingList = createMemo(() =>
-    filteredRecords().filter((r) => r.status === "pending" && !r.sentToDrda && !r.holdFromDrda),
-  );
-  const verifiedAll = createMemo(() =>
-    filteredRecords().filter((r) => r.status !== "pending" && !r.sentToDrda && !r.holdFromDrda),
-  );
-  const holdList = createMemo(() =>
-    filteredRecords().filter((r) => Boolean(r.holdFromDrda) && !r.sentToDrda),
-  );
-  const drdaList = createMemo(() =>
-    filteredRecords().filter((r) => Boolean(r.sentToDrda)),
-  );
-  const sanctionedList = createMemo(() =>
-    filteredRecords().filter((r) => Boolean(r.districtSanctioned)),
-  );
+  const pendingList = () => portalMetrics().buckets.pendingList;
+  const verifiedAll = () => portalMetrics().buckets.verifiedAll;
+  const holdList = () => portalMetrics().buckets.holdList;
+  const drdaList = () => portalMetrics().buckets.drdaList;
+  const sanctionedList = () => portalMetrics().buckets.sanctionedList;
 
   const verifiedFiltered = createMemo(() =>
     filterVerifiedBySubfilter(verifiedAll(), portalState.verifiedSubfilter),
   );
 
-  const verifiedSubCounts = createMemo(() => {
-    const all = verifiedAll();
-    const todayStr = todayFormatted();
-    return {
-      all: all.length,
-      eligible: all.filter((r) => r.status === "eligible").length,
-      todayEligible: all.filter((r) => r.status === "eligible" && r.verifiedDate === todayStr).length,
-      ineligible: all.filter((r) => r.status === "ineligible").length,
-      todayIneligible: all.filter((r) => r.status === "ineligible" && r.verifiedDate === todayStr)
-        .length,
-      migrated: all.filter((r) => r.status === "migrated").length,
-    };
-  });
+  const verifiedSubCounts = () => portalMetrics().verifiedSubCounts;
 
   const paginate = (
     list: BeneficiaryRecord[],

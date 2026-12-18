@@ -1,45 +1,58 @@
-import { Show, createMemo, onCleanup, onMount, type JSX } from "solid-js";
+import { Show, Suspense, createMemo, lazy, onCleanup, onMount, type JSX } from "solid-js";
 import { AuthGate } from "@features/auth-gate";
-import { BeneficiaryListsView } from "@features/beneficiary-lists";
 import { DashboardView, SyncStatusBanner } from "@features/dashboard";
-import {
-  downloadAwaasJsonSampleCsv,
-  downloadSampleCsv,
-  exportAwaasJsonCsv,
-  exportExcelReport,
-  exportRejectionProformaExcel,
-  exportSanctionProformaExcel,
-  handleExcelImportFile,
-  handleJobCardDirectoryFile,
-  handleJobCardIdExcelFile,
-} from "@features/excel-tools";
-import { JobCardTableView } from "@features/job-card-table";
-import {
-  DedupeModal,
-  FirebaseSetupModal,
-  MasterSetupModal,
-  ShareMobileModal,
-} from "@features/master-setup";
 import { PortalFilters } from "@features/portal-filters";
 import { PortalHeader } from "@features/portal-header";
-import {
-  SanctionDetailsModal,
-  pdfGenerating,
-  preloadPdfEngine,
-  printA4Report,
-  printAwasRejectionProforma,
-  printAwasSanctionProforma,
-  printThreePageDrdaForm,
-} from "@features/sanction-proforma";
+import { pdfGenerating } from "@features/sanction-proforma/pdf-state";
 import {
   bootstrapPortal,
-  filteredRecords,
+  portalMetrics,
   portalState,
   printHtml,
   setPortalState,
+  warmSummaryCache,
 } from "@shared/db";
-import type { MainTab } from "@shared/lib";
+import type { BeneficiaryRecord, MainTab } from "@shared/lib";
 import { ToastContainer } from "@shared/ui";
+
+const LazyBeneficiaryListsView = lazy(() =>
+  import("@features/beneficiary-lists/BeneficiaryListsView").then((m) => ({
+    default: m.BeneficiaryListsView,
+  })),
+);
+const LazyJobCardTableView = lazy(() =>
+  import("@features/job-card-table/JobCardTableView").then((m) => ({
+    default: m.JobCardTableView,
+  })),
+);
+const LazyMasterSetupModal = lazy(() =>
+  import("@features/master-setup/MasterSetupModal").then((m) => ({
+    default: m.MasterSetupModal,
+  })),
+);
+const LazyFirebaseSetupModal = lazy(() =>
+  import("@features/master-setup/FirebaseSetupModal").then((m) => ({
+    default: m.FirebaseSetupModal,
+  })),
+);
+const LazyDedupeModal = lazy(() =>
+  import("@features/master-setup/DedupeModal").then((m) => ({
+    default: m.DedupeModal,
+  })),
+);
+const LazyShareMobileModal = lazy(() =>
+  import("@features/master-setup/ShareMobileModal").then((m) => ({
+    default: m.ShareMobileModal,
+  })),
+);
+const LazySanctionDetailsModal = lazy(() =>
+  import("@features/sanction-proforma/SanctionDetailsModal").then((m) => ({
+    default: m.SanctionDetailsModal,
+  })),
+);
+
+const loadPrint = () => import("@features/sanction-proforma/print-generators");
+const loadExcel = () => import("@features/excel-tools/excel-operations");
 
 export default function HomePage(): JSX.Element {
   let importExcelRef: HTMLInputElement | undefined;
@@ -49,33 +62,31 @@ export default function HomePage(): JSX.Element {
   bootstrapPortal();
 
   onMount(() => {
-    const warmTimer = window.setTimeout(() => {
-      void preloadPdfEngine();
-    }, 1200);
-    onCleanup(() => window.clearTimeout(warmTimer));
+    // Prefetch only lightweight tab JS chunks during idle time; heavy PDF WASM & XLSX stay strictly on-demand
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const prefetchTabs = () => {
+      if (!portalState.auth) return;
+      void import("@features/beneficiary-lists/BeneficiaryListsView");
+      void import("@features/job-card-table/JobCardTableView");
+    };
+    if (typeof w.requestIdleCallback === "function") {
+      const idleId = w.requestIdleCallback(prefetchTabs, { timeout: 1500 });
+      onCleanup(() => w.cancelIdleCallback?.(idleId));
+    } else {
+      const timer = window.setTimeout(prefetchTabs, 900);
+      onCleanup(() => window.clearTimeout(timer));
+    }
   });
 
   const tabCounts = createMemo(() => {
-    const list = filteredRecords();
-    let pending = 0;
-    let verified = 0;
-    let hold = 0;
-    let drda = 0;
-    let sanctioned = 0;
-
-    for (const r of list) {
-      if (r.districtSanctioned) sanctioned++;
-      if (r.sentToDrda) {
-        drda++;
-      } else if (r.holdFromDrda) {
-        hold++;
-      } else if (r.status === "pending") {
-        pending++;
-      } else {
-        verified++;
-      }
+    if (portalState.records.length === 0) {
+      const warm = warmSummaryCache();
+      if (warm) return warm.tabCounts;
     }
-    return { pending, verified, hold, drda, sanctioned };
+    return portalMetrics().tabCounts;
   });
 
   const tabClass = (tab: MainTab) => {
@@ -87,6 +98,20 @@ export default function HomePage(): JSX.Element {
     return "bg-emerald-900 text-white shadow-sm";
   };
 
+  const runPrintSanction = (
+    rec: BeneficiaryRecord | null,
+    onlyNew?: boolean,
+    selectedOnly?: boolean,
+  ) => void loadPrint().then((m) => m.printAwasSanctionProforma(rec, onlyNew, selectedOnly));
+
+  const runPrintRejection = (onlyNew?: boolean, selectedOnly?: boolean) =>
+    void loadPrint().then((m) => m.printAwasRejectionProforma(onlyNew, selectedOnly));
+
+  const runPrintA4 = () => void loadPrint().then((m) => m.printA4Report());
+
+  const runPrintThreePage = (recId: string) =>
+    void loadPrint().then((m) => m.printThreePageDrdaForm(recId));
+
   return (
     <>
       <ToastContainer />
@@ -95,22 +120,30 @@ export default function HomePage(): JSX.Element {
         <div class="flex min-h-svh flex-col overflow-x-clip">
           <PortalHeader
             onPrintSanctionProforma={(opts) =>
-              printAwasSanctionProforma(null, Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly))
+              runPrintSanction(null, Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly))
             }
             onExportSanctionExcel={(opts) =>
-              exportSanctionProformaExcel(Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly))
+              void loadExcel().then((m) =>
+                m.exportSanctionProformaExcel(Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly)),
+              )
             }
             onPrintRejectionProforma={(opts) =>
-              printAwasRejectionProforma(Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly))
+              runPrintRejection(Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly))
             }
             onExportRejectionExcel={(opts) =>
-              exportRejectionProformaExcel(Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly))
+              void loadExcel().then((m) =>
+                m.exportRejectionProformaExcel(Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly)),
+              )
             }
-            onPrintA4Report={printA4Report}
-            onExportFullExcel={exportExcelReport}
-            onExportAwaasCsv={(selOnly) => exportAwaasJsonCsv(Boolean(selOnly))}
-            onDownloadAwaasSample={downloadAwaasJsonSampleCsv}
-            onDownloadSampleCsv={downloadSampleCsv}
+            onPrintA4Report={runPrintA4}
+            onExportFullExcel={() => void loadExcel().then((m) => m.exportExcelReport())}
+            onExportAwaasCsv={(selOnly) =>
+              void loadExcel().then((m) => m.exportAwaasJsonCsv(Boolean(selOnly)))
+            }
+            onDownloadAwaasSample={() =>
+              void loadExcel().then((m) => m.downloadAwaasJsonSampleCsv())
+            }
+            onDownloadSampleCsv={() => void loadExcel().then((m) => m.downloadSampleCsv())}
             onTriggerImportExcel={() => importExcelRef?.click()}
             onTriggerJcIdExcel={() => jcIdExcelRef?.click()}
           />
@@ -121,20 +154,28 @@ export default function HomePage(): JSX.Element {
             <PortalFilters
               pdfBusy={pdfGenerating()}
               onPrintSanctionProforma={(opts) =>
-                printAwasSanctionProforma(null, Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly))
+                runPrintSanction(null, Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly))
               }
               onExportSanctionExcel={(opts) =>
-                exportSanctionProformaExcel(Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly))
+                void loadExcel().then((m) =>
+                  m.exportSanctionProformaExcel(Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly)),
+                )
               }
               onPrintRejectionProforma={(opts) =>
-                printAwasRejectionProforma(Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly))
+                runPrintRejection(Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly))
               }
               onExportRejectionExcel={(opts) =>
-                exportRejectionProformaExcel(Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly))
+                void loadExcel().then((m) =>
+                  m.exportRejectionProformaExcel(Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly)),
+                )
               }
-              onExportFullExcel={exportExcelReport}
-              onExportAwaasCsv={(selOnly) => exportAwaasJsonCsv(Boolean(selOnly))}
-              onDownloadAwaasSample={downloadAwaasJsonSampleCsv}
+              onExportFullExcel={() => void loadExcel().then((m) => m.exportExcelReport())}
+              onExportAwaasCsv={(selOnly) =>
+                void loadExcel().then((m) => m.exportAwaasJsonCsv(Boolean(selOnly)))
+              }
+              onDownloadAwaasSample={() =>
+                void loadExcel().then((m) => m.downloadAwaasJsonSampleCsv())
+              }
             />
 
             <nav class="grid grid-cols-2 gap-1.5 rounded-3xl border border-stone-200 bg-white p-2 shadow-sm sm:grid-cols-4 lg:flex lg:flex-nowrap lg:items-stretch lg:gap-1">
@@ -224,14 +265,18 @@ export default function HomePage(): JSX.Element {
                 portalState.activeTab === "sanctioned"
               }
             >
-              <BeneficiaryListsView
-                pdfBusy={pdfGenerating()}
-                onPrintThreePageForm={printThreePageDrdaForm}
-              />
+              <Suspense>
+                <LazyBeneficiaryListsView
+                  pdfBusy={pdfGenerating()}
+                  onPrintThreePageForm={runPrintThreePage}
+                />
+              </Suspense>
             </Show>
 
             <Show when={portalState.activeTab === "jctable"}>
-              <JobCardTableView onTriggerJcDirectory={() => jcDirRef?.click()} />
+              <Suspense>
+                <LazyJobCardTableView onTriggerJcDirectory={() => jcDirRef?.click()} />
+              </Suspense>
             </Show>
           </main>
         </div>
@@ -242,8 +287,9 @@ export default function HomePage(): JSX.Element {
           accept=".xlsx,.xls,.csv,.json,.html,.htm"
           class="hidden"
           onChange={(e) => {
-            void handleExcelImportFile(e.currentTarget.files?.[0]);
+            const file = e.currentTarget.files?.[0];
             e.currentTarget.value = "";
+            if (file) void loadExcel().then((m) => m.handleExcelImportFile(file));
           }}
         />
         <input
@@ -252,8 +298,9 @@ export default function HomePage(): JSX.Element {
           accept=".xlsx,.xls,.csv"
           class="hidden"
           onChange={(e) => {
-            void handleJobCardIdExcelFile(e.currentTarget.files?.[0]);
+            const file = e.currentTarget.files?.[0];
             e.currentTarget.value = "";
+            if (file) void loadExcel().then((m) => m.handleJobCardIdExcelFile(file));
           }}
         />
         <input
@@ -262,18 +309,39 @@ export default function HomePage(): JSX.Element {
           accept=".html,.htm,.xlsx,.xls,.csv"
           class="hidden"
           onChange={(e) => {
-            void handleJobCardDirectoryFile(e.currentTarget.files?.[0]);
+            const file = e.currentTarget.files?.[0];
             e.currentTarget.value = "";
+            if (file) void loadExcel().then((m) => m.handleJobCardDirectoryFile(file));
           }}
         />
 
-        <MasterSetupModal />
-        <FirebaseSetupModal />
-        <DedupeModal />
-        <SanctionDetailsModal
-          onPrintSingleSanction={(rec) => printAwasSanctionProforma(rec, false, false)}
-        />
-        <ShareMobileModal />
+        <Show when={portalState.setupModalOpen}>
+          <Suspense>
+            <LazyMasterSetupModal />
+          </Suspense>
+        </Show>
+        <Show when={portalState.firebaseModalOpen}>
+          <Suspense>
+            <LazyFirebaseSetupModal />
+          </Suspense>
+        </Show>
+        <Show when={portalState.dedupeModalOpen}>
+          <Suspense>
+            <LazyDedupeModal />
+          </Suspense>
+        </Show>
+        <Show when={portalState.sanctionModal.open}>
+          <Suspense>
+            <LazySanctionDetailsModal
+              onPrintSingleSanction={(rec) => runPrintSanction(rec, false, false)}
+            />
+          </Suspense>
+        </Show>
+        <Show when={portalState.shareMobileModalOpen}>
+          <Suspense>
+            <LazyShareMobileModal />
+          </Suspense>
+        </Show>
 
         <Show when={portalState.syncOverlay.open}>
           <div class="no-print fixed inset-0 z-[70] flex items-center justify-center bg-stone-900/70 p-4 backdrop-blur-sm">

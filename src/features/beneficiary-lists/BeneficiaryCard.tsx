@@ -67,14 +67,32 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
   const [dropdownQuery, setDropdownQuery] = createSignal(r().name || "");
   let jcBoxRef: HTMLDivElement | undefined;
 
-  createEffect(() => {
-    setDraftRemarks(r().remarks || "");
-  });
+  let prevRecId = r().id;
+  let prevRemarks = r().remarks || "";
+  let prevJobCard = r().jobCard || "";
 
   createEffect(() => {
     const rec = r();
-    setJcInput(hasActualJobCard(rec.jobCard) ? rec.jobCard : prefObj().prefix);
-    setDropdownQuery(rec.name || "");
+    const nextRem = rec.remarks || "";
+    const nextJc = rec.jobCard || "";
+    if (rec.id !== prevRecId) {
+      prevRecId = rec.id;
+      prevRemarks = nextRem;
+      prevJobCard = nextJc;
+      setDraftRemarks(nextRem);
+      setJcInput(hasActualJobCard(nextJc) ? nextJc : prefObj().prefix);
+      setDropdownQuery(rec.name || "");
+      return;
+    }
+    if (nextRem !== prevRemarks) {
+      prevRemarks = nextRem;
+      setDraftRemarks(nextRem);
+    }
+    if (nextJc !== prevJobCard) {
+      prevJobCard = nextJc;
+      setJcInput(hasActualJobCard(nextJc) ? nextJc : prefObj().prefix);
+      setDropdownQuery(rec.name || "");
+    }
   });
 
   onMount(() => {
