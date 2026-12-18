@@ -42,6 +42,7 @@ import {
 } from "@shared/db";
 import {
   REASON_PRESETS,
+  getBeneficiaryStageInfo,
   getJobCardSuggestionsForRecord,
   getVillagePrefix,
   hasActualJobCard,
@@ -52,8 +53,50 @@ import {
   normKey,
   validateJobCardCode,
   type BeneficiaryRecord,
+  type BeneficiaryStageTone,
 } from "@shared/lib";
 import { ActivityHistoryBox } from "./ActivityHistoryBox";
+
+const CARD_TONE_CLASSES: Record<
+  BeneficiaryStageTone,
+  { card: string; stageBox: string; stageBadge: string }
+> = {
+  emerald: {
+    card: "border-emerald-300 border-l-emerald-600 bg-emerald-50/70 hover:border-emerald-400",
+    stageBox: "border-emerald-300 bg-white/95 text-emerald-950",
+    stageBadge: "bg-emerald-700 text-white",
+  },
+  purple: {
+    card: "border-purple-300 border-l-purple-600 bg-purple-50/75 hover:border-purple-400",
+    stageBox: "border-purple-300 bg-white/95 text-purple-950",
+    stageBadge: "bg-purple-700 text-white",
+  },
+  orange: {
+    card: "border-orange-300 border-l-orange-500 bg-orange-50/75 hover:border-orange-400",
+    stageBox: "border-orange-300 bg-white/95 text-orange-950",
+    stageBadge: "bg-orange-600 text-white",
+  },
+  sky: {
+    card: "border-sky-300 border-l-sky-600 bg-sky-50/75 hover:border-sky-400",
+    stageBox: "border-sky-300 bg-white/95 text-sky-950",
+    stageBadge: "bg-sky-700 text-white",
+  },
+  amber: {
+    card: "border-amber-300 border-l-amber-500 bg-amber-50/65 hover:border-amber-400",
+    stageBox: "border-amber-300 bg-white/95 text-amber-950",
+    stageBadge: "bg-amber-600 text-white",
+  },
+  rose: {
+    card: "border-rose-300 border-l-rose-600 bg-rose-50/65 hover:border-rose-400",
+    stageBox: "border-rose-300 bg-white/95 text-rose-950",
+    stageBadge: "bg-rose-700 text-white",
+  },
+  indigo: {
+    card: "border-indigo-300 border-l-indigo-600 bg-indigo-50/65 hover:border-indigo-400",
+    stageBox: "border-indigo-300 bg-white/95 text-indigo-950",
+    stageBadge: "bg-indigo-700 text-white",
+  },
+};
 
 export interface BeneficiaryCardProps {
   record: BeneficiaryRecord;
@@ -163,6 +206,8 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
   const isCheckedRejection = () => portalState.selectedRejectionIds.includes(r().id);
 
   const grStatusUp = () => normKey(r().greenRedStatus);
+  const stage = createMemo(() => getBeneficiaryStageInfo(r()));
+  const toneStyles = () => CARD_TONE_CLASSES[stage().tone];
 
   const checklistPairs = createMemo(() =>
     [
@@ -186,9 +231,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
 
   return (
     <article
-      class={`rounded-2xl border p-4 shadow-sm transition hover:border-stone-300 ${
-        r().sentToDrda ? "border-purple-200 bg-purple-50/20" : "border-stone-200 bg-white"
-      }`}
+      class={`rounded-2xl border-2 border-l-[5px] p-4 shadow-sm transition ${toneStyles().card}`}
     >
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0 flex-1 space-y-1">
@@ -446,16 +489,6 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                     </Show>
                   </Show>
                 </Show>
-                <Show when={props.isNoKhataContext && isMaster() && !r().districtSanctioned}>
-                  <button
-                    type="button"
-                    onClick={() => setDistrictSanctionFlag([r().id], true)}
-                    class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-800"
-                  >
-                    <Landmark size={13} class="shrink-0" aria-hidden="true" />
-                    <span>जिला स्वीकृत मार्क करें</span>
-                  </button>
-                </Show>
                 <Show when={!r().sentToDrda}>
                   <button
                     type="button"
@@ -503,48 +536,82 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                 <PlaneTakeoff size={13} class="shrink-0" aria-hidden="true" />
                 <span>पलायन</span>
               </button>
-              <Show when={props.isNoKhataContext}>
-                <button
-                  type="button"
-                  onClick={() => void sendRecordsToDrda([r()])}
-                  class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-purple-700 px-3 text-xs font-extrabold text-white shadow-xs transition hover:bg-purple-800"
-                >
-                  <Send size={13} class="shrink-0" aria-hidden="true" />
-                  <span>Sent to DRDA</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => holdRecordFromDrda(r().id)}
-                  class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-orange-300 bg-orange-50 px-3 text-xs font-extrabold text-orange-900 transition hover:bg-orange-200"
-                >
-                  <CirclePause size={13} class="shrink-0" aria-hidden="true" />
-                  <span>Hold करें</span>
-                </button>
-                <Show when={isMaster()}>
-                  <button
-                    type="button"
-                    onClick={() => setDistrictSanctionFlag([r().id], true)}
-                    class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-800"
-                  >
-                    <Landmark size={13} class="shrink-0" aria-hidden="true" />
-                    <span>जिला स्वीकृत मार्क करें</span>
-                  </button>
-                </Show>
-              </Show>
             </div>
           </Show>
         </Show>
       </div>
+
+      <Show when={props.isNoKhataContext || stage().showKhataStageBanner}>
+        <div
+          class={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] shadow-2xs ${toneStyles().stageBox}`}
+        >
+          <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+            <span class="rounded-md border border-sky-300 bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold text-sky-950">
+              बिना खाता/खेसरा एंट्री
+            </span>
+            <span class="font-extrabold text-stone-700">वर्तमान स्टेज:</span>
+            <span
+              class={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${toneStyles().stageBadge}`}
+            >
+              <span>{stage().label}</span>
+            </span>
+            <Show when={stage().detail}>
+              <span class="min-w-0 break-words text-[11px] font-semibold text-stone-700">
+                ({stage().detail})
+              </span>
+            </Show>
+          </div>
+          <div class="flex flex-wrap items-center gap-1 text-[10px] font-extrabold">
+            <span
+              class={`rounded-md px-1.5 py-0.5 ${
+                stage().key === "pending"
+                  ? "bg-amber-200 text-amber-950 ring-1 ring-amber-400"
+                  : "bg-emerald-100 text-emerald-900"
+              }`}
+            >
+              {stage().key === "pending" ? "1. लंबित" : "1. योग्य ✓"}
+            </span>
+            <span aria-hidden="true" class="text-stone-400">
+              →
+            </span>
+            <span
+              class={`rounded-md px-1.5 py-0.5 ${
+                stage().key === "hold"
+                  ? "bg-orange-200 text-orange-950 ring-1 ring-orange-400"
+                  : stage().key === "drda"
+                    ? "bg-purple-200 text-purple-950 ring-1 ring-purple-400"
+                    : stage().key === "sanctioned"
+                      ? "bg-emerald-100 text-emerald-900"
+                      : "bg-stone-100 text-stone-500"
+              }`}
+            >
+              {stage().key === "hold" ? "2. Hold ⏸" : "2. DRDA"}
+            </span>
+            <span aria-hidden="true" class="text-stone-400">
+              →
+            </span>
+            <span
+              class={`rounded-md px-1.5 py-0.5 ${
+                stage().key === "sanctioned"
+                  ? "bg-emerald-700 text-white"
+                  : "bg-stone-100 text-stone-500"
+              }`}
+            >
+              3. जिला स्वीकृत
+            </span>
+          </div>
+        </div>
+      </Show>
 
       <div class="mt-3 space-y-2.5">
         <Show when={r().eligSanctionNote || checklistPairs().length > 0}>
           <div
             class={`rounded-xl border px-3 py-2 text-[11px] ${
               grStatusUp() === "GREEN"
-                ? "border-emerald-200 bg-emerald-50/40"
+                ? "border-emerald-300 bg-white/95"
                 : grStatusUp() === "RED"
-                  ? "border-rose-200 bg-rose-50/40"
-                  : "border-stone-200 bg-stone-50"
+                  ? "border-rose-300 bg-white/95"
+                  : "border-stone-200 bg-white/95"
             }`}
           >
             <Show when={r().eligSanctionNote}>
@@ -582,7 +649,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
           when={!readOnly()}
           fallback={
             <Show when={r().remarks}>
-              <div class="rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-700">
+              <div class="rounded-xl border border-stone-200 bg-white/95 px-3 py-2 text-xs text-stone-700">
                 <strong>टिप्पणी:</strong> {r().remarks}
               </div>
             </Show>
@@ -591,7 +658,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
           <Show
             when={isPending()}
             fallback={
-              <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-700">
+              <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-white/95 px-3 py-2 text-xs text-stone-700">
                 <div>
                   <strong>कारण / टिप्पणी:</strong> {r().remarks || "-"}
                   <Show when={r().verifiedDate}>
@@ -616,7 +683,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                 value={draftRemarks()}
                 onInput={(e) => setDraftRemarks(e.currentTarget.value)}
                 placeholder="सत्यापन कारण या टिप्पणी दर्ज करें..."
-                class="min-h-9 w-full rounded-xl border border-stone-200 bg-stone-50 px-3 text-xs font-medium text-stone-900 focus:border-emerald-700 focus:bg-white focus:outline-none"
+                class="min-h-9 w-full rounded-xl border border-stone-300 bg-white px-3 text-xs font-medium text-stone-900 focus:border-emerald-700 focus:outline-none"
               />
               <div class="flex flex-wrap gap-1.5">
                 <For each={REASON_PRESETS}>
@@ -639,8 +706,8 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
           <div
             class={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] text-stone-800 ${
               isCheckedRejection()
-                ? "border-rose-500 bg-rose-100/70"
-                : "border-rose-200 bg-rose-50/60"
+                ? "border-rose-500 bg-rose-100/90"
+                : "border-rose-300 bg-white/95"
             }`}
           >
             <div class="flex flex-wrap items-center gap-1.5">
@@ -691,10 +758,10 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
           <div
             class={`space-y-2 rounded-xl border px-3 py-2 text-[11px] text-stone-800 ${
               isCheckedSanction()
-                ? "border-emerald-500 bg-emerald-100/70"
+                ? "border-emerald-500 bg-emerald-100/90"
                 : props.isNoKhataContext
-                  ? "border-sky-300 bg-sky-50/70"
-                  : "border-emerald-200 bg-emerald-50/60"
+                  ? "border-sky-300 bg-white/95"
+                  : "border-emerald-300 bg-white/95"
             }`}
           >
             <div class="flex flex-wrap items-center justify-between gap-2">

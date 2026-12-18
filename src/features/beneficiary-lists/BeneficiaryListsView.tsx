@@ -27,6 +27,7 @@ import {
   PAGE_SIZE_CARDS,
   filterNoKhataBySubfilter,
   filterVerifiedBySubfilter,
+  hasKhataKhesraValue,
   isMasterUser,
   isSuperMasterUser,
   todayFormatted,
@@ -111,17 +112,6 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
     const sel = new Set(portalState.selectedSanctionIds);
     const targets = noKhataFiltered().filter((r) => sel.has(r.id));
     void sendRecordsToDrda(targets);
-  };
-
-  const markNoKhataSelectedAsSanctioned = () => {
-    const sel = new Set(portalState.selectedSanctionIds);
-    const ids = noKhataFiltered()
-      .filter((r) => sel.has(r.id))
-      .map((r) => r.id);
-    if (ids.length > 0) {
-      setDistrictSanctionFlag(ids, true);
-      setSelectionIds("selectedSanctionIds", []);
-    }
   };
 
   const noKhataSubfilterTabs: Array<{
@@ -437,10 +427,10 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-white px-4 py-2.5 text-xs">
             <div class="text-[11px] font-semibold text-sky-900">
               बिना खाता/खेसरा वाले लाभुक <strong>योग्य</strong> सूची में नहीं दिखते — वे यहाँ रहते
-              हैं। आप यहीं से सीधे <strong>Sent to DRDA</strong>, <strong>Hold</strong> या{" "}
-              <strong>जिला स्वीकृत</strong> कर सकते हैं (DRDA/Hold में जाने पर भी बिना खाता वाले
-              काउंट में दिखेंगे)। खाता/खेसरा सेव करते ही वे इस सूची से स्वतः हटकर{" "}
-              <strong>योग्य</strong> में चले जाएंगे।
+              हैं। आप यहीं से सीधे <strong>Sent to DRDA</strong> या <strong>Hold</strong> कर सकते हैं
+              (DRDA/Hold में जाने पर भी बिना खाता वाले काउंट व उनकी वर्तमान स्टेज यहाँ दिखेगी; जिला
+              स्वीकृति केवल <strong>Sent to DRDA</strong> सूची से होगी)। खाता/खेसरा सेव करते ही वे
+              इस सूची से स्वतः हटकर <strong>योग्य</strong> में चले जाएंगे।
             </div>
             <div class="tabular-metrics flex flex-wrap items-center gap-2 font-extrabold text-sky-950">
               <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] text-emerald-950">
@@ -486,16 +476,6 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                 <CirclePause size={12} class="shrink-0" aria-hidden="true" />
                 <span>चयनित को Hold में भेजें</span>
               </button>
-              <Show when={isMaster()}>
-                <button
-                  type="button"
-                  onClick={markNoKhataSelectedAsSanctioned}
-                  class="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1 text-[11px] font-extrabold text-white shadow-xs hover:bg-emerald-800"
-                >
-                  <Landmark size={12} class="shrink-0" aria-hidden="true" />
-                  <span>चयनित को जिला स्वीकृत मार्क करें</span>
-                </button>
-              </Show>
               <button
                 type="button"
                 onClick={() => void returnSelectedToPending()}
@@ -833,7 +813,7 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
             <div class="space-y-3">
               <For each={sanctionedPage().items}>
                 {(r, idx) => (
-                  <article class="rounded-2xl border border-emerald-400 bg-emerald-50/60 p-4 shadow-sm">
+                  <article class="rounded-2xl border-2 border-emerald-400 border-l-[5px] border-l-emerald-600 bg-emerald-50/75 p-4 shadow-sm">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                       <div class="flex min-w-0 flex-wrap items-center gap-2">
                         <Show when={isMaster()}>
@@ -863,6 +843,11 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                           <Landmark size={11} class="shrink-0" aria-hidden="true" />
                           <span>जिला स्वीकृत</span>
                         </span>
+                        <Show when={!hasKhataKhesraValue(r.khataKhesra)}>
+                          <span class="inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-100 px-2.5 py-0.5 text-[11px] font-extrabold text-sky-950">
+                            <span>बिना खाता/खेसरा • स्टेज: जिला से स्वीकृत</span>
+                          </span>
+                        </Show>
                       </div>
                       <Show when={isMaster()}>
                         <button

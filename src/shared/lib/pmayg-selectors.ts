@@ -467,6 +467,120 @@ export function isWithoutKhataKhesra(r: BeneficiaryRecord): boolean {
   return !hasKhataKhesraValue(r.khataKhesra);
 }
 
+export type BeneficiaryStageTone =
+  | "emerald"
+  | "purple"
+  | "orange"
+  | "sky"
+  | "amber"
+  | "rose"
+  | "indigo";
+
+export interface BeneficiaryStageInfo {
+  key:
+    | "sanctioned"
+    | "drda"
+    | "hold"
+    | "eligible_no_khata"
+    | "eligible"
+    | "ineligible"
+    | "migrated"
+    | "pending";
+  label: string;
+  detail: string;
+  tone: BeneficiaryStageTone;
+  missingKhata: boolean;
+  showKhataStageBanner: boolean;
+}
+
+/** Determine the current workflow stage and whether a khata-less entry stage banner should be shown. */
+export function getBeneficiaryStageInfo(r: BeneficiaryRecord): BeneficiaryStageInfo {
+  const missingKhata = !hasKhataKhesraValue(r.khataKhesra);
+  const hasActionableOrFilledEntry =
+    missingKhata &&
+    (r.status === "eligible" ||
+      Boolean(r.districtSanctioned) ||
+      Boolean(r.sentToDrda) ||
+      Boolean(r.holdFromDrda) ||
+      hasVivaraniDetails(r));
+
+  if (r.districtSanctioned) {
+    return {
+      key: "sanctioned",
+      label: "जिला से स्वीकृत",
+      detail: "",
+      tone: "emerald",
+      missingKhata,
+      showKhataStageBanner: missingKhata,
+    };
+  }
+  if (r.sentToDrda) {
+    return {
+      key: "drda",
+      label: "Sent to DRDA",
+      detail: r.drdaSentDate ? `प्रेषित तिथि: ${r.drdaSentDate}` : "DRDA स्तर पर लंबित",
+      tone: "purple",
+      missingKhata,
+      showKhataStageBanner: missingKhata,
+    };
+  }
+  if (r.holdFromDrda) {
+    const detail = [r.holdDate ? `तिथि: ${r.holdDate}` : "", r.holdReason || ""]
+      .filter(Boolean)
+      .join(" • ");
+    return {
+      key: "hold",
+      label: "Hold / रोका गया",
+      detail,
+      tone: "orange",
+      missingKhata,
+      showKhataStageBanner: missingKhata,
+    };
+  }
+  if (r.status === "eligible") {
+    return {
+      key: missingKhata ? "eligible_no_khata" : "eligible",
+      label: missingKhata
+        ? "योग्य (खाता/खेसरा बाकी — DRDA/Hold में नहीं)"
+        : "योग्य (सत्यापित — DRDA हेतु तैयार)",
+      detail: r.verifiedDate ? `सत्यापन तिथि: ${r.verifiedDate}` : "",
+      tone: missingKhata ? "sky" : "emerald",
+      missingKhata,
+      showKhataStageBanner: missingKhata,
+    };
+  }
+  if (r.status === "ineligible") {
+    return {
+      key: "ineligible",
+      label: "अयोग्य (Ineligible)",
+      detail: r.verifiedDate ? `तिथि: ${r.verifiedDate}` : "",
+      tone: "rose",
+      missingKhata,
+      showKhataStageBanner: false,
+    };
+  }
+  if (r.status === "migrated") {
+    return {
+      key: "migrated",
+      label: "अस्थाई पलायन (Migrated)",
+      detail: r.verifiedDate ? `तिथि: ${r.verifiedDate}` : "",
+      tone: "indigo",
+      missingKhata,
+      showKhataStageBanner: false,
+    };
+  }
+  return {
+    key: "pending",
+    label: hasActionableOrFilledEntry
+      ? "लंबित (विवरणी दर्ज — सत्यापन बाकी)"
+      : "लंबित (Pending)",
+    detail: "",
+    tone: "amber",
+    missingKhata,
+    showKhataStageBanner: hasActionableOrFilledEntry,
+  };
+}
+
 export function get8PointIssuesForRecord(r: BeneficiaryRecord): string[] {
   const checks = [
     { lbl: "Geo Tagged", val: r.geoTagged },
