@@ -64,6 +64,7 @@ import {
   type FilterFacetsResult,
   type JobCardDirectoryEntry,
   type MainTab,
+  type NoKhataSubfilter,
   type PanchayatInfo,
   type PortalFilters,
   type PortalPages,
@@ -123,6 +124,7 @@ interface PortalState {
   authTab: AuthTab;
   activeTab: MainTab;
   verifiedSubfilter: VerifiedSubfilter;
+  noKhataSubfilter: NoKhataSubfilter;
   filters: PortalFilters;
   pages: PortalPages;
 
@@ -163,6 +165,7 @@ function createInitialState(): PortalState {
     authTab: "sahayak",
     activeTab: "dashboard",
     verifiedSubfilter: "all",
+    noKhataSubfilter: "all",
     filters: {
       sahayak: "ALL",
       panchayat: "ALL",
@@ -821,6 +824,7 @@ export function logoutPortal(): void {
     setPortalState("editingTableRows", []);
     setPortalState("activeTab", "dashboard");
     setPortalState("verifiedSubfilter", "all");
+    setPortalState("noKhataSubfilter", "all");
     setPortalState("setupModalOpen", false);
     setPortalState("firebaseModalOpen", false);
     setPortalState("dedupeModalOpen", false);
@@ -1899,11 +1903,16 @@ export async function sendRecordsToDrda(recordsToSend: BeneficiaryRecord[]): Pro
   if (isReadOnlyUser(portalState.auth)) return;
   const targetIds = new Set(
     recordsToSend
-      .filter((r) => r.status === "eligible" && !r.sentToDrda && !r.districtSanctioned)
+      .filter(
+        (r) =>
+          (r.status === "eligible" || r.status === "pending") &&
+          !r.sentToDrda &&
+          !r.districtSanctioned,
+      )
       .map((r) => r.id),
   );
   if (targetIds.size === 0) {
-    showToast("कृपया पहले कम से कम एक योग्य (Eligible) लाभुक चुनें", "warn");
+    showToast("कृपया पहले कम से कम एक पात्र (योग्य / लंबित) लाभुक चुनें", "warn");
     return;
   }
 
@@ -1918,6 +1927,12 @@ export async function sendRecordsToDrda(recordsToSend: BeneficiaryRecord[]): Pro
     (r) => {
       const next: BeneficiaryRecord = {
         ...r,
+        status: r.status === "pending" ? "eligible" : r.status,
+        verifiedDate: r.verifiedDate || dateStr,
+        remarks: r.remarks || "योग्य",
+        holdFromDrda: false,
+        holdReason: "",
+        holdDate: "",
         sentToDrda: true,
         drdaSentDate: dateStr,
         drdaSentBy: actor,
@@ -2039,14 +2054,14 @@ export async function holdSelectedFromDrda(): Promise<void> {
   const sel = new Set(portalState.selectedSanctionIds);
   const targets = filteredRecords().filter(
     (r) =>
-      r.status === "eligible" &&
+      (r.status === "eligible" || r.status === "pending") &&
       !r.sentToDrda &&
       !r.holdFromDrda &&
       !r.districtSanctioned &&
       sel.has(r.id),
   );
   if (targets.length === 0) {
-    showToast("कृपया पहले सत्यापित सूची में योग्य लाभुकों को टिक (☑) करें", "warn");
+    showToast("कृपया पहले Hold में भेजने के लिए लाभुकों को टिक (☑) करें", "warn");
     return;
   }
   const targetIds = new Set(targets.map((r) => r.id));
@@ -2256,6 +2271,8 @@ export function setDistrictSanctionFlag(recIds: string[], flag: boolean): void {
   const targetSet = new Set(recIds);
   const actor = getActorName(portalState.auth, portalState.sahayaks);
   const stamp = nowStamp();
+  const dateStr = todayFormatted();
+  const timeStr = nowTimeFormatted();
   const changed: BeneficiaryRecord[] = [];
 
   setPortalState(
@@ -2274,6 +2291,10 @@ export function setDistrictSanctionFlag(recIds: string[], flag: boolean): void {
         sentToDrda: flag ? true : r.sentToDrda,
         holdFromDrda: flag ? false : r.holdFromDrda,
         status: flag && r.status === "pending" ? "eligible" : r.status,
+        verifiedDate: flag ? r.verifiedDate || dateStr : r.verifiedDate,
+        remarks: flag ? r.remarks || "योग्य" : r.remarks,
+        updatedBy: actor,
+        updatedTime: timeStr,
         activityLog: logs,
       };
       changed.push(next);

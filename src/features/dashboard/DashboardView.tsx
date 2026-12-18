@@ -8,6 +8,7 @@ import {
   CloudUpload,
   Eraser,
   ExternalLink,
+  FilePenLine,
   Landmark,
   LoaderCircle,
   PlaneTakeoff,
@@ -30,6 +31,7 @@ import {
 import {
   analyzeDuplicates,
   formatPanchayatDisplay,
+  hasKhataKhesraValue,
   isSuperMasterUser,
   type BeneficiaryRecord,
   type MainTab,
@@ -213,6 +215,14 @@ export function DashboardView(): JSX.Element {
         label: "अस्थाई पलायन",
         tone: "bg-sky-100 text-sky-900",
         icon: () => <PlaneTakeoff size={11} class="shrink-0" aria-hidden="true" />,
+      };
+    }
+    if (!hasKhataKhesraValue(r.khataKhesra)) {
+      return {
+        tab: "noKhata",
+        label: "बिना खाता/खेसरा",
+        tone: "bg-sky-100 text-sky-900",
+        icon: () => <FilePenLine size={11} class="shrink-0" aria-hidden="true" />,
       };
     }
     return {

@@ -26,11 +26,13 @@ import {
 } from "@shared/db";
 import {
   PAGE_SIZE_CARDS,
+  filterNoKhataBySubfilter,
   filterVerifiedBySubfilter,
   isMasterUser,
   isSuperMasterUser,
   todayFormatted,
   type BeneficiaryRecord,
+  type NoKhataSubfilter,
   type VerifiedSubfilter,
 } from "@shared/lib";
 import { BeneficiarySearchBar, PaginationBar } from "@shared/ui";
@@ -52,18 +54,11 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
   const drdaList = () => portalMetrics().buckets.drdaList;
   const sanctionedList = () => portalMetrics().buckets.sanctionedList;
 
-  const noKhataCounts = createMemo(() => {
-    const list = noKhataList();
-    let pendingCnt = 0;
-    let eligibleCnt = 0;
-    let otherCnt = 0;
-    for (const r of list) {
-      if (r.status === "pending") pendingCnt++;
-      else if (r.status === "eligible") eligibleCnt++;
-      else otherCnt++;
-    }
-    return { pending: pendingCnt, eligible: eligibleCnt, other: otherCnt };
-  });
+  const noKhataFiltered = createMemo(() =>
+    filterNoKhataBySubfilter(noKhataList(), portalState.noKhataSubfilter),
+  );
+
+  const noKhataSubCounts = () => portalMetrics().noKhataSubCounts;
 
   const verifiedFiltered = createMemo(() =>
     filterVerifiedBySubfilter(verifiedAll(), portalState.verifiedSubfilter),
@@ -87,7 +82,7 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
 
   const pendingPage = createMemo(() => paginate(pendingList(), "pending"));
   const verifiedPage = createMemo(() => paginate(verifiedFiltered(), "verified"));
-  const noKhataPage = createMemo(() => paginate(noKhataList(), "noKhata"));
+  const noKhataPage = createMemo(() => paginate(noKhataFiltered(), "noKhata"));
   const holdPage = createMemo(() => paginate(holdList(), "hold"));
   const drdaPage = createMemo(() => paginate(drdaList(), "drda"));
   const sanctionedPage = createMemo(() => paginate(sanctionedList(), "sanctioned"));
@@ -111,6 +106,33 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
     const targets = verifiedFiltered().filter((r) => r.status === "eligible" && sel.has(r.id));
     void sendRecordsToDrda(targets);
   };
+
+  const sendNoKhataSelectedToDrda = () => {
+    const sel = new Set(portalState.selectedSanctionIds);
+    const targets = noKhataFiltered().filter((r) => sel.has(r.id));
+    void sendRecordsToDrda(targets);
+  };
+
+  const markNoKhataSelectedAsSanctioned = () => {
+    const sel = new Set(portalState.selectedSanctionIds);
+    const ids = noKhataFiltered()
+      .filter((r) => sel.has(r.id))
+      .map((r) => r.id);
+    if (ids.length > 0) {
+      setDistrictSanctionFlag(ids, true);
+      setSelectionIds("selectedSanctionIds", []);
+    }
+  };
+
+  const noKhataSubfilterTabs: Array<{
+    key: NoKhataSubfilter;
+    label: () => string;
+  }> = [
+    { key: "all", label: () => `सभी (${noKhataSubCounts().all})` },
+    { key: "eligible", label: () => `योग्य - खाता बाकी (${noKhataSubCounts().eligible})` },
+    { key: "pending", label: () => `लंबित (${noKhataSubCounts().pending})` },
+    { key: "hold_drda", label: () => `Hold / DRDA (${noKhataSubCounts().holdDrda})` },
+  ];
 
   const markDrdaSelectedAsSanctioned = () => {
     const sel = new Set(portalState.selectedSanctionIds);
@@ -386,44 +408,125 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                   <span>बिना खाता/खेसरा के (जिला से स्वीकृत को छोड़कर — खाता/खेसरा बाकी)</span>
                 </h2>
                 <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-sky-900 shadow-sm">
-                  {noKhataList().length}
+                  {noKhataFiltered().length}
                 </span>
               </div>
-              <PaginationBar
-                currentPage={noKhataPage().page}
-                totalItems={noKhataList().length}
-                pageSize={PAGE_SIZE_CARDS}
-                onPageChange={(p) => setPortalState("pages", "noKhata", p)}
-              />
+              <div class="flex flex-wrap items-center gap-1.5">
+                <For each={noKhataSubfilterTabs}>
+                  {(tab) => (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPortalState("noKhataSubfilter", tab.key);
+                        setPortalState("pages", "noKhata", 1);
+                      }}
+                      class={`inline-flex min-h-8 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-xs font-extrabold transition ${
+                        portalState.noKhataSubfilter === tab.key
+                          ? "bg-sky-800 text-white shadow-sm"
+                          : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
+                      }`}
+                    >
+                      <span>{tab.label()}</span>
+                    </button>
+                  )}
+                </For>
+              </div>
             </div>
             <BeneficiarySearchBar />
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-white px-4 py-2.5 text-xs">
             <div class="text-[11px] font-semibold text-sky-900">
-              जिला से स्वीकृत को छोड़कर जिन सभी लाभुकों का खाता/खेसरा नंबर अभी खाली है, वे यहाँ
-              दिखते हैं। खाता/खेसरा सेव करते ही लाभुक इस सूची से स्वतः हट जाएंगे।
+              बिना खाता/खेसरा वाले लाभुक <strong>योग्य</strong> सूची में नहीं दिखते — वे यहाँ रहते
+              हैं। आप यहीं से सीधे <strong>Sent to DRDA</strong>, <strong>Hold</strong> या{" "}
+              <strong>जिला स्वीकृत</strong> कर सकते हैं (DRDA/Hold में जाने पर भी बिना खाता वाले
+              काउंट में दिखेंगे)। खाता/खेसरा सेव करते ही वे इस सूची से स्वतः हटकर{" "}
+              <strong>योग्य</strong> में चले जाएंगे।
             </div>
             <div class="tabular-metrics flex flex-wrap items-center gap-2 font-extrabold text-sky-950">
-              <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] text-amber-950">
-                लंबित: {noKhataCounts().pending}
-              </span>
               <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] text-emerald-950">
-                योग्य: {noKhataCounts().eligible}
+                योग्य (खाता बाकी): {noKhataSubCounts().eligible}
               </span>
-              <Show when={noKhataCounts().other > 0}>
-                <span class="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] text-stone-800">
-                  अन्य: {noKhataCounts().other}
+              <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] text-amber-950">
+                लंबित: {noKhataSubCounts().pending}
+              </span>
+              <span class="rounded-full bg-purple-100 px-2.5 py-0.5 text-[11px] text-purple-950">
+                Hold / DRDA: {noKhataSubCounts().holdDrda}
+              </span>
+              <Show when={noKhataSubCounts().sanctionedNoKhata > 0}>
+                <span class="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] text-stone-700">
+                  जिला स्वीकृत (बिना खाता): {noKhataSubCounts().sanctionedNoKhata}
                 </span>
               </Show>
             </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-white px-4 py-2.5 text-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="inline-flex items-center gap-1.5 font-extrabold text-sky-950">
+                <SquareCheck size={14} class="shrink-0 text-sky-700" aria-hidden="true" />
+                <span>बल्क एक्शन:</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => selectAllVisible(noKhataFiltered(), "sanction")}
+                class="cursor-pointer rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1 text-[11px] font-extrabold text-sky-950 hover:bg-sky-100"
+              >
+                सभी फ़िल्टर किए चुनें
+              </button>
+              <button
+                type="button"
+                onClick={sendNoKhataSelectedToDrda}
+                class="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-purple-700 px-3 py-1 text-[11px] font-extrabold text-white shadow-xs hover:bg-purple-800"
+              >
+                <Send size={12} class="shrink-0" aria-hidden="true" />
+                <span>चयनित को Sent to DRDA भेजें</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void holdSelectedFromDrda()}
+                class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-orange-400 bg-orange-50 px-3 py-1 text-[11px] font-extrabold text-orange-950 hover:bg-orange-100"
+              >
+                <CirclePause size={12} class="shrink-0" aria-hidden="true" />
+                <span>चयनित को Hold में भेजें</span>
+              </button>
+              <Show when={isMaster()}>
+                <button
+                  type="button"
+                  onClick={markNoKhataSelectedAsSanctioned}
+                  class="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1 text-[11px] font-extrabold text-white shadow-xs hover:bg-emerald-800"
+                >
+                  <Landmark size={12} class="shrink-0" aria-hidden="true" />
+                  <span>चयनित को जिला स्वीकृत मार्क करें</span>
+                </button>
+              </Show>
+              <button
+                type="button"
+                onClick={() => void returnSelectedToPending()}
+                class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-400 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-950 hover:bg-amber-100"
+              >
+                <Undo2 size={12} class="shrink-0" aria-hidden="true" />
+                <span>चयनित को लंबित में भेजें</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectionIds("selectedSanctionIds", [])}
+                class="cursor-pointer rounded-lg border border-stone-300 bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-stone-700 hover:bg-stone-200"
+              >
+                चयन हटाएं
+              </button>
+            </div>
+            <span class="tabular-metrics font-extrabold text-sky-950">
+              चयनित:{" "}
+              {noKhataFiltered().filter((r) => portalState.selectedSanctionIds.includes(r.id)).length}
+            </span>
           </div>
 
           <Show
             when={noKhataPage().items.length > 0}
             fallback={
               <div class="rounded-2xl border border-stone-200 bg-white p-8 text-center text-xs font-bold text-stone-500">
-                बिना खाता/खेसरा वाले कोई लाभुक नहीं मिले — सभी पात्र रिकॉर्ड्स में खाता/खेसरा दर्ज है
+                इस श्रेणी में बिना खाता/खेसरा वाले कोई लाभुक नहीं मिले
               </div>
             }
           >
@@ -445,7 +548,7 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
           <div class="flex justify-center pt-2">
             <PaginationBar
               currentPage={noKhataPage().page}
-              totalItems={noKhataList().length}
+              totalItems={noKhataFiltered().length}
               pageSize={PAGE_SIZE_CARDS}
               onPageChange={(p) => setPortalState("pages", "noKhata", p)}
             />

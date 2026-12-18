@@ -217,6 +217,7 @@ export function DashboardNavCards(): JSX.Element {
       sub: () => "खाता/खेसरा बाकी →",
       isActive: () => portalState.activeTab === "noKhata",
       onClick: () => {
+        setPortalState("noKhataSubfilter", "all");
         setPortalState("pages", "noKhata", 1);
         setPortalState("activeTab", "noKhata");
       },

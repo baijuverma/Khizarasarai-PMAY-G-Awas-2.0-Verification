@@ -45,6 +45,7 @@ import {
   getJobCardSuggestionsForRecord,
   getVillagePrefix,
   hasActualJobCard,
+  hasKhataKhesraValue,
   isMasterUser,
   isReadOnlyUser,
   isSuperMasterUser,
@@ -302,7 +303,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                   <span>आधार: {r().aadhaarNo}</span>
                 </span>
               </Show>
-              <Show when={r().khataKhesra}>
+              <Show when={hasKhataKhesraValue(r().khataKhesra)}>
                 <span class="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-sky-900">
                   <Wheat size={11} class="shrink-0" aria-hidden="true" />
                   <span>खाता/खेसरा: {r().khataKhesra}</span>
@@ -380,7 +381,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                   <ClipboardList size={13} class="shrink-0" aria-hidden="true" />
                   <span>आधार / चौहद्दी विवरण</span>
                 </button>
-                <Show when={r().status === "eligible"}>
+                <Show when={r().status === "eligible" || (props.isNoKhataContext && r().holdFromDrda && !r().sentToDrda)}>
                   <Show
                     when={r().sentToDrda}
                     fallback={
@@ -407,6 +408,16 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                           </>
                         }
                       >
+                        <Show when={props.isNoKhataContext}>
+                          <button
+                            type="button"
+                            onClick={() => void sendRecordsToDrda([r()])}
+                            class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-purple-700 px-3 text-xs font-extrabold text-white shadow-xs transition hover:bg-purple-800"
+                          >
+                            <Send size={13} class="shrink-0" aria-hidden="true" />
+                            <span>Sent to DRDA</span>
+                          </button>
+                        </Show>
                         <button
                           type="button"
                           onClick={() => releaseRecordFromHold(r().id)}
@@ -422,16 +433,38 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                       <Send size={13} class="shrink-0" aria-hidden="true" />
                       <span>DRDA भेजा जा चुका</span>
                     </span>
+                    <Show when={props.isNoKhataContext && isSuper()}>
+                      <button
+                        type="button"
+                        onClick={() => rollbackRecordFromDrda(r().id)}
+                        class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400 bg-amber-50 px-3 text-xs font-extrabold text-amber-950 transition hover:bg-amber-200"
+                      >
+                        <Undo2 size={13} class="shrink-0" aria-hidden="true" />
+                        <span>DRDA से वापस लाएं</span>
+                      </button>
+                    </Show>
                   </Show>
                 </Show>
-                <button
-                  type="button"
-                  onClick={() => updateRecordStatus(r().id, "pending")}
-                  class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-extrabold text-amber-900 transition hover:bg-amber-200"
-                >
-                  <Undo2 size={13} class="shrink-0" aria-hidden="true" />
-                  <span>लंबित में भेजें</span>
-                </button>
+                <Show when={props.isNoKhataContext && isMaster() && !r().districtSanctioned}>
+                  <button
+                    type="button"
+                    onClick={() => setDistrictSanctionFlag([r().id], true)}
+                    class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-800"
+                  >
+                    <Landmark size={13} class="shrink-0" aria-hidden="true" />
+                    <span>जिला स्वीकृत मार्क करें</span>
+                  </button>
+                </Show>
+                <Show when={!r().sentToDrda}>
+                  <button
+                    type="button"
+                    onClick={() => updateRecordStatus(r().id, "pending")}
+                    class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-extrabold text-amber-900 transition hover:bg-amber-200"
+                  >
+                    <Undo2 size={13} class="shrink-0" aria-hidden="true" />
+                    <span>लंबित में भेजें</span>
+                  </button>
+                </Show>
               </div>
             }
           >
@@ -469,6 +502,34 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                 <PlaneTakeoff size={13} class="shrink-0" aria-hidden="true" />
                 <span>पलायन</span>
               </button>
+              <Show when={props.isNoKhataContext}>
+                <button
+                  type="button"
+                  onClick={() => void sendRecordsToDrda([r()])}
+                  class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-purple-700 px-3 text-xs font-extrabold text-white shadow-xs transition hover:bg-purple-800"
+                >
+                  <Send size={13} class="shrink-0" aria-hidden="true" />
+                  <span>Sent to DRDA</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => holdRecordFromDrda(r().id)}
+                  class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-orange-300 bg-orange-50 px-3 text-xs font-extrabold text-orange-900 transition hover:bg-orange-200"
+                >
+                  <CirclePause size={13} class="shrink-0" aria-hidden="true" />
+                  <span>Hold करें</span>
+                </button>
+                <Show when={isMaster()}>
+                  <button
+                    type="button"
+                    onClick={() => setDistrictSanctionFlag([r().id], true)}
+                    class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-800"
+                  >
+                    <Landmark size={13} class="shrink-0" aria-hidden="true" />
+                    <span>जिला स्वीकृत मार्क करें</span>
+                  </button>
+                </Show>
+              </Show>
             </div>
           </Show>
         </Show>
@@ -638,7 +699,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="space-y-0.5">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <Show when={r().status === "eligible"}>
+                  <Show when={r().status === "eligible" || props.isNoKhataContext}>
                     <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-emerald-400 bg-white px-2 py-0.5 text-[10px] font-extrabold text-emerald-950 shadow-2xs">
                       <input
                         type="checkbox"
@@ -707,7 +768,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                     </span>
                   </Show>
                   <Show
-                    when={r().khataKhesra}
+                    when={hasKhataKhesraValue(r().khataKhesra)}
                     fallback={
                       <span class="font-extrabold text-sky-800"> • खाता/खेसरा दर्ज नहीं</span>
                     }

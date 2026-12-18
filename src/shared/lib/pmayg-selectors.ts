@@ -15,6 +15,7 @@ import {
 import type {
   AuthSession,
   BeneficiaryRecord,
+  NoKhataSubfilter,
   PanchayatInfo,
   PortalFilters,
   SahayakConfig,
@@ -462,7 +463,7 @@ export function hasKhataKhesraValue(raw: string | null | undefined): boolean {
 }
 
 export function isWithoutKhataKhesra(r: BeneficiaryRecord): boolean {
-  if (r.districtSanctioned) return false;
+  if (r.districtSanctioned || r.status === "ineligible" || r.status === "migrated") return false;
   return !hasKhataKhesraValue(r.khataKhesra);
 }
 
@@ -602,6 +603,13 @@ export interface SinglePassPortalMetrics {
     todayIneligible: number;
     migrated: number;
   };
+  noKhataSubCounts: {
+    all: number;
+    eligible: number;
+    pending: number;
+    holdDrda: number;
+    sanctionedNoKhata: number;
+  };
 }
 
 export function computeSinglePassPortalMetrics(
@@ -639,6 +647,11 @@ export function computeSinglePassPortalMetrics(
   let vTodayIneligible = 0;
   let vMigrated = 0;
 
+  let nkEligible = 0;
+  let nkPending = 0;
+  let nkHoldDrda = 0;
+  let sanctionedNoKhata = 0;
+
   const pendingList: BeneficiaryRecord[] = [];
   const verifiedAll: BeneficiaryRecord[] = [];
   const noKhataList: BeneficiaryRecord[] = [];
@@ -663,16 +676,19 @@ export function computeSinglePassPortalMetrics(
   for (let i = 0; i < list.length; i++) {
     const r = list[i];
     const hasJc = hasActualJobCard(r.jobCard);
+    const hasKhata = hasKhataKhesraValue(r.khataKhesra);
     const isSanctioned = Boolean(r.districtSanctioned);
     const isSentDrdaFlag = Boolean(r.sentToDrda);
     const isPendingDrda = isSentDrdaFlag && !isSanctioned;
     const isActiveHold = Boolean(r.holdFromDrda) && !isSentDrdaFlag && !isSanctioned;
+    const isEligibleMissingKhata =
+      !isSanctioned && !isPendingDrda && !isActiveHold && r.status === "eligible" && !hasKhata;
 
     if (r.status === "pending") {
       pending++;
     } else if (r.status === "eligible") {
       eligible++;
-      if (!isPendingDrda && !isActiveHold && !isSanctioned) nonDrdaEligible++;
+      if (!isPendingDrda && !isActiveHold && !isSanctioned && hasKhata) nonDrdaEligible++;
       if (!r.sanctionExported) newSanction++;
     } else if (r.status === "ineligible") {
       ineligible++;
@@ -687,11 +703,15 @@ export function computeSinglePassPortalMetrics(
       sanctioned++;
       tabSanctioned++;
       sanctionedList.push(r);
+      if (!hasKhata) sanctionedNoKhata++;
     }
     if (hasJc) jcDone++;
     if (isWithoutKhataKhesra(r)) {
       tabNoKhata++;
       noKhataList.push(r);
+      if (isPendingDrda || isActiveHold) nkHoldDrda++;
+      else if (r.status === "pending") nkPending++;
+      else nkEligible++;
     }
 
     if (isSanctioned) {
@@ -705,6 +725,8 @@ export function computeSinglePassPortalMetrics(
     } else if (r.status === "pending") {
       tabPending++;
       pendingList.push(r);
+    } else if (isEligibleMissingKhata) {
+      // Eligible without Khata/Khesra stays out of योग्य / सत्यापित सूची and lives in बिना खाता/खेसरा के
     } else {
       tabVerified++;
       verifiedAll.push(r);
@@ -815,6 +837,13 @@ export function computeSinglePassPortalMetrics(
       todayIneligible: vTodayIneligible,
       migrated: vMigrated,
     },
+    noKhataSubCounts: {
+      all: noKhataList.length,
+      eligible: nkEligible,
+      pending: nkPending,
+      holdDrda: nkHoldDrda,
+      sanctionedNoKhata,
+    },
   };
 }
 
@@ -825,6 +854,29 @@ export function computePanchayatProgressRows(
   vbUrlResolver: (gp: string, jcHint?: string) => string,
 ): PanchayatProgressRow[] {
   return computeSinglePassPortalMetrics(list, sahayaks, masterPanchayats, vbUrlResolver).panchayatRows;
+}
+
+export function filterNoKhataBySubfilter(
+  noKhataList: BeneficiaryRecord[],
+  subfilter: NoKhataSubfilter,
+): BeneficiaryRecord[] {
+  switch (subfilter) {
+    case "eligible":
+      return noKhataList.filter(
+        (r) => r.status === "eligible" && !r.sentToDrda && !r.holdFromDrda && !r.districtSanctioned,
+      );
+    case "pending":
+      return noKhataList.filter(
+        (r) => r.status === "pending" && !r.sentToDrda && !r.holdFromDrda && !r.districtSanctioned,
+      );
+    case "hold_drda":
+      return noKhataList.filter(
+        (r) => (Boolean(r.sentToDrda) || Boolean(r.holdFromDrda)) && !r.districtSanctioned,
+      );
+    case "all":
+    default:
+      return noKhataList;
+  }
 }
 
 export function filterVerifiedBySubfilter(
