@@ -1,12 +1,13 @@
+import regularFontUrl from "@expo-google-fonts/noto-sans-devanagari/400Regular/NotoSansDevanagari_400Regular.ttf?url";
+import boldFontUrl from "@expo-google-fonts/noto-sans-devanagari/700Bold/NotoSansDevanagari_700Bold.ttf?url";
+import type { PDFDocument, PDFFont, PDFImage, PDFPage } from "pdf-lib";
 import {
   filteredRecords,
   markRejectionExported,
   markSanctionExported,
   portalState,
-  setPrintHtml,
 } from "@shared/db";
 import {
-  esc,
   formatPanchayatDisplay,
   getSahayakForPanchayat,
   getStatusHindi,
@@ -16,55 +17,320 @@ import {
   type BeneficiaryRecord,
 } from "@shared/lib";
 
-async function exportHtmlToPdfOrPrint(
-  htmlContent: string,
-  fileName: string,
-  orientation: "landscape" | "portrait",
-  wrapperWidthPx: number,
-  toastMsg: string,
-): Promise<void> {
-  setPrintHtml(htmlContent);
+const A4_LANDSCAPE: [number, number] = [841.89, 595.28];
+const A4_PORTRAIT: [number, number] = [595.28, 841.89];
 
-  try {
-    showToast(toastMsg, "info");
-    const { default: html2pdf } = await import("html2pdf.js");
-    const tempWrapper = document.createElement("div");
-    tempWrapper.style.width = `${wrapperWidthPx}px`;
-    tempWrapper.style.background = "#ffffff";
-    tempWrapper.style.margin = "0";
-    tempWrapper.style.padding = "0";
-    tempWrapper.innerHTML = htmlContent;
-    document.body.appendChild(tempWrapper);
+interface PdfFonts {
+  regular: PDFFont;
+  bold: PDFFont;
+}
 
-    await html2pdf()
-      .set({
-        margin: [4, 4, 4, 4],
-        filename: fileName,
-        image: { type: "jpeg", quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, logging: false, scrollY: 0, scrollX: 0 },
-        pagebreak: { mode: ["css", "legacy"], after: ".pdf-page-break", avoid: ["tr", ".sanction-footer"] },
-        jsPDF: { unit: "mm", format: "a4", orientation },
-      })
-      .from(tempWrapper)
-      .save()
-      .then(() => {
-        tempWrapper.remove();
-        showToast(`✅ ${fileName} ऑटो-डाउनलोड हो गया!`);
-      })
-      .catch(() => {
-        tempWrapper.remove();
-        window.print();
-      });
-  } catch {
-    setTimeout(() => window.print(), 150);
+let cachedRegularBytes: ArrayBuffer | null = null;
+let cachedBoldBytes: ArrayBuffer | null = null;
+
+async function fetchFontBytes(url: string, cache: "regular" | "bold"): Promise<ArrayBuffer> {
+  if (cache === "regular" && cachedRegularBytes) return cachedRegularBytes;
+  if (cache === "bold" && cachedBoldBytes) return cachedBoldBytes;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Font fetch failed: ${res.status}`);
+  const buf = await res.arrayBuffer();
+  if (cache === "regular") cachedRegularBytes = buf;
+  else cachedBoldBytes = buf;
+  return buf;
+}
+
+async function createPdfWithFonts(): Promise<{
+  doc: PDFDocument;
+  fonts: PdfFonts;
+  rgb: typeof import("pdf-lib").rgb;
+}> {
+  await import("regenerator-runtime/runtime.js");
+  const [{ PDFDocument, rgb }, fontkitMod, regBytes, boldBytes] = await Promise.all([
+    import("pdf-lib"),
+    import("@pdf-lib/fontkit"),
+    fetchFontBytes(regularFontUrl, "regular"),
+    fetchFontBytes(boldFontUrl, "bold"),
+  ]);
+
+  const doc = await PDFDocument.create();
+  const fontkit = (fontkitMod as unknown as { default?: unknown }).default ?? fontkitMod;
+  doc.registerFontkit(fontkit as Parameters<PDFDocument["registerFontkit"]>[0]);
+
+  const [regular, bold] = await Promise.all([
+    doc.embedFont(regBytes, { subset: false }),
+    doc.embedFont(boldBytes, { subset: false }),
+  ]);
+
+  return { doc, fonts: { regular, bold }, rgb };
+}
+
+/** Strips characters that the embedded font cannot encode (e.g. color emojis). */
+function safeText(font: PDFFont, raw: unknown): string {
+  const s = String(raw ?? "").replace(/\r?\n/g, " ").replace(/\s+/g, " ").trim();
+  if (!s) return "";
+  let out = "";
+  for (const ch of s) {
+    try {
+      font.encodeText(ch);
+      out += ch;
+    } catch {
+      // skip unsupported emoji/glyph
+    }
+  }
+  return out;
+}
+
+function wrapLines(font: PDFFont, text: string, size: number, maxWidth: number): string[] {
+  const clean = safeText(font, text);
+  if (!clean) return [""];
+  const words = clean.split(" ");
+  const lines: string[] = [];
+  let current = "";
+
+  const pushBrokenWord = (word: string) => {
+    let chunk = "";
+    for (const ch of word) {
+      const candidate = chunk + ch;
+      if (font.widthOfTextAtSize(candidate, size) <= maxWidth || !chunk) {
+        chunk = candidate;
+      } else {
+        lines.push(chunk);
+        chunk = ch;
+      }
+    }
+    if (chunk) current = chunk;
+  };
+
+  for (const w of words) {
+    const candidate = current ? `${current} ${w}` : w;
+    if (font.widthOfTextAtSize(candidate, size) <= maxWidth) {
+      current = candidate;
+    } else {
+      if (current) {
+        lines.push(current);
+        current = "";
+      }
+      if (font.widthOfTextAtSize(w, size) <= maxWidth) {
+        current = w;
+      } else {
+        pushBrokenWord(w);
+      }
+    }
+  }
+  if (current) lines.push(current);
+  return lines.length > 0 ? lines : [""];
+}
+
+function drawTextAligned(
+  page: PDFPage,
+  text: string,
+  opts: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    font: PDFFont;
+    size: number;
+    align?: "left" | "center" | "right";
+    color?: ReturnType<typeof import("pdf-lib").rgb>;
+    paddingX?: number;
+    maxLines?: number;
+  },
+): void {
+  const padX = opts.paddingX ?? 3;
+  const usableW = Math.max(8, opts.width - padX * 2);
+  let lines = wrapLines(opts.font, text, opts.size, usableW);
+  if (opts.maxLines && lines.length > opts.maxLines) {
+    lines = lines.slice(0, opts.maxLines);
+  }
+  const lineHeight = opts.size * 1.25;
+  const totalTextH = lines.length * lineHeight;
+  let startY = opts.y + (opts.height + totalTextH) / 2 - opts.size * 0.92;
+  if (startY > opts.y + opts.height - opts.size) {
+    startY = opts.y + opts.height - opts.size - 1;
+  }
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line) continue;
+    const w = opts.font.widthOfTextAtSize(line, opts.size);
+    let drawX = opts.x + padX;
+    if (opts.align === "center") {
+      drawX = opts.x + Math.max(padX, (opts.width - w) / 2);
+    } else if (opts.align === "right") {
+      drawX = opts.x + opts.width - padX - w;
+    }
+    page.drawText(line, {
+      x: drawX,
+      y: startY - i * lineHeight,
+      size: opts.size,
+      font: opts.font,
+      color: opts.color,
+    });
   }
 }
 
-export function printAwasSanctionProforma(
+function drawBoxedCell(
+  page: PDFPage,
+  rgb: typeof import("pdf-lib").rgb,
+  opts: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    text: string;
+    font: PDFFont;
+    size: number;
+    align?: "left" | "center" | "right";
+    bg?: [number, number, number];
+    borderWidth?: number;
+    paddingX?: number;
+    maxLines?: number;
+  },
+): void {
+  page.drawRectangle({
+    x: opts.x,
+    y: opts.y,
+    width: opts.width,
+    height: opts.height,
+    color: opts.bg ? rgb(opts.bg[0], opts.bg[1], opts.bg[2]) : undefined,
+    borderColor: rgb(0, 0, 0),
+    borderWidth: opts.borderWidth ?? 0.8,
+  });
+  if (opts.text) {
+    drawTextAligned(page, opts.text, {
+      x: opts.x,
+      y: opts.y,
+      width: opts.width,
+      height: opts.height,
+      font: opts.font,
+      size: opts.size,
+      align: opts.align ?? "center",
+      color: rgb(0, 0, 0),
+      paddingX: opts.paddingX,
+      maxLines: opts.maxLines,
+    });
+  }
+}
+
+async function embedSignatureDataUrl(
+  doc: PDFDocument,
+  dataUrl: string | undefined,
+): Promise<PDFImage | null> {
+  if (!dataUrl || !dataUrl.startsWith("data:image/")) return null;
+  try {
+    const base64 = dataUrl.split(",")[1];
+    if (!base64) return null;
+    const raw = atob(base64);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    if (dataUrl.includes("image/png")) return await doc.embedPng(bytes);
+    return await doc.embedJpg(bytes);
+  } catch {
+    return null;
+  }
+}
+
+function drawSignatureImage(
+  page: PDFPage,
+  img: PDFImage | null,
+  x: number,
+  y: number,
+  maxW: number,
+  maxH: number,
+  align: "left" | "center" | "right",
+): void {
+  if (!img) return;
+  const dims = img.scale(1);
+  const ratio = Math.min(maxW / dims.width, maxH / dims.height, 1);
+  const w = dims.width * ratio;
+  const h = dims.height * ratio;
+  let drawX = x;
+  if (align === "center") drawX = x + (maxW - w) / 2;
+  else if (align === "right") drawX = x + maxW - w;
+  page.drawImage(img, { x: drawX, y, width: w, height: h });
+}
+
+function downloadPdfBytes(bytes: Uint8Array, fileName: string): void {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const blob = new Blob([copy.buffer], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function drawPmaygLogoVector(
+  page: PDFPage,
+  fonts: PdfFonts,
+  rgb: typeof import("pdf-lib").rgb,
+  x: number,
+  y: number,
+): void {
+  page.drawRectangle({
+    x,
+    y,
+    width: 112,
+    height: 36,
+    color: rgb(1, 0.984, 0.92),
+    borderColor: rgb(0.84, 0.83, 0.82),
+    borderWidth: 0.8,
+  });
+  page.drawRectangle({
+    x: x + 6,
+    y: y + 7,
+    width: 18,
+    height: 15,
+    color: rgb(0.996, 0.953, 0.78),
+    borderColor: rgb(0.57, 0.25, 0.05),
+    borderWidth: 1,
+  });
+  page.drawRectangle({ x: x + 12, y: y + 7, width: 6, height: 10, color: rgb(0.08, 0.5, 0.24) });
+  page.drawLine({
+    start: { x: x + 4, y: y + 22 },
+    end: { x: x + 15, y: y + 31 },
+    thickness: 2,
+    color: rgb(0.72, 0.11, 0.11),
+  });
+  page.drawLine({
+    start: { x: x + 15, y: y + 31 },
+    end: { x: x + 26, y: y + 22 },
+    thickness: 2,
+    color: rgb(0.72, 0.11, 0.11),
+  });
+  page.drawText(safeText(fonts.bold, "प्रधान मंत्री"), {
+    x: x + 31,
+    y: y + 24,
+    size: 7.5,
+    font: fonts.bold,
+    color: rgb(0.72, 0.11, 0.11),
+  });
+  page.drawText(safeText(fonts.bold, "आवास योजना-ग्रामीण"), {
+    x: x + 31,
+    y: y + 15,
+    size: 6.8,
+    font: fonts.bold,
+    color: rgb(0.08, 0.5, 0.24),
+  });
+  page.drawText("PMAY - Gramin", {
+    x: x + 31,
+    y: y + 6,
+    size: 6.5,
+    font: fonts.bold,
+    color: rgb(0.12, 0.23, 0.54),
+  });
+}
+
+export async function printAwasSanctionProforma(
   singleRecord: BeneficiaryRecord | null = null,
   onlyNew = false,
   selectedOnly = false,
-): void {
+): Promise<void> {
   const selSet = new Set(portalState.selectedSanctionIds);
   let list = singleRecord
     ? [singleRecord]
@@ -88,14 +354,9 @@ export function printAwasSanctionProforma(
   }
 
   list = [...list].sort((a, b) => {
-    const catRank = (r: BeneficiaryRecord) => {
-      const c = normKey(r.category || "");
-      return c === "SC" || c === "ST" ? 0 : 1;
-    };
-    const ra = catRank(a);
-    const rb = catRank(b);
+    const ra = normKey(a.category) === "SC" || normKey(a.category) === "ST" ? 0 : 1;
+    const rb = normKey(b.category) === "SC" || normKey(b.category) === "ST" ? 0 : 1;
     if (ra !== rb) return ra - rb;
-
     const pa = Number(a.priorityOrder);
     const pb = Number(b.priorityOrder);
     if (!Number.isNaN(pa) && !Number.isNaN(pb) && pa > 0 && pb > 0) return pa - pb;
@@ -104,138 +365,244 @@ export function printAwasSanctionProforma(
     return 0;
   });
 
-  const gpLabel = singleRecord
-    ? formatPanchayatDisplay(singleRecord.panchayat, portalState.masterPanchayats)
-    : portalState.filters.panchayat === "ALL"
-      ? "सभी पंचायतें"
-      : formatPanchayatDisplay(portalState.filters.panchayat, portalState.masterPanchayats);
+  try {
+    showToast(`📄 ${list.length} लाभुकों का PDF तैयार हो रहा है...`, "info");
+    const { doc, fonts, rgb } = await createPdfWithFonts();
 
-  const targetGpForSig = singleRecord
-    ? singleRecord.panchayat
-    : portalState.filters.panchayat !== "ALL"
-      ? portalState.filters.panchayat
-      : list[0]?.panchayat || "";
-  const assignedSahayak = targetGpForSig
-    ? getSahayakForPanchayat(targetGpForSig, portalState.sahayaks, portalState.masterPanchayats)
-    : null;
+    const gpLabel = singleRecord
+      ? formatPanchayatDisplay(singleRecord.panchayat, portalState.masterPanchayats)
+      : portalState.filters.panchayat === "ALL"
+        ? "सभी पंचायतें"
+        : formatPanchayatDisplay(portalState.filters.panchayat, portalState.masterPanchayats);
 
-  const showSigs = Boolean(portalState.enableDigitalSignatures);
-  const showSahSig =
-    showSigs &&
-    assignedSahayak &&
-    assignedSahayak.enableSignature !== false &&
-    Boolean(assignedSahayak.signature);
-  const showSupSig =
-    showSigs &&
-    portalState.enableSupervisorSignature !== false &&
-    Boolean(portalState.supervisorSignature);
-  const showBdoSig =
-    showSigs && portalState.enableBdoSignature !== false && Boolean(portalState.bdoSignature);
+    const targetGp = singleRecord
+      ? singleRecord.panchayat
+      : portalState.filters.panchayat !== "ALL"
+        ? portalState.filters.panchayat
+        : list[0]?.panchayat || "";
+    const assignedSahayak = targetGp
+      ? getSahayakForPanchayat(targetGp, portalState.sahayaks, portalState.masterPanchayats)
+      : null;
 
-  const sahayakSigHtml = showSahSig
-    ? `<img src="${esc(assignedSahayak!.signature)}" alt="Sahayak Sign" style="max-height:42px; max-width:140px; object-fit:contain; display:block; margin-bottom:2px;" />`
-    : `<div style="height:28px;"></div>`;
-  const supervisorSigHtml = showSupSig
-    ? `<img src="${esc(portalState.supervisorSignature)}" alt="Supervisor Sign" style="max-height:42px; max-width:140px; object-fit:contain; display:inline-block; margin-bottom:2px;" />`
-    : `<div style="height:28px;"></div>`;
-  const bdoSigHtml = showBdoSig
-    ? `<img src="${esc(portalState.bdoSignature)}" alt="BDO Sign" style="max-height:38px; max-width:130px; object-fit:contain; display:block; margin-left:auto; margin-bottom:2px;" />`
-    : `<div style="height:24px;"></div>`;
+    const showSigs = Boolean(portalState.enableDigitalSignatures);
+    const sahSigImg =
+      showSigs && assignedSahayak?.enableSignature !== false
+        ? await embedSignatureDataUrl(doc, assignedSahayak?.signature)
+        : null;
+    const supSigImg =
+      showSigs && portalState.enableSupervisorSignature !== false
+        ? await embedSignatureDataUrl(doc, portalState.supervisorSignature)
+        : null;
+    const bdoSigImg =
+      showSigs && portalState.enableBdoSignature !== false
+        ? await embedSignatureDataUrl(doc, portalState.bdoSignature)
+        : null;
 
-  const ROWS_PER_PDF_PAGE = 10;
-  const pagesList: Array<{ startIdx: number; items: BeneficiaryRecord[] }> = [];
-  for (let idx = 0; idx < list.length; idx += ROWS_PER_PDF_PAGE) {
-    pagesList.push({ startIdx: idx, items: list.slice(idx, idx + ROWS_PER_PDF_PAGE) });
+    const ROWS_PER_PAGE = 10;
+    const totalPages = Math.ceil(list.length / ROWS_PER_PAGE);
+    const marginX = 20;
+    const colWidths = [24, 52, 34, 62, 74, 74, 34, 102, 64, 168, 56, 58]; // sum = 802pt
+    const headers = [
+      "क्र० सं०",
+      "पंचायत",
+      "कोटि",
+      "निबंधन संख्या",
+      "लाभुक का नाम",
+      "पिता/पति का नाम",
+      "Priority No.",
+      "जॉब कार्ड संख्या",
+      "आधार संख्या",
+      "Proposed Site की चौहदी",
+      "खाता खेसरा",
+      "अभ्युक्ति",
+    ];
+
+    for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
+      const page = doc.addPage(A4_LANDSCAPE);
+      const [pageW, pageH] = A4_LANDSCAPE;
+      const chunk = list.slice(pageIdx * ROWS_PER_PAGE, (pageIdx + 1) * ROWS_PER_PAGE);
+
+      const title =
+        "प्रधानमंत्री आवास योजना-ग्रामीण (Awas Plus 2.0) 2026-27 अंतर्गत प्रखंडो से आवास स्वीकृति हेतु प्रपत्र ।";
+      drawTextAligned(page, title, {
+        x: marginX,
+        y: pageH - 38,
+        width: pageW - marginX * 2,
+        height: 20,
+        font: fonts.bold,
+        size: 11.5,
+        align: "center",
+        color: rgb(0, 0, 0),
+      });
+
+      const rightMeta =
+        totalPages > 1
+          ? `दिनांक- ${todayFormatted()}   पृष्ठ- ${pageIdx + 1} / ${totalPages}`
+          : `दिनांक- ${todayFormatted()}`;
+      page.drawText(safeText(fonts.bold, "प्रखण्ड- खिजरसराय"), {
+        x: marginX + 2,
+        y: pageH - 52,
+        size: 9.5,
+        font: fonts.bold,
+        color: rgb(0, 0, 0),
+      });
+      const rW = fonts.bold.widthOfTextAtSize(safeText(fonts.bold, rightMeta), 9.5);
+      page.drawText(safeText(fonts.bold, rightMeta), {
+        x: pageW - marginX - rW - 2,
+        y: pageH - 52,
+        size: 9.5,
+        font: fonts.bold,
+        color: rgb(0, 0, 0),
+      });
+
+      const headerH = 26;
+      let cursorY = pageH - 58 - headerH;
+      let cursorX = marginX;
+      headers.forEach((h, cIdx) => {
+        drawBoxedCell(page, rgb, {
+          x: cursorX,
+          y: cursorY,
+          width: colWidths[cIdx],
+          height: headerH,
+          text: h,
+          font: fonts.bold,
+          size: 7.8,
+          bg: [0.95, 0.96, 0.96],
+          borderWidth: 0.9,
+        });
+        cursorX += colWidths[cIdx];
+      });
+
+      const rowH = 42;
+      chunk.forEach((r, subIdx) => {
+        const globalIdx = pageIdx * ROWS_PER_PAGE + subIdx;
+        cursorY -= rowH;
+        const rowVals = [
+          String(globalIdx + 1),
+          r.panchayat || "",
+          r.category || "",
+          r.regNo || r.id,
+          r.name || "",
+          r.father || "",
+          r.priorityOrder || "",
+          r.jobCard || "",
+          r.aadhaarNo || "",
+          "",
+          r.khataKhesra || "",
+          r.remarks || "योग्य",
+        ];
+
+        let rx = marginX;
+        rowVals.forEach((val, cIdx) => {
+          if (cIdx === 9) {
+            const subH = rowH / 4;
+            const lblW = 20;
+            const dirs: Array<[string, string]> = [
+              ["उ०-", r.chauhaddiNorth || ""],
+              ["द०-", r.chauhaddiSouth || ""],
+              ["पू०-", r.chauhaddiEast || ""],
+              ["प०-", r.chauhaddiWest || ""],
+            ];
+            dirs.forEach(([lbl, txt], dIdx) => {
+              const sy = cursorY + rowH - (dIdx + 1) * subH;
+              drawBoxedCell(page, rgb, {
+                x: rx,
+                y: sy,
+                width: lblW,
+                height: subH,
+                text: lbl,
+                font: fonts.bold,
+                size: 6.5,
+                borderWidth: 0.6,
+                paddingX: 1,
+              });
+              drawBoxedCell(page, rgb, {
+                x: rx + lblW,
+                y: sy,
+                width: colWidths[9] - lblW,
+                height: subH,
+                text: txt,
+                font: fonts.regular,
+                size: 6.5,
+                align: "left",
+                borderWidth: 0.6,
+                paddingX: 3,
+                maxLines: 1,
+              });
+            });
+          } else {
+            const isBoldCol = cIdx === 0 || cIdx === 1 || cIdx === 2 || cIdx === 4 || cIdx === 6;
+            drawBoxedCell(page, rgb, {
+              x: rx,
+              y: cursorY,
+              width: colWidths[cIdx],
+              height: rowH,
+              text: val,
+              font: isBoldCol ? fonts.bold : fonts.regular,
+              size: cIdx === 7 || cIdx === 8 ? 6.8 : 7.2,
+              borderWidth: 0.75,
+              maxLines: 3,
+            });
+          }
+          rx += colWidths[cIdx];
+        });
+      });
+
+      const sigBaseY = 22;
+      drawSignatureImage(page, sahSigImg, marginX, sigBaseY + 24, 110, 26, "left");
+      drawSignatureImage(page, supSigImg, pageW / 2 - 55, sigBaseY + 24, 110, 26, "center");
+      drawSignatureImage(page, bdoSigImg, pageW - marginX - 110, sigBaseY + 24, 110, 26, "right");
+
+      drawTextAligned(page, `ग्रामीण आवास सहायक\nपंचायत- ${gpLabel}`, {
+        x: marginX,
+        y: sigBaseY,
+        width: 220,
+        height: 22,
+        font: fonts.bold,
+        size: 8.5,
+        align: "left",
+      });
+      drawTextAligned(page, "ग्रामीण आवास पर्यवेक्षक\nखिजरसराय", {
+        x: pageW / 2 - 110,
+        y: sigBaseY,
+        width: 220,
+        height: 22,
+        font: fonts.bold,
+        size: 8.5,
+        align: "center",
+      });
+      drawTextAligned(page, "प्रखंड विकास पदाधिकारी\nखिजरसराय", {
+        x: pageW - marginX - 220,
+        y: sigBaseY,
+        width: 220,
+        height: 22,
+        font: fonts.bold,
+        size: 8.5,
+        align: "right",
+      });
+    }
+
+    const pdfBytes = await doc.save();
+    void markSanctionExported(list);
+    const safeGp = String(
+      portalState.filters.panchayat === "ALL" ? "All_GP" : portalState.filters.panchayat,
+    ).replace(/[^A-Za-z0-9_-]/g, "_");
+    const safeCat = String(
+      portalState.filters.category === "ALL" ? "All_Cat" : portalState.filters.category,
+    ).replace(/[^A-Za-z0-9_-]/g, "_");
+    const fileName = `AwasPlus2_Sanction_${onlyNew ? "New_" : ""}${safeGp}_${safeCat}_${todayFormatted()}.pdf`;
+    downloadPdfBytes(pdfBytes, fileName);
+    showToast(`✅ ${fileName} डाउनलोड हो गया!`);
+  } catch (err) {
+    console.error("Sanction PDF generation failed:", err);
+    showToast("PDF बनाने में त्रुटि आई", "error");
   }
-  const totalPdfPages = pagesList.length;
-
-  const proformaInnerHtml = pagesList
-    .map((pageObj, pageIndex) => {
-      const isLastPage = pageIndex === totalPdfPages - 1;
-      const pageCounterHtml =
-        totalPdfPages > 1
-          ? `<span style="margin-left:14px; font-weight:800;">पृष्ठ- ${pageIndex + 1} / ${totalPdfPages}</span>`
-          : "";
-
-      return `
-        <div class="${!isLastPage ? "pdf-page-break" : ""}" style="font-family:'Noto Sans Devanagari','Inter',sans-serif; color:#000; background:#fff; padding:4px 6px; box-sizing:border-box; ${!isLastPage ? "page-break-after:always; break-after:page;" : ""}">
-          <div style="text-align:center; margin-bottom:5px;">
-            <h1 style="font-size:15px; font-weight:800; margin:0 0 2px 0;">प्रधानमंत्री आवास योजना-ग्रामीण (Awas Plus 2.0) 2026-27 अंतर्गत प्रखंडो से आवास स्वीकृति हेतु प्रपत्र ।</h1>
-          </div>
-          <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:700; margin-bottom:5px; padding:0 4px;">
-            <span>प्रखण्ड- खिजरसराय</span>
-            <span>दिनांक- ${esc(todayFormatted())}${pageCounterHtml}</span>
-          </div>
-          <table style="width:100%; border-collapse:collapse; table-layout:auto; font-size:10px;">
-            <thead>
-              <tr>
-                <th style="border:1.2px solid #000; padding:3px 4px; background:#f3f4f6;">क्र०<br/>सं०</th>
-                <th style="border:1.2px solid #000; padding:3px 4px; background:#f3f4f6;">पंचायत</th>
-                <th style="border:1.2px solid #000; padding:3px 4px; background:#f3f4f6;">कोटि</th>
-                <th style="border:1.2px solid #000; padding:3px 5px; background:#f3f4f6;">निबंधन संख्या</th>
-                <th style="border:1.2px solid #000; padding:3px 5px; background:#f3f4f6;">लाभुक का नाम</th>
-                <th style="border:1.2px solid #000; padding:3px 5px; background:#f3f4f6;">पिता/पति का नाम</th>
-                <th style="border:1.2px solid #000; padding:3px 4px; background:#f3f4f6;">Priority<br/>No.</th>
-                <th style="border:1.2px solid #000; padding:3px 5px; background:#f3f4f6;">जॉब कार्ड संख्या</th>
-                <th style="border:1.2px solid #000; padding:3px 5px; background:#f3f4f6;">आधार संख्या</th>
-                <th style="border:1.2px solid #000; padding:3px 6px; background:#f3f4f6; min-width:175px;">Proposed Site की चौहदी</th>
-                <th style="border:1.2px solid #000; padding:3px 4px; background:#f3f4f6;">खाता<br/>खेसरा</th>
-                <th style="border:1.2px solid #000; padding:3px 4px; background:#f3f4f6;">अभ्युक्ति</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${pageObj.items
-                .map((r, subIdx) => {
-                  const globalIdx = pageObj.startIdx + subIdx;
-                  return `
-                    <tr style="page-break-inside:avoid; break-inside:avoid;">
-                      <td style="border:1.2px solid #000; padding:2px 3px; text-align:center; font-weight:700;">${globalIdx + 1}</td>
-                      <td style="border:1.2px solid #000; padding:2px 3px; text-align:center; font-weight:700; font-size:9px;">${esc(r.panchayat || "")}</td>
-                      <td style="border:1.2px solid #000; padding:2px 3px; text-align:center; font-weight:700; font-size:9px;">${esc(r.category || "")}</td>
-                      <td style="border:1.2px solid #000; padding:2px 3px; text-align:center; font-size:9px;">${esc(r.regNo || r.id)}</td>
-                      <td style="border:1.2px solid #000; padding:2px 4px; text-align:center; font-weight:700; font-size:9.3px;">${esc(r.name || "")}</td>
-                      <td style="border:1.2px solid #000; padding:2px 4px; text-align:center; font-size:9.3px;">${esc(r.father || "")}</td>
-                      <td style="border:1.2px solid #000; padding:2px 3px; text-align:center; font-weight:700;">${esc(r.priorityOrder || "")}</td>
-                      <td style="border:1.2px solid #000; padding:2px 4px; text-align:center; font-size:8.8px;">${esc(r.jobCard || "")}</td>
-                      <td style="border:1.2px solid #000; padding:2px 4px; text-align:center; font-size:9px;">${esc(r.aadhaarNo || "")}</td>
-                      <td style="border:1.2px solid #000; padding:0; min-width:175px;">
-                        <div style="display:flex; border-bottom:1px solid #000; min-height:12px; font-size:8.4px;"><span style="width:22px; border-right:1px solid #000; font-weight:800; text-align:center;">उ०-</span><span style="flex:1; padding:0 4px;">${esc(r.chauhaddiNorth || "")}</span></div>
-                        <div style="display:flex; border-bottom:1px solid #000; min-height:12px; font-size:8.4px;"><span style="width:22px; border-right:1px solid #000; font-weight:800; text-align:center;">द०-</span><span style="flex:1; padding:0 4px;">${esc(r.chauhaddiSouth || "")}</span></div>
-                        <div style="display:flex; border-bottom:1px solid #000; min-height:12px; font-size:8.4px;"><span style="width:22px; border-right:1px solid #000; font-weight:800; text-align:center;">पू०-</span><span style="flex:1; padding:0 4px;">${esc(r.chauhaddiEast || "")}</span></div>
-                        <div style="display:flex; min-height:12px; font-size:8.4px;"><span style="width:22px; border-right:1px solid #000; font-weight:800; text-align:center;">प०-</span><span style="flex:1; padding:0 4px;">${esc(r.chauhaddiWest || "")}</span></div>
-                      </td>
-                      <td style="border:1.2px solid #000; padding:2px 3px; text-align:center; font-size:8.8px;">${esc(r.khataKhesra || "")}</td>
-                      <td style="border:1.2px solid #000; padding:2px 3px; text-align:center; font-size:8.8px;">${esc(r.remarks || "योग्य")}</td>
-                    </tr>
-                  `;
-                })
-                .join("")}
-            </tbody>
-          </table>
-          <div class="sanction-footer" style="display:flex; justify-content:space-between; align-items:flex-end; gap:20px; margin-top:8px; padding:0 6px 2px 6px; font-size:10.5px; font-weight:800; page-break-inside:avoid;">
-            <div style="flex:1; text-align:left; line-height:1.25;">${sahayakSigHtml}<div>ग्रामीण आवास सहायक</div><div style="margin-top:1px; font-size:10px;">पंचायत- ${esc(gpLabel)}</div></div>
-            <div style="flex:1; text-align:center; line-height:1.25;">${supervisorSigHtml}<div>ग्रामीण आवास पर्यवेक्षक</div><div style="margin-top:1px; font-size:10px;">खिजरसराय</div></div>
-            <div style="flex:1; text-align:right; line-height:1.25;">${bdoSigHtml}<div>प्रखंड विकास पदाधिकारी</div><div style="margin-top:1px; font-size:10px;">खिजरसराय</div></div>
-          </div>
-        </div>
-      `;
-    })
-    .join("");
-
-  void markSanctionExported(list);
-  const safeGp = String(portalState.filters.panchayat === "ALL" ? "All_GP" : portalState.filters.panchayat).replace(/[^A-Za-z0-9_-]/g, "_");
-  const safeCat = String(portalState.filters.category === "ALL" ? "All_Cat" : portalState.filters.category).replace(/[^A-Za-z0-9_-]/g, "_");
-  const fileName = `AwasPlus2_Sanction_${onlyNew ? "New_" : ""}${safeGp}_${safeCat}_${todayFormatted()}.pdf`;
-  exportHtmlToPdfOrPrint(
-    proformaInnerHtml,
-    fileName,
-    "landscape",
-    1040,
-    `📄 ${list.length} लाभुकों का PDF ऑटो-डाउनलोड हो रहा है...`,
-  );
 }
 
-export function printAwasRejectionProforma(onlyNew = false, selectedOnly = false): void {
+export async function printAwasRejectionProforma(
+  onlyNew = false,
+  selectedOnly = false,
+): Promise<void> {
   const selSet = new Set(portalState.selectedRejectionIds);
   let list = filteredRecords().filter((r) => {
     if (r.status !== "ineligible") return false;
@@ -256,365 +623,712 @@ export function printAwasRejectionProforma(onlyNew = false, selectedOnly = false
     return;
   }
 
-  list = [...list].sort((a, b) => (Number(a.priorityOrder) || 999999) - (Number(b.priorityOrder) || 999999));
-
-  const gpLabel =
-    portalState.filters.panchayat === "ALL"
-      ? "सभी पंचायतें"
-      : formatPanchayatDisplay(portalState.filters.panchayat, portalState.masterPanchayats);
-
-  const ROWS_PER_PAGE = 14;
-  const pagesList: Array<{ startIdx: number; items: BeneficiaryRecord[] }> = [];
-  for (let i = 0; i < list.length; i += ROWS_PER_PAGE) {
-    pagesList.push({ startIdx: i, items: list.slice(i, i + ROWS_PER_PAGE) });
-  }
-
-  const html = pagesList
-    .map((p, idx) => {
-      const isLast = idx === pagesList.length - 1;
-      return `
-        <div class="${!isLast ? "pdf-page-break" : ""}" style="font-family:'Noto Sans Devanagari','Inter',sans-serif; color:#000; background:#fff; padding:6px; ${!isLast ? "page-break-after:always; break-after:page;" : ""}">
-          <div style="text-align:center; margin-bottom:5px;">
-            <h1 style="font-size:15px; font-weight:800; margin:0;">प्रधानमंत्री आवास योजना-ग्रामीण (Awas Plus 2.0) 2026-27 अंतर्गत आवास अस्वीकृति हेतु प्रपत्र ।</h1>
-          </div>
-          <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:700; margin-bottom:6px;">
-            <span>प्रखण्ड- खिजरसराय • पंचायत- ${esc(gpLabel)}</span>
-            <span>दिनांक- ${esc(todayFormatted())}${pagesList.length > 1 ? ` • पृष्ठ ${idx + 1}/${pagesList.length}` : ""}</span>
-          </div>
-          <table style="width:100%; border-collapse:collapse; font-size:10px;">
-            <thead>
-              <tr style="background:#f3f4f6;">
-                <th style="border:1.2px solid #000; padding:4px;">क्र० सं०</th>
-                <th style="border:1.2px solid #000; padding:4px;">पंचायत</th>
-                <th style="border:1.2px solid #000; padding:4px;">ग्राम</th>
-                <th style="border:1.2px solid #000; padding:4px;">कोटि</th>
-                <th style="border:1.2px solid #000; padding:4px;">निबंधन संख्या</th>
-                <th style="border:1.2px solid #000; padding:4px;">लाभुक का नाम</th>
-                <th style="border:1.2px solid #000; padding:4px;">पिता/पति का नाम</th>
-                <th style="border:1.2px solid #000; padding:4px;">Priority No.</th>
-                <th style="border:1.2px solid #000; padding:4px;">अयोग्यता का कारण</th>
-                <th style="border:1.2px solid #000; padding:4px;">अभ्युक्ति</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${p.items
-                .map(
-                  (r, subIdx) => `
-                  <tr>
-                    <td style="border:1px solid #000; padding:3px; text-align:center;">${p.startIdx + subIdx + 1}</td>
-                    <td style="border:1px solid #000; padding:3px; text-align:center;">${esc(r.panchayat)}</td>
-                    <td style="border:1px solid #000; padding:3px; text-align:center;">${esc(r.village)}</td>
-                    <td style="border:1px solid #000; padding:3px; text-align:center;">${esc(r.category)}</td>
-                    <td style="border:1px solid #000; padding:3px; text-align:center;">${esc(r.regNo || r.id)}</td>
-                    <td style="border:1px solid #000; padding:3px; font-weight:700;">${esc(r.name)}</td>
-                    <td style="border:1px solid #000; padding:3px;">${esc(r.father)}</td>
-                    <td style="border:1px solid #000; padding:3px; text-align:center;">${esc(r.priorityOrder)}</td>
-                    <td style="border:1px solid #000; padding:3px;">${esc(r.rejectionReason || r.remarks || "अपात्र / अयोग्य")}</td>
-                    <td style="border:1px solid #000; padding:3px; text-align:center; font-weight:700;">अयोग्य</td>
-                  </tr>
-                `,
-                )
-                .join("")}
-            </tbody>
-          </table>
-          <div class="sanction-footer" style="display:flex; justify-content:space-between; margin-top:24px; font-size:10.5px; font-weight:800;">
-            <div>ग्रामीण आवास सहायक<br/>पंचायत- ${esc(gpLabel)}</div>
-            <div style="text-align:center;">ग्रामीण आवास पर्यवेक्षक<br/>खिजरसराय</div>
-            <div style="text-align:right;">प्रखंड विकास पदाधिकारी<br/>खिजरसराय</div>
-          </div>
-        </div>
-      `;
-    })
-    .join("");
-
-  void markRejectionExported(list);
-  const safeGp = String(portalState.filters.panchayat === "ALL" ? "All_GP" : portalState.filters.panchayat).replace(/[^A-Za-z0-9_-]/g, "_");
-  exportHtmlToPdfOrPrint(
-    html,
-    `AwasPlus2_Rejection_${onlyNew ? "New_" : ""}${safeGp}_${todayFormatted()}.pdf`,
-    "landscape",
-    1040,
-    `📄 ${list.length} अयोग्य लाभुकों का अस्वीकृति PDF डाउनलोड हो रहा है...`,
+  list = [...list].sort(
+    (a, b) => (Number(a.priorityOrder) || 999999) - (Number(b.priorityOrder) || 999999),
   );
+
+  try {
+    showToast(`📄 ${list.length} अयोग्य लाभुकों का PDF तैयार हो रहा है...`, "info");
+    const { doc, fonts, rgb } = await createPdfWithFonts();
+
+    const gpLabel =
+      portalState.filters.panchayat === "ALL"
+        ? "सभी पंचायतें"
+        : formatPanchayatDisplay(portalState.filters.panchayat, portalState.masterPanchayats);
+
+    const ROWS_PER_PAGE = 14;
+    const totalPages = Math.ceil(list.length / ROWS_PER_PAGE);
+    const marginX = 20;
+    const colWidths = [26, 66, 74, 38, 76, 98, 98, 42, 224, 60]; // sum = 802pt
+    const headers = [
+      "क्र० सं०",
+      "पंचायत",
+      "ग्राम",
+      "कोटि",
+      "निबंधन संख्या",
+      "लाभुक का नाम",
+      "पिता/पति का नाम",
+      "Priority No.",
+      "अयोग्यता का कारण",
+      "अभ्युक्ति",
+    ];
+
+    for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
+      const page = doc.addPage(A4_LANDSCAPE);
+      const [pageW, pageH] = A4_LANDSCAPE;
+      const chunk = list.slice(pageIdx * ROWS_PER_PAGE, (pageIdx + 1) * ROWS_PER_PAGE);
+
+      drawTextAligned(
+        page,
+        "प्रधानमंत्री आवास योजना-ग्रामीण (Awas Plus 2.0) 2026-27 अंतर्गत आवास अस्वीकृति हेतु प्रपत्र ।",
+        {
+          x: marginX,
+          y: pageH - 38,
+          width: pageW - marginX * 2,
+          height: 20,
+          font: fonts.bold,
+          size: 11.5,
+          align: "center",
+          color: rgb(0, 0, 0),
+        },
+      );
+
+      page.drawText(safeText(fonts.bold, `प्रखण्ड- खिजरसराय • पंचायत- ${gpLabel}`), {
+        x: marginX + 2,
+        y: pageH - 52,
+        size: 9.5,
+        font: fonts.bold,
+      });
+      const rightMeta =
+        totalPages > 1
+          ? `दिनांक- ${todayFormatted()}   पृष्ठ ${pageIdx + 1}/${totalPages}`
+          : `दिनांक- ${todayFormatted()}`;
+      const rW = fonts.bold.widthOfTextAtSize(safeText(fonts.bold, rightMeta), 9.5);
+      page.drawText(safeText(fonts.bold, rightMeta), {
+        x: pageW - marginX - rW - 2,
+        y: pageH - 52,
+        size: 9.5,
+        font: fonts.bold,
+      });
+
+      const headerH = 24;
+      let cursorY = pageH - 58 - headerH;
+      let cx = marginX;
+      headers.forEach((h, cIdx) => {
+        drawBoxedCell(page, rgb, {
+          x: cx,
+          y: cursorY,
+          width: colWidths[cIdx],
+          height: headerH,
+          text: h,
+          font: fonts.bold,
+          size: 8,
+          bg: [0.95, 0.96, 0.96],
+          borderWidth: 0.9,
+        });
+        cx += colWidths[cIdx];
+      });
+
+      const rowH = 31;
+      chunk.forEach((r, subIdx) => {
+        cursorY -= rowH;
+        const vals = [
+          String(pageIdx * ROWS_PER_PAGE + subIdx + 1),
+          r.panchayat || "",
+          r.village || "",
+          r.category || "",
+          r.regNo || r.id,
+          r.name || "",
+          r.father || "",
+          r.priorityOrder || "",
+          r.rejectionReason || r.remarks || "अपात्र / अयोग्य",
+          "अयोग्य",
+        ];
+        let rx = marginX;
+        vals.forEach((val, cIdx) => {
+          drawBoxedCell(page, rgb, {
+            x: rx,
+            y: cursorY,
+            width: colWidths[cIdx],
+            height: rowH,
+            text: val,
+            font: cIdx === 5 || cIdx === 9 ? fonts.bold : fonts.regular,
+            size: 7.5,
+            align: cIdx === 8 ? "left" : "center",
+            borderWidth: 0.75,
+            maxLines: 2,
+          });
+          rx += colWidths[cIdx];
+        });
+      });
+
+      page.drawText(safeText(fonts.bold, `ग्रामीण आवास सहायक (पंचायत- ${gpLabel})`), {
+        x: marginX,
+        y: 24,
+        size: 8.5,
+        font: fonts.bold,
+      });
+      const supTxt = "ग्रामीण आवास पर्यवेक्षक, खिजरसराय";
+      page.drawText(safeText(fonts.bold, supTxt), {
+        x: pageW / 2 - fonts.bold.widthOfTextAtSize(safeText(fonts.bold, supTxt), 8.5) / 2,
+        y: 24,
+        size: 8.5,
+        font: fonts.bold,
+      });
+      const bdoTxt = "प्रखंड विकास पदाधिकारी, खिजरसराय";
+      page.drawText(safeText(fonts.bold, bdoTxt), {
+        x: pageW - marginX - fonts.bold.widthOfTextAtSize(safeText(fonts.bold, bdoTxt), 8.5),
+        y: 24,
+        size: 8.5,
+        font: fonts.bold,
+      });
+    }
+
+    const pdfBytes = await doc.save();
+    void markRejectionExported(list);
+    const safeGp = String(
+      portalState.filters.panchayat === "ALL" ? "All_GP" : portalState.filters.panchayat,
+    ).replace(/[^A-Za-z0-9_-]/g, "_");
+    const fileName = `AwasPlus2_Rejection_${onlyNew ? "New_" : ""}${safeGp}_${todayFormatted()}.pdf`;
+    downloadPdfBytes(pdfBytes, fileName);
+    showToast(`✅ ${fileName} डाउनलोड हो गया!`);
+  } catch (err) {
+    console.error("Rejection PDF generation failed:", err);
+    showToast("अस्वीकृति PDF बनाने में त्रुटि आई", "error");
+  }
 }
 
-export function printA4Report(): void {
+export async function printA4Report(): Promise<void> {
   const list = filteredRecords();
   if (list.length === 0) {
     showToast("प्रिंट करने के लिए कोई रिकॉर्ड नहीं है", "warn");
     return;
   }
-  const html = `
-    <div style="font-family:'Noto Sans Devanagari','Inter',sans-serif; color:#000; background:#fff; padding:8px;">
-      <h2 style="text-align:center; font-size:15px; font-weight:800; margin:0 0 4px 0;">प्रधानमंत्री आवास योजना - ग्रामीण — खिजरसराय सर्वे रिपोर्ट</h2>
-      <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; margin-bottom:8px;">
-        <span>कुल लाभुक: ${list.length}</span>
-        <span>दिनांक: ${esc(todayFormatted())}</span>
-      </div>
-      <table style="width:100%; border-collapse:collapse; font-size:9.5px;">
-        <thead>
-          <tr style="background:#f3f4f6;">
-            <th style="border:1px solid #000; padding:3px;">क्र०</th>
-            <th style="border:1px solid #000; padding:3px;">पंजीकरण सं०</th>
-            <th style="border:1px solid #000; padding:3px;">नाम</th>
-            <th style="border:1px solid #000; padding:3px;">पिता/पति</th>
-            <th style="border:1px solid #000; padding:3px;">पंचायत</th>
-            <th style="border:1px solid #000; padding:3px;">ग्राम</th>
-            <th style="border:1px solid #000; padding:3px;">कोटि</th>
-            <th style="border:1px solid #000; padding:3px;">जॉब कार्ड</th>
-            <th style="border:1px solid #000; padding:3px;">स्थिति</th>
-            <th style="border:1px solid #000; padding:3px;">टिप्पणी</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${list
-            .map(
-              (r, i) => `
-              <tr>
-                <td style="border:1px solid #000; padding:2px 3px; text-align:center;">${i + 1}</td>
-                <td style="border:1px solid #000; padding:2px 3px;">${esc(r.regNo || r.id)}</td>
-                <td style="border:1px solid #000; padding:2px 3px; font-weight:700;">${esc(r.name)}</td>
-                <td style="border:1px solid #000; padding:2px 3px;">${esc(r.father)}</td>
-                <td style="border:1px solid #000; padding:2px 3px;">${esc(r.panchayat)}</td>
-                <td style="border:1px solid #000; padding:2px 3px;">${esc(r.village)}</td>
-                <td style="border:1px solid #000; padding:2px 3px; text-align:center;">${esc(r.category)}</td>
-                <td style="border:1px solid #000; padding:2px 3px;">${esc(r.jobCard)}</td>
-                <td style="border:1px solid #000; padding:2px 3px; text-align:center;">${esc(getStatusHindi(r.status))}</td>
-                <td style="border:1px solid #000; padding:2px 3px;">${esc(r.remarks)}</td>
-              </tr>
-            `,
-            )
-            .join("")}
-        </tbody>
-      </table>
-    </div>
-  `;
-  setPrintHtml(html);
-  setTimeout(() => window.print(), 120);
+
+  try {
+    showToast(`📄 ${list.length} लाभुकों की A4 रिपोर्ट PDF तैयार हो रही है...`, "info");
+    const { doc, fonts, rgb } = await createPdfWithFonts();
+
+    const ROWS_PER_PAGE = 18;
+    const totalPages = Math.ceil(list.length / ROWS_PER_PAGE);
+    const marginX = 20;
+    const colWidths = [26, 72, 100, 100, 68, 76, 36, 128, 56, 140]; // sum = 802pt
+    const headers = [
+      "क्र०",
+      "पंजीकरण सं०",
+      "नाम",
+      "पिता/पति",
+      "पंचायत",
+      "ग्राम",
+      "कोटि",
+      "जॉब कार्ड",
+      "स्थिति",
+      "टिप्पणी",
+    ];
+
+    for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
+      const page = doc.addPage(A4_LANDSCAPE);
+      const [pageW, pageH] = A4_LANDSCAPE;
+      const chunk = list.slice(pageIdx * ROWS_PER_PAGE, (pageIdx + 1) * ROWS_PER_PAGE);
+
+      drawTextAligned(page, "प्रधानमंत्री आवास योजना - ग्रामीण — खिजरसराय सर्वे रिपोर्ट", {
+        x: marginX,
+        y: pageH - 36,
+        width: pageW - marginX * 2,
+        height: 18,
+        font: fonts.bold,
+        size: 11.5,
+        align: "center",
+      });
+
+      page.drawText(
+        safeText(fonts.bold, `कुल लाभुक: ${list.length} • पृष्ठ ${pageIdx + 1}/${totalPages}`),
+        { x: marginX + 2, y: pageH - 50, size: 9, font: fonts.bold },
+      );
+      const dtTxt = `दिनांक: ${todayFormatted()}`;
+      page.drawText(safeText(fonts.bold, dtTxt), {
+        x: pageW - marginX - fonts.bold.widthOfTextAtSize(safeText(fonts.bold, dtTxt), 9),
+        y: pageH - 50,
+        size: 9,
+        font: fonts.bold,
+      });
+
+      const headerH = 22;
+      let cursorY = pageH - 56 - headerH;
+      let cx = marginX;
+      headers.forEach((h, cIdx) => {
+        drawBoxedCell(page, rgb, {
+          x: cx,
+          y: cursorY,
+          width: colWidths[cIdx],
+          height: headerH,
+          text: h,
+          font: fonts.bold,
+          size: 7.5,
+          bg: [0.95, 0.96, 0.96],
+          borderWidth: 0.85,
+        });
+        cx += colWidths[cIdx];
+      });
+
+      const rowH = 26;
+      chunk.forEach((r, subIdx) => {
+        cursorY -= rowH;
+        const vals = [
+          String(pageIdx * ROWS_PER_PAGE + subIdx + 1),
+          r.regNo || r.id,
+          r.name || "",
+          r.father || "",
+          r.panchayat || "",
+          r.village || "",
+          r.category || "",
+          r.jobCard || "",
+          getStatusHindi(r.status),
+          r.remarks || "",
+        ];
+        let rx = marginX;
+        vals.forEach((val, cIdx) => {
+          drawBoxedCell(page, rgb, {
+            x: rx,
+            y: cursorY,
+            width: colWidths[cIdx],
+            height: rowH,
+            text: val,
+            font: cIdx === 2 ? fonts.bold : fonts.regular,
+            size: 7,
+            align: cIdx === 9 ? "left" : "center",
+            borderWidth: 0.65,
+            maxLines: 2,
+          });
+          rx += colWidths[cIdx];
+        });
+      });
+    }
+
+    const pdfBytes = await doc.save();
+    const fileName = `Khizarsarai_PMAYG_A4_Report_${todayFormatted()}.pdf`;
+    downloadPdfBytes(pdfBytes, fileName);
+    showToast(`✅ ${fileName} डाउनलोड हो गया!`);
+  } catch (err) {
+    console.error("A4 report PDF generation failed:", err);
+    showToast("A4 रिपोर्ट PDF बनाने में त्रुटि आई", "error");
+  }
 }
 
-function getPmaygLogoSvgHtml(): string {
-  return `
-    <div style="display:flex; align-items:center; gap:6px; border:1px solid #d6d3d1; border-radius:8px; padding:4px 7px; background:#fffbeb; shrink:0;">
-      <svg width="34" height="32" viewBox="0 0 64 60" xmlns="http://www.w3.org/2000/svg" style="display:block;">
-        <polygon points="32,4 4,26 12,26 32,11 52,26 60,26" fill="#b91c1c"/>
-        <polygon points="32,11 14,25 50,25" fill="#f59e0b"/>
-        <rect x="16" y="25" width="32" height="27" fill="#fef3c7" stroke="#92400e" stroke-width="2.2"/>
-        <rect x="27" y="34" width="10" height="18" fill="#15803d"/>
-        <rect x="19" y="31" width="5" height="6" fill="#0369a1"/>
-        <rect x="40" y="31" width="5" height="6" fill="#0369a1"/>
-        <rect x="8" y="52" width="48" height="4" rx="2" fill="#166534"/>
-      </svg>
-      <div style="line-height:1.15; text-align:left;">
-        <div style="font-size:10px; font-weight:800; color:#b91c1c;">प्रधान मंत्री</div>
-        <div style="font-size:9px; font-weight:800; color:#15803d;">आवास योजना-ग्रामीण</div>
-        <div style="font-size:7.5px; font-weight:700; color:#1e3a8a;">Pradhan Mantri Awaas</div>
-        <div style="font-size:7.5px; font-weight:700; color:#1e3a8a;">Yojana-Gramin</div>
-      </div>
-    </div>
-  `;
-}
-
-export function printThreePageDrdaForm(recId: string): void {
+export async function printThreePageDrdaForm(recId: string): Promise<void> {
   const rec = portalState.records.find((r) => r.id === recId);
   if (!rec) {
     showToast("लाभुक का विवरण नहीं मिला", "warn");
     return;
   }
 
-  const gpDisp = formatPanchayatDisplay(rec.panchayat, portalState.masterPanchayats);
-  const regVal = rec.regNo || rec.id || "";
-  const benName = rec.name || "";
-  const fatName = rec.father || "";
-  const vilVal = rec.village || "";
-  const catVal = rec.category || "";
-  const prioVal = rec.priorityOrder || "";
-  const jcVal = rec.jobCard || "";
-  const aadhaarVal = rec.aadhaarNo || "";
-  const mobVal = rec.mobile || "";
-  const khataVal = rec.khataKhesra || "";
-  const northVal = rec.chauhaddiNorth || "";
-  const southVal = rec.chauhaddiSouth || "";
-  const eastVal = rec.chauhaddiEast || "";
-  const westVal = rec.chauhaddiWest || "";
+  try {
+    showToast(`📄 ${rec.name || rec.regNo} का 3-पेज फॉर्म PDF तैयार हो रहा है...`, "info");
+    const { doc, fonts, rgb } = await createPdfWithFonts();
 
-  let khataPart = khataVal;
-  let khesraPart = "";
-  if (khataVal.includes("/")) {
-    const parts = khataVal.split("/");
-    khataPart = parts[0].trim();
-    khesraPart = parts.slice(1).join("/").trim();
-  } else if (khataVal.includes(",")) {
-    const parts = khataVal.split(",");
-    khataPart = parts[0].trim();
-    khesraPart = parts.slice(1).join(",").trim();
+    const gpDisp = formatPanchayatDisplay(rec.panchayat, portalState.masterPanchayats);
+    const regVal = rec.regNo || rec.id || "";
+    const benName = rec.name || "";
+    const fatName = rec.father || "";
+    const vilVal = rec.village || "";
+    const catVal = rec.category || "";
+    const prioVal = rec.priorityOrder || "";
+    const jcVal = rec.jobCard || "";
+    const aadhaarVal = rec.aadhaarNo || "";
+    const mobVal = rec.mobile || "";
+    const khataVal = rec.khataKhesra || "";
+    const northVal = rec.chauhaddiNorth || "";
+    const southVal = rec.chauhaddiSouth || "";
+    const eastVal = rec.chauhaddiEast || "";
+    const westVal = rec.chauhaddiWest || "";
+
+    let khataPart = khataVal;
+    let khesraPart = "";
+    if (khataVal.includes("/")) {
+      const parts = khataVal.split("/");
+      khataPart = parts[0].trim();
+      khesraPart = parts.slice(1).join("/").trim();
+    } else if (khataVal.includes(",")) {
+      const parts = khataVal.split(",");
+      khataPart = parts[0].trim();
+      khesraPart = parts.slice(1).join(",").trim();
+    }
+
+    const assignedSahayak = getSahayakForPanchayat(
+      rec.panchayat,
+      portalState.sahayaks,
+      portalState.masterPanchayats,
+    );
+    const showSigs = Boolean(portalState.enableDigitalSignatures);
+    const supSigImg =
+      showSigs && portalState.enableSupervisorSignature !== false
+        ? await embedSignatureDataUrl(doc, portalState.supervisorSignature)
+        : null;
+    const bdoSigImg =
+      showSigs && portalState.enableBdoSignature !== false
+        ? await embedSignatureDataUrl(doc, portalState.bdoSignature)
+        : null;
+
+    const [pW, pH] = A4_PORTRAIT;
+    const m = 24;
+    const boxW = pW - m * 2;
+
+    // ==================== PAGE 1: REGISTRATION FORM ====================
+    const p1 = doc.addPage(A4_PORTRAIT);
+    p1.drawRectangle({
+      x: m,
+      y: m,
+      width: boxW,
+      height: pH - m * 2,
+      borderColor: rgb(0, 0, 0),
+      borderWidth: 1.2,
+    });
+
+    const p1Pad = m + 10;
+    const innerW = boxW - 20;
+    drawPmaygLogoVector(p1, fonts, rgb, p1Pad, pH - m - 48);
+    drawTextAligned(
+      p1,
+      "कार्यालय, प्रखण्ड विकास पदाधिकारी, खिजरसराय, गया।\nप्रधानमंत्री आवास योजना-ग्रामीण (आवास प्लस 2.0, 2024) Registration Form\nग्राम सभा के द्वारा पारित योग्य लाभार्थियों का आवास +2.0 योजना का निबंधन फार्म",
+      {
+        x: p1Pad + 118,
+        y: pH - m - 52,
+        width: innerW - 180,
+        height: 44,
+        font: fonts.bold,
+        size: 8.5,
+        align: "center",
+      },
+    );
+    drawBoxedCell(p1, rgb, {
+      x: p1Pad + innerW - 56,
+      y: pH - m - 64,
+      width: 56,
+      height: 58,
+      text: "Photo",
+      font: fonts.bold,
+      size: 8.5,
+      bg: [0.98, 0.98, 0.98],
+    });
+
+    let y1 = pH - m - 72;
+    p1.drawLine({
+      start: { x: p1Pad, y: y1 },
+      end: { x: p1Pad + innerW, y: y1 },
+      thickness: 1,
+      color: rgb(0, 0, 0),
+    });
+
+    y1 -= 32;
+    drawBoxedCell(p1, rgb, {
+      x: p1Pad,
+      y: y1,
+      width: innerW,
+      height: 26,
+      text: `Awaas+ ID: ${regVal}  |  पंचायत: ${gpDisp}  |  ग्राम: ${vilVal || "......."}  |  Session: 2026-27  |  Priority: ${prioVal || "--"}  |  कोटि: ${catVal || "--"}`,
+      font: fonts.bold,
+      size: 7.5,
+      align: "left",
+      bg: [0.97, 0.98, 0.99],
+      borderWidth: 0.7,
+    });
+
+    const p1Rows: Array<[string, string]> = [
+      [`Beneficiary Name: ${benName}`, `House Hold Name: ${benName}`],
+      [`Father/Husband Name: ${fatName}`, "Gender: Male / Female"],
+      [`Aadhar No.: ${aadhaarVal || "........................."}`, `Job Card No.: ${jcVal || "........................."}`],
+      [`Mobile No: ${mobVal || "...................."}`, "Owner Types: Self / Joint | Relation: .........."],
+      ["Person With Disability: Yes / No", "If yes %PH Types: ........................"],
+      ["Whether any member suffering from: Leprosy [ ]  Cancer [ ]  HIV/AIDS [ ]  None [ ✓ ]", ""],
+      ["Whether Beneficiary wants to avail loan? Yes / No", "If Yes Loan Amount: .............. (10,000 - 70,000)"],
+      ["Enrolled in Mason Training? Yes / No", "Use regional house design typology? Yes / No"],
+    ];
+
+    const halfW = innerW / 2;
+    y1 -= 6;
+    for (const [leftTxt, rightTxt] of p1Rows) {
+      y1 -= 24;
+      if (!rightTxt) {
+        drawBoxedCell(p1, rgb, {
+          x: p1Pad,
+          y: y1,
+          width: innerW,
+          height: 24,
+          text: leftTxt,
+          font: fonts.regular,
+          size: 8,
+          align: "left",
+        });
+      } else {
+        drawBoxedCell(p1, rgb, {
+          x: p1Pad,
+          y: y1,
+          width: halfW,
+          height: 24,
+          text: leftTxt,
+          font: fonts.regular,
+          size: 8,
+          align: "left",
+        });
+        drawBoxedCell(p1, rgb, {
+          x: p1Pad + halfW,
+          y: y1,
+          width: halfW,
+          height: 24,
+          text: rightTxt,
+          font: fonts.regular,
+          size: 8,
+          align: "left",
+        });
+      }
+    }
+
+    y1 -= 26;
+    drawBoxedCell(p1, rgb, {
+      x: p1Pad,
+      y: y1,
+      width: innerW,
+      height: 20,
+      text: "-:: House Site Details ::-",
+      font: fonts.bold,
+      size: 8.5,
+      bg: [0.95, 0.96, 0.96],
+    });
+    const siteRows: Array<[string, string]> = [
+      [`Plot No. / खाता-खेसरा: ${khataVal || "........................"}`, "Site Allotted By Govt: YES / NO"],
+      ["If No, Whether Site Is Encroachment Land Of: Charagah / Pond / Common Land / No Encroachment", ""],
+      [`Land Survey No.: ${khesraPart || khataVal || "........................"}`, "Extent Of House Site (sq. yards): .............."],
+    ];
+    for (const [l, r] of siteRows) {
+      y1 -= 22;
+      if (!r) {
+        drawBoxedCell(p1, rgb, { x: p1Pad, y: y1, width: innerW, height: 22, text: l, font: fonts.regular, size: 7.8, align: "left" });
+      } else {
+        drawBoxedCell(p1, rgb, { x: p1Pad, y: y1, width: halfW, height: 22, text: l, font: fonts.regular, size: 7.8, align: "left" });
+        drawBoxedCell(p1, rgb, { x: p1Pad + halfW, y: y1, width: halfW, height: 22, text: r, font: fonts.regular, size: 7.8, align: "left" });
+      }
+    }
+
+    y1 -= 26;
+    drawBoxedCell(p1, rgb, {
+      x: p1Pad,
+      y: y1,
+      width: innerW,
+      height: 20,
+      text: "-:: Bank Account Details ::-",
+      font: fonts.bold,
+      size: 8.5,
+      bg: [0.95, 0.96, 0.96],
+    });
+    const bankRows: Array<[string, string]> = [
+      ["Bank Name: ........................................", "Branch Name: ........................................"],
+      ["IFSC Code: ........................................", "A/C No: ............................................."],
+      [`Account Holder Name (As per Bank Account): ${benName}`, ""],
+    ];
+    for (const [l, r] of bankRows) {
+      y1 -= 22;
+      if (!r) {
+        drawBoxedCell(p1, rgb, { x: p1Pad, y: y1, width: innerW, height: 22, text: l, font: fonts.regular, size: 8, align: "left" });
+      } else {
+        drawBoxedCell(p1, rgb, { x: p1Pad, y: y1, width: halfW, height: 22, text: l, font: fonts.regular, size: 8, align: "left" });
+        drawBoxedCell(p1, rgb, { x: p1Pad + halfW, y: y1, width: halfW, height: 22, text: r, font: fonts.regular, size: 8, align: "left" });
+      }
+    }
+
+    const p1SigY = m + 16;
+    const col4W = innerW / 4;
+    drawSignatureImage(p1, supSigImg, p1Pad + col4W * 2, p1SigY + 28, col4W, 24, "center");
+    drawSignatureImage(p1, bdoSigImg, p1Pad + col4W * 3, p1SigY + 28, col4W, 24, "center");
+    const sigLabels1 = [
+      "लाभुक का हस्ताक्षर /\nअंगूठे का निशान",
+      `ग्रामीण आवास सहायक\n${assignedSahayak?.name ? `(${assignedSahayak.name}) ` : ""}${gpDisp}`,
+      "ग्रामीण आवास पर्यवेक्षक\nखिजरसराय",
+      "प्रति-हस्ताक्षर\nप्रखण्ड विकास पदाधिकारी, खिजरसराय",
+    ];
+    sigLabels1.forEach((lbl, idx) => {
+      const sx = p1Pad + idx * col4W;
+      p1.drawLine({
+        start: { x: sx + 8, y: p1SigY + 26 },
+        end: { x: sx + col4W - 8, y: p1SigY + 26 },
+        thickness: 0.7,
+        color: rgb(0, 0, 0),
+      });
+      drawTextAligned(p1, lbl, {
+        x: sx + 2,
+        y: p1SigY,
+        width: col4W - 4,
+        height: 24,
+        font: fonts.bold,
+        size: 6.8,
+        align: "center",
+      });
+    });
+
+    // ==================== PAGE 2: NAJARI NAKSHA & CHAUHADDI ====================
+    const p2 = doc.addPage(A4_PORTRAIT);
+    p2.drawRectangle({
+      x: m,
+      y: m,
+      width: boxW,
+      height: pH - m * 2,
+      borderColor: rgb(0, 0, 0),
+      borderWidth: 1.2,
+    });
+    drawPmaygLogoVector(p2, fonts, rgb, p1Pad, pH - m - 48);
+    drawTextAligned(
+      p2,
+      "प्रधानमंत्री आवास योजना (ग्रामीण) के आवास प्लस 2.0 2024 अन्तर्गत\nप्रस्तावित आवास स्थल का नजरी नक्शा एवं चौहद्दी प्रमाण-पत्र",
+      {
+        x: p1Pad + 118,
+        y: pH - m - 48,
+        width: innerW - 122,
+        height: 38,
+        font: fonts.bold,
+        size: 10,
+        align: "center",
+      },
+    );
+
+    let y2 = pH - m - 58;
+    p2.drawLine({ start: { x: p1Pad, y: y2 }, end: { x: p1Pad + innerW, y: y2 }, thickness: 1, color: rgb(0, 0, 0) });
+
+    y2 -= 18;
+    p2.drawText(safeText(fonts.bold, "1. लाभार्थी एवं स्थल का सामान्य विवरण"), { x: p1Pad, y: y2, size: 9.5, font: fonts.bold });
+
+    const p2InfoRows: Array<[string, string]> = [
+      [`लाभार्थी का नाम: ${benName}`, `पिता/पति का नाम: ${fatName}`],
+      [`PMAY(G) ID: ${regVal}`, `वित्तीय वर्ष: 2026-27  |  Priority No.: ${prioVal || "-"}`],
+      [`ग्राम/टोला: ${vilVal || "................"}`, `ग्राम पंचायत: ${gpDisp}`],
+      ["प्रखंड: खिजरसराय", "जिला: गया"],
+      [`खाता सं. / खसरा सं.: ${khataVal || "................"}`, "प्रस्तावित क्षेत्रफल: 25 वर्गमीटर / 269 वर्गफीट"],
+    ];
+    y2 -= 6;
+    for (const [l, r] of p2InfoRows) {
+      y2 -= 24;
+      drawBoxedCell(p2, rgb, { x: p1Pad, y: y2, width: halfW, height: 24, text: l, font: fonts.regular, size: 8.2, align: "left" });
+      drawBoxedCell(p2, rgb, { x: p1Pad + halfW, y: y2, width: halfW, height: 24, text: r, font: fonts.regular, size: 8.2, align: "left" });
+    }
+
+    y2 -= 22;
+    p2.drawText(safeText(fonts.bold, "2. प्रस्तावित आवास स्थल का नजरी नक्शा (हस्तनिर्मित रेखाचित्र)"), { x: p1Pad, y: y2, size: 9.5, font: fonts.bold });
+    y2 -= 215;
+    p2.drawRectangle({ x: p1Pad, y: y2, width: innerW, height: 205, borderColor: rgb(0, 0, 0), borderWidth: 1 });
+    drawTextAligned(p2, "उत्तर ↑", { x: p1Pad, y: y2 + 180, width: innerW, height: 20, font: fonts.bold, size: 9.5, align: "center" });
+    drawTextAligned(p2, "पश्चिम ←", { x: p1Pad + 10, y: y2 + 92, width: 100, height: 20, font: fonts.bold, size: 9.5, align: "left" });
+    drawTextAligned(p2, "(यहाँ नजरी नक्शा बनाएं)", { x: p1Pad, y: y2 + 92, width: innerW, height: 20, font: fonts.regular, size: 8.5, align: "center" });
+    drawTextAligned(p2, "→ पूर्व", { x: p1Pad + innerW - 110, y: y2 + 92, width: 100, height: 20, font: fonts.bold, size: 9.5, align: "right" });
+    drawTextAligned(p2, "↓ दक्षिण", { x: p1Pad, y: y2 + 8, width: innerW, height: 20, font: fonts.bold, size: 9.5, align: "center" });
+
+    y2 -= 22;
+    p2.drawText(safeText(fonts.bold, "3. प्रस्तावित भूमि की चौहद्दी (सीमा विवरण)"), { x: p1Pad, y: y2, size: 9.5, font: fonts.bold });
+    const chW = innerW / 4;
+    y2 -= 24;
+    ["उत्तर (North)", "दक्षिण (South)", "पूर्व (East)", "पश्चिम (West)"].forEach((lbl, i) => {
+      drawBoxedCell(p2, rgb, { x: p1Pad + i * chW, y: y2, width: chW, height: 20, text: lbl, font: fonts.bold, size: 8, bg: [0.95, 0.96, 0.96] });
+    });
+    y2 -= 32;
+    [northVal, southVal, eastVal, westVal].forEach((val, i) => {
+      drawBoxedCell(p2, rgb, { x: p1Pad + i * chW, y: y2, width: chW, height: 32, text: val || "-", font: fonts.bold, size: 8, maxLines: 2 });
+    });
+
+    y2 -= 24;
+    p2.drawText(safeText(fonts.bold, "4. घोषणा एवं भौतिक सत्यापन"), { x: p1Pad, y: y2, size: 9.5, font: fonts.bold });
+    drawTextAligned(
+      p2,
+      "प्रमाणित किया जाता है कि उपरोक्त दर्शायी गई भूमि लाभार्थी के वैध स्वामित्व एवं दखल-कब्जे में है तथा किसी भी प्रकार के भूमि विवाद से मुक्त है। नजरी नक्शा एवं चौहद्दी का मिलान स्थल पर भौतिक रूप से सही पाया गया है।",
+      { x: p1Pad, y: y2 - 42, width: innerW, height: 36, font: fonts.regular, size: 8.3, align: "left", maxLines: 3 },
+    );
+
+    const p2SigY = m + 18;
+    p2.drawLine({ start: { x: p1Pad + 20, y: p2SigY + 26 }, end: { x: p1Pad + 210, y: p2SigY + 26 }, thickness: 0.7, color: rgb(0, 0, 0) });
+    p2.drawLine({ start: { x: p1Pad + innerW - 210, y: p2SigY + 26 }, end: { x: p1Pad + innerW - 20, y: p2SigY + 26 }, thickness: 0.7, color: rgb(0, 0, 0) });
+    drawTextAligned(p2, "लाभार्थी के हस्ताक्षर / अंगूठे का निशान", { x: p1Pad + 20, y: p2SigY, width: 190, height: 22, font: fonts.bold, size: 8, align: "center" });
+    drawTextAligned(p2, `ग्रामीण आवास सहायक\n${assignedSahayak?.name ? `(${assignedSahayak.name})` : "(हस्ताक्षर एवं मुहर)"}`, { x: p1Pad + innerW - 210, y: p2SigY, width: 190, height: 22, font: fonts.bold, size: 8, align: "center" });
+
+    // ==================== PAGE 3: AFFIDAVIT (SHAPATH-PATRA) ====================
+    const p3 = doc.addPage(A4_PORTRAIT);
+    p3.drawRectangle({
+      x: m,
+      y: m,
+      width: boxW,
+      height: pH - m * 2,
+      borderColor: rgb(0, 0, 0),
+      borderWidth: 1.2,
+    });
+    drawPmaygLogoVector(p3, fonts, rgb, p1Pad, pH - m - 48);
+    drawTextAligned(
+      p3,
+      "प्रधानमंत्री आवास योजना (ग्रामीण) के आवास प्लस 2.0 2024 सूची अन्तर्गत\nलाभ प्राप्त करने वाले लाभार्थी का शपथ-पत्र ।\nशपथ-पत्र",
+      {
+        x: p1Pad + 118,
+        y: pH - m - 52,
+        width: innerW - 180,
+        height: 44,
+        font: fonts.bold,
+        size: 9.5,
+        align: "center",
+      },
+    );
+    drawBoxedCell(p3, rgb, {
+      x: p1Pad + innerW - 56,
+      y: pH - m - 64,
+      width: 56,
+      height: 58,
+      text: "PHOTO",
+      font: fonts.bold,
+      size: 8.5,
+      bg: [0.98, 0.98, 0.98],
+    });
+
+    let y3 = pH - m - 72;
+    p3.drawLine({ start: { x: p1Pad, y: y3 }, end: { x: p1Pad + innerW, y: y3 }, thickness: 1, color: rgb(0, 0, 0) });
+
+    const intro = `मैं ${benName || "...................."}, पिता/पति- ${fatName || "...................."}, PMAY(G) ID- ${regVal}, कोटि- ${catVal || "......"}, ग्राम/टोला- ${vilVal || "................"}, ग्राम पंचायत- ${gpDisp}, प्रखण्ड- खिजरसराय, जिला- गया का स्थायी निवासी हूँ। मैं यह सच-सच हलफन बयान करता / करती हूँ-`;
+    y3 -= 50;
+    drawTextAligned(p3, intro, { x: p1Pad, y: y3, width: innerW, height: 46, font: fonts.regular, size: 8.8, align: "left", maxLines: 4 });
+
+    const points = [
+      "1. मेरे पास पक्की छत और / या पक्की दीवारों वाला मकान नहीं है।",
+      "2. मेरे पास दो या दो से अधिक कमरों का मकान नहीं है।",
+      "3. मेरे पास मोटरयुक्त तिपहिया / चौपहिया वाहन नहीं है।",
+      "4. मेरे पास मशीनी तिपहिया / चौपहिया कृषि उपकरण इत्यादि नहीं है।",
+      "5. मेरे पास 50,000 रु० अथवा इससे अधिक ऋण सीमा वाला किसान क्रेडिट कार्ड नहीं है।",
+      "6. मेरे परिवार में कोई सदस्य सरकारी कर्मचारी नहीं है।",
+      "7. सरकार के पास पंजीकृत गैर-कृषि उद्यम वाला परिवार नहीं है।",
+      "8. मेरे परिवार का कोई भी सदस्य 15,000 रु० से अधिक प्रति माह नहीं कमा रहा है।",
+      "9. मेरे परिवार द्वारा कोई आयकर नहीं दिया जाता है।",
+      "10. मेरे परिवार द्वारा कोई व्यवसाय कर नहीं दिया जाता है।",
+      "11. मेरे परिवार के पास 2.5 एकड़ या इससे अधिक सिंचित भूमि नहीं है।",
+      "12. मेरे परिवार के पास 5 एकड़ से अधिक असिंचित भूमि नहीं है।",
+      "13. मुझे या मेरे परिवार के किसी सदस्य को पूर्व में किसी सरकारी आवास योजना का लाभ प्राप्त नहीं हुआ है।",
+      "14. मुझे या मेरे परिवार में किसी सदस्य का पूर्व में कोई भी पक्का मकान उपलब्ध नहीं है।",
+    ];
+    y3 -= 8;
+    for (const pt of points) {
+      y3 -= 21;
+      drawTextAligned(p3, pt, { x: p1Pad + 4, y: y3, width: innerW - 8, height: 19, font: fonts.regular, size: 8.4, align: "left", maxLines: 2 });
+    }
+
+    y3 -= 48;
+    drawBoxedCell(p3, rgb, {
+      x: p1Pad,
+      y: y3,
+      width: innerW,
+      height: 40,
+      text: `खाता संख्या: ${khataPart || "............"}   |   खेसरा संख्या: ${khesraPart || "............"}\nचौहद्दी :- उत्तर: ${northVal || "........"} | दक्षिण: ${southVal || "........"} | पूरब: ${eastVal || "........"} | पश्चिम: ${westVal || "........"}`,
+      font: fonts.bold,
+      size: 8.2,
+      align: "left",
+      bg: [0.98, 0.98, 0.98],
+      maxLines: 2,
+    });
+
+    y3 -= 40;
+    drawTextAligned(
+      p3,
+      "मैं घोषणा करता / करती हूँ कि कंडिका 01 से 14 तक उपरोक्त बिन्दु सत्य हैं। यदि भविष्य में गलत पाया जाता है तो मैं उचित कानूनी कार्रवाई के लिए उत्तरदायी होऊँगा।",
+      { x: p1Pad, y: y3, width: innerW, height: 32, font: fonts.bold, size: 8.3, align: "left", maxLines: 3 },
+    );
+
+    const p3SigY = m + 18;
+    p3.drawLine({ start: { x: p1Pad + innerW - 210, y: p3SigY + 24 }, end: { x: p1Pad + innerW - 10, y: p3SigY + 24 }, thickness: 0.8, color: rgb(0, 0, 0) });
+    drawTextAligned(p3, "लाभार्थी का हस्ताक्षर / अंगूठा का निशान", {
+      x: p1Pad + innerW - 210,
+      y: p3SigY,
+      width: 200,
+      height: 20,
+      font: fonts.bold,
+      size: 8.5,
+      align: "center",
+    });
+
+    const pdfBytes = await doc.save();
+    const safeId = String(regVal || rec.id).replace(/[^A-Za-z0-9_-]/g, "_");
+    const fileName = `DRDA_3Page_Form_${safeId}_${todayFormatted()}.pdf`;
+    downloadPdfBytes(pdfBytes, fileName);
+    showToast(`✅ ${fileName} डाउनलोड हो गया!`);
+  } catch (err) {
+    console.error("3-Page DRDA PDF generation failed:", err);
+    showToast("3-पेज फॉर्म PDF बनाने में त्रुटि आई", "error");
   }
-
-  const assignedSahayak = getSahayakForPanchayat(
-    rec.panchayat,
-    portalState.sahayaks,
-    portalState.masterPanchayats,
-  );
-  const showSigs = Boolean(portalState.enableDigitalSignatures);
-  const showSupSig =
-    showSigs &&
-    portalState.enableSupervisorSignature !== false &&
-    Boolean(portalState.supervisorSignature);
-  const showBdoSig =
-    showSigs && portalState.enableBdoSignature !== false && Boolean(portalState.bdoSignature);
-
-  const sahNameLine = assignedSahayak?.name
-    ? `<div style="font-size:9px; font-weight:800; color:#065f46;">(${esc(assignedSahayak.name)})</div>`
-    : "";
-  const supSigImg = showSupSig
-    ? `<img src="${esc(portalState.supervisorSignature)}" alt="Supervisor Sign" style="max-height:36px; max-width:125px; object-fit:contain; display:block; margin:0 auto 2px auto;" />`
-    : `<div style="height:26px;"></div>`;
-  const bdoSigImg = showBdoSig
-    ? `<img src="${esc(portalState.bdoSignature)}" alt="BDO Sign" style="max-height:36px; max-width:125px; object-fit:contain; display:block; margin:0 auto 2px auto;" />`
-    : `<div style="height:26px;"></div>`;
-
-  const pmaygLogoHtml = getPmaygLogoSvgHtml();
-
-  const singleFormHtml = `
-    <div style="font-family:'Noto Sans Devanagari','Inter',sans-serif; color:#000; background:#fff; width:100%; box-sizing:border-box;">
-      <div class="pdf-page-break" style="border:1.5px solid #000; padding:10px 14px; page-break-after:always; break-after:page; height:1035px; max-height:1035px; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between; box-sizing:border-box;">
-        <div>
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; border-bottom:1.5px solid #000; padding-bottom:6px;">
-            ${pmaygLogoHtml}
-            <div style="flex:1; text-align:center;">
-              <div style="font-size:13.5px; font-weight:800;">कार्यालय, प्रखण्ड विकास पदाधिकारी, खिजरसराय, गया।</div>
-              <div style="font-size:11px; font-weight:800; margin-top:2px; color:#1e3a8a;">प्रधानमंत्री आवास योजना-ग्रामीण (आवास प्लस 2.0, 2024) Registration Form</div>
-              <div style="font-size:10px; font-weight:700;">ग्राम सभा के द्वारा पारित योग्य लाभार्थियों का आवास +2.0 योजना का निबंधन फार्म</div>
-            </div>
-            <div style="width:74px; height:84px; border:1.3px solid #000; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; background:#fafafa;">Photo</div>
-          </div>
-          <div style="display:grid; grid-template-columns:1.2fr 1fr 1fr; gap:6px; margin-top:6px; font-size:10.5px; font-weight:700; background:#f8fafc; border:1px solid #cbd5e1; padding:5px 8px;">
-            <div>Awaas+ ID: <span style="font-family:monospace; font-weight:800;">${esc(regVal)}</span></div>
-            <div>पंचायत: <span>${esc(gpDisp)}</span></div>
-            <div>ग्राम: <span>${esc(vilVal || "................")}</span></div>
-            <div>वार्ड नं.: <span>................</span></div>
-            <div>Session: <span>2026-27</span></div>
-            <div>Priority No.: <span style="font-weight:800; color:#b45309;">${esc(prioVal || "..........")}</span> | कोटि: <span>${esc(catVal || "......")}</span></div>
-          </div>
-          <table style="width:100%; border-collapse:collapse; margin-top:6px; font-size:10.3px;">
-            <tr><td style="border:1px solid #000; padding:4px 7px; width:50%;"><strong>Beneficiary Name:</strong> <strong>${esc(benName)}</strong></td><td style="border:1px solid #000; padding:4px 7px;"><strong>House Hold Name:</strong> ${esc(benName)}</td></tr>
-            <tr><td style="border:1px solid #000; padding:4px 7px;"><strong>Father/Husband Name:</strong> ${esc(fatName)}</td><td style="border:1px solid #000; padding:4px 7px;"><strong>Gender:</strong> Male / Female</td></tr>
-            <tr><td style="border:1px solid #000; padding:4px 7px;"><strong>Aadhar No.:</strong> <span style="font-family:monospace; font-weight:800;">${esc(aadhaarVal || "................................")}</span></td><td style="border:1px solid #000; padding:4px 7px;"><strong>Job Card No.:</strong> <span style="font-family:monospace;">${esc(jcVal || "................................")}</span></td></tr>
-            <tr><td style="border:1px solid #000; padding:4px 7px;"><strong>Mobile No:</strong> ${esc(mobVal || "................................")}</td><td style="border:1px solid #000; padding:4px 7px;"><strong>Owner Types:</strong> Self / Joint | <strong>Relation:</strong> ..........</td></tr>
-            <tr><td style="border:1px solid #000; padding:4px 7px;"><strong>Person With Disability:</strong> Yes / No</td><td style="border:1px solid #000; padding:4px 7px;"><strong>If yes %PH Types:</strong> ................................</td></tr>
-            <tr><td colspan="2" style="border:1px solid #000; padding:4px 7px;"><strong>Whether any member suffering from:</strong> Leprosy [ ] Cancer [ ] HIV/AIDS [ ] None [ ✓ ]</td></tr>
-            <tr><td style="border:1px solid #000; padding:4px 7px;"><strong>Whether Beneficiary wants to avail loan?</strong> Yes / No</td><td style="border:1px solid #000; padding:4px 7px;"><strong>If Yes Loan Amount:</strong> ................</td></tr>
-            <tr><td style="border:1px solid #000; padding:4px 7px;"><strong>Enrolled in Mason Training?</strong> Yes / No</td><td style="border:1px solid #000; padding:4px 7px;"><strong>Use regional house design typology?</strong> Yes / No</td></tr>
-          </table>
-          <div style="margin-top:6px; text-align:center; font-size:10.5px; font-weight:800; background:#f3f4f6; border:1px solid #000; border-bottom:none; padding:3px;">-:: House Site Details ::-</div>
-          <table style="width:100%; border-collapse:collapse; font-size:10.3px;">
-            <tr><td style="border:1px solid #000; padding:4px 7px; width:50%;"><strong>Plot No. / खाता-खेसरा:</strong> ${esc(khataVal || "................................")}</td><td style="border:1px solid #000; padding:4px 7px;"><strong>Site Allotted By Govt:</strong> YES / NO</td></tr>
-            <tr><td colspan="2" style="border:1px solid #000; padding:4px 7px;"><strong>If No, Whether Site Is Encroachment Land Of:</strong> Charagah / Pond / Common Land / No Encroachment</td></tr>
-            <tr><td style="border:1px solid #000; padding:4px 7px;"><strong>Land Survey No.:</strong> ${esc(khesraPart || khataVal || "................................")}</td><td style="border:1px solid #000; padding:4px 7px;"><strong>Extent Of House Site (In sq. yards):</strong> ....................</td></tr>
-          </table>
-          <div style="margin-top:6px; text-align:center; font-size:10.5px; font-weight:800; background:#f3f4f6; border:1px solid #000; border-bottom:none; padding:3px;">-:: Bank Account Details ::-</div>
-          <table style="width:100%; border-collapse:collapse; font-size:10.3px;">
-            <tr><td style="border:1px solid #000; padding:4px 7px; width:50%;"><strong>Bank Name:</strong> ................................................</td><td style="border:1px solid #000; padding:4px 7px;"><strong>Branch Name:</strong> ..............................................</td></tr>
-            <tr><td style="border:1px solid #000; padding:4px 7px;"><strong>IFSC Code:</strong> ..................................................</td><td style="border:1px solid #000; padding:4px 7px;"><strong>A/C No:</strong> ......................................................</td></tr>
-            <tr><td colspan="2" style="border:1px solid #000; padding:4px 7px;"><strong>Account Holder Name (As per Bank Account):</strong> ${esc(benName)}</td></tr>
-          </table>
-        </div>
-        <div style="margin-top:6px; border-top:1.2px solid #000; padding-top:5px;">
-          <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:8px; font-size:9.5px; font-weight:800; text-align:center;">
-            <div style="flex:1;"><div style="height:34px;"></div><div style="border-top:1px solid #000; padding-top:3px;">लाभुक का हस्ताक्षर / अंगूठे का निशान</div></div>
-            <div style="flex:1.45;">
-              <div style="font-size:8.3px; font-weight:700; text-align:left; background:#f8fafc; border:1px solid #cbd5e1; padding:3px 5px; margin-bottom:4px;">⇒ लाभुक का आधार संख्या एवं खाता संख्या सही है, भौतिक सत्यापन मेरे द्वारा किया गया है, इन्हें पूर्व में आवास योजना का लाभ प्राप्त नहीं है।</div>
-              <div style="height:28px;"></div>${sahNameLine}<div style="border-top:1px solid #000; padding-top:3px;">ग्रामीण आवास सहायक, ग्राम पंचायत- ${esc(gpDisp)}</div>
-            </div>
-            <div style="flex:1;">${supSigImg}<div style="border-top:1px solid #000; padding-top:3px;">ग्रामीण आवास पर्यवेक्षक<br/>खिजरसराय</div></div>
-            <div style="flex:1;">${bdoSigImg}<div style="border-top:1px solid #000; padding-top:3px;">प्रति-हस्ताक्षर<br/>प्रखण्ड विकास पदाधिकारी, खिजरसराय</div></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="pdf-page-break" style="border:1.5px solid #000; padding:10px 14px; page-break-after:always; break-after:page; height:1035px; max-height:1035px; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between; box-sizing:border-box;">
-        <div>
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; border-bottom:1.5px solid #000; padding-bottom:6px;">
-            ${pmaygLogoHtml}
-            <div style="flex:1; text-align:center; font-size:12.5px; font-weight:800;">प्रधानमंत्री आवास योजना (ग्रामीण) के आवास प्लस 2.0 2024 अन्तर्गत प्रस्तावित आवास स्थल का नजरी नक्शा एवं चौहद्दी प्रमाण-पत्र</div>
-          </div>
-          <div style="margin-top:8px; font-size:11px; font-weight:800;">1. लाभार्थी एवं स्थल का सामान्य विवरण</div>
-          <table style="width:100%; border-collapse:collapse; margin-top:4px; font-size:10.5px;">
-            <tr><td style="border:1px solid #000; padding:4px 8px; width:50%;"><strong>लाभार्थी का नाम:</strong> ${esc(benName)}</td><td style="border:1px solid #000; padding:4px 8px;"><strong>पिता/पति का नाम:</strong> ${esc(fatName)}</td></tr>
-            <tr><td style="border:1px solid #000; padding:4px 8px;"><strong>PMAY(G) ID:</strong> <span style="font-family:monospace; font-weight:800;">${esc(regVal)}</span></td><td style="border:1px solid #000; padding:4px 8px;"><strong>वित्तीय वर्ष:</strong> 2026-27 | <strong>Priority No.:</strong> ${esc(prioVal || "-")}</td></tr>
-            <tr><td style="border:1px solid #000; padding:4px 8px;"><strong>ग्राम/टोला:</strong> ${esc(vilVal || "....................")}</td><td style="border:1px solid #000; padding:4px 8px;"><strong>ग्राम पंचायत:</strong> ${esc(gpDisp)}</td></tr>
-            <tr><td style="border:1px solid #000; padding:4px 8px;"><strong>प्रखंड:</strong> खिजरसराय</td><td style="border:1px solid #000; padding:4px 8px;"><strong>जिला:</strong> गया</td></tr>
-            <tr><td style="border:1px solid #000; padding:4px 8px;"><strong>खाता सं. / खसरा सं.:</strong> ${esc(khataVal || "....................")}</td><td style="border:1px solid #000; padding:4px 8px;"><strong>प्रस्तावित आवास क्षेत्रफल:</strong> 25 वर्गमीटर / 269 वर्गफीट</td></tr>
-          </table>
-          <div style="margin-top:8px; font-size:11px; font-weight:800;">2. प्रस्तावित आवास स्थल का नजरी नक्शा (हस्तनिर्मित रेखाचित्र)</div>
-          <div style="margin-top:5px; border:1.4px solid #000; height:215px; display:flex; flex-direction:column; justify-content:space-between; align-items:center; padding:8px 16px;">
-            <div style="font-size:11.5px; font-weight:800; text-align:center;">उत्तर<br/>↑</div>
-            <div style="width:100%; display:flex; justify-content:space-between; font-size:11.5px; font-weight:800;"><span>पश्चिम ←</span><span style="font-size:10.5px; color:#57534e;">(यहाँ नजरी नक्शा बनाएं)</span><span>→ पूर्व</span></div>
-            <div style="font-size:11.5px; font-weight:800; text-align:center;">↓<br/>दक्षिण</div>
-          </div>
-          <div style="margin-top:8px; font-size:11px; font-weight:800;">3. प्रस्तावित भूमि की चौहद्दी (सीमा विवरण)</div>
-          <table style="width:100%; border-collapse:collapse; margin-top:4px; font-size:10.5px; text-align:center;">
-            <thead><tr style="background:#f3f4f6;"><th style="border:1.2px solid #000; padding:4px;">उत्तर (North)</th><th style="border:1.2px solid #000; padding:4px;">दक्षिण (South)</th><th style="border:1.2px solid #000; padding:4px;">पूर्व (East)</th><th style="border:1.2px solid #000; padding:4px;">पश्चिम (West)</th></tr></thead>
-            <tbody><tr><td style="border:1.2px solid #000; padding:7px 5px; font-weight:700;">${esc(northVal || " ")}</td><td style="border:1.2px solid #000; padding:7px 5px; font-weight:700;">${esc(southVal || " ")}</td><td style="border:1.2px solid #000; padding:7px 5px; font-weight:700;">${esc(eastVal || " ")}</td><td style="border:1.2px solid #000; padding:7px 5px; font-weight:700;">${esc(westVal || " ")}</td></tr></tbody>
-          </table>
-        </div>
-        <div>
-          <div style="font-size:11px; font-weight:800;">4. घोषणा एवं भौतिक सत्यापन</div>
-          <p style="margin:3px 0 0 0; font-size:10.3px; font-weight:600; line-height:1.45;">प्रमाणित किया जाता है कि उपरोक्त दर्शायी गई भूमि लाभार्थी के वैध स्वामित्व एवं दखल-कब्जे में है तथा भूमि विवाद से मुक्त है।</p>
-          <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:24px; margin-top:16px; font-size:10.5px; font-weight:800; text-align:center;">
-            <div style="flex:1;"><div style="height:34px;"></div><div style="border-top:1px solid #000; padding-top:4px;">लाभार्थी के हस्ताक्षर / अंगूठे का निशान</div></div>
-            <div style="flex:1;"><div style="height:28px;"></div>${sahNameLine}<div style="border-top:1px solid #000; padding-top:4px;">ग्रामीण आवास सहायक<br/>(हस्ताक्षर एवं मुहर)</div></div>
-          </div>
-        </div>
-      </div>
-
-      <div style="border:1.5px solid #000; padding:10px 14px; height:1035px; max-height:1035px; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between; box-sizing:border-box;">
-        <div>
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; border-bottom:1.5px solid #000; padding-bottom:6px;">
-            ${pmaygLogoHtml}
-            <div style="flex:1; text-align:center;"><div style="font-size:12.5px; font-weight:800;">प्रधानमंत्री आवास योजना (ग्रामीण) के आवास प्लस 2.0 2024 सूची अन्तर्गत लाभ प्राप्त करने वाले लाभार्थी का शपथ-पत्र ।</div><div style="font-size:13px; font-weight:800; text-decoration:underline; margin-top:2px;">शपथ-पत्र</div></div>
-            <div style="width:74px; height:84px; border:1.3px solid #000; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; background:#fafafa;">PHOTO</div>
-          </div>
-          <div style="margin-top:7px; font-size:10.5px; font-weight:600; line-height:1.55;">
-            मैं <strong>${esc(benName || "........................................")}</strong>, पिता/पति- <strong>${esc(fatName || "........................................")}</strong>, PMAY(G) ID- <strong style="font-family:monospace;">${esc(regVal)}</strong>, कोटि- <strong>${esc(catVal || "............")}</strong>, ग्राम- <strong>${esc(vilVal || "............................")}</strong>, ग्राम पंचायत- <strong>${esc(gpDisp)}</strong>, प्रखण्ड- <strong>खिजरसराय</strong>, जिला- <strong>गया</strong> का स्थायी निवासी हूँ। मैं यह सच-सच हलफन बयान करता / करती हूँ-
-          </div>
-          <div style="margin:6px 0 0 0; font-size:10.2px; font-weight:600; line-height:1.45;">
-            <div><strong>1.</strong> मेरे पास पक्की छत और / या पक्की दीवारों वाले मकानों नहीं है।</div>
-            <div><strong>2.</strong> मेरे पास दो या दो से अधिक कमरों के मकान नहीं है।</div>
-            <div><strong>3.</strong> मेरे पास मोटरयुक्त तिपहिया / चौपहिया वाहन नहीं है।</div>
-            <div><strong>4.</strong> मेरे पास मशीनी तिपहिया / चौपहिया कृषि उपकरण इत्यादि नहीं है।</div>
-            <div><strong>5.</strong> मेरे पास 50,000 रु० अथवा इससे अधिक ऋण सीमा वाले किसान क्रेडिट कार्ड नहीं है।</div>
-            <div><strong>6.</strong> मेरे परिवार में कोई सदस्य सरकारी कर्मचारी नही है।</div>
-            <div><strong>7.</strong> सरकार के पास पंजीकृत गैर-कृषि उद्यमवाले परिवार नही है।</div>
-            <div><strong>8.</strong> मेरे परिवार का कोई भी सदस्य 15,000 रू० से अधिक प्रति माह नही कमा रहा है।</div>
-            <div><strong>9.</strong> मेरे परिवार द्वारा कोई आयकर नही दिया जाता हैं।</div>
-            <div><strong>10.</strong> मेरे परिवार द्वारा कोई व्यवसाय कर नही दिया जाता है।</div>
-            <div><strong>11.</strong> मेरे परिवार के पास 2.5 एकड़ या इससे अधिक सिंचित भूमि नही है।</div>
-            <div><strong>12.</strong> मेरे परिवार के पास 5 एकड़ से अधिक असिंचित भूमि नही है।</div>
-            <div><strong>13.</strong> मुझे या मेरे परिवार को पूर्व मे किसी सरकारी आवास योजना अन्तर्गत लाभ प्राप्त नही हुआ है।</div>
-            <div><strong>14.</strong> मुझे या मेरे परिवार में किसी सदस्य का पूर्व में कोई पक्का मकान उपलब्ध नही है।</div>
-          </div>
-          <div style="margin-top:5px; border:1px solid #000; padding:5px 8px; font-size:10.3px; font-weight:700; background:#fafafa;">
-            <div>खाता संख्या: <strong>${esc(khataPart || "....................")}</strong> | खेसरा संख्या: <strong>${esc(khesraPart || "....................")}</strong> | रकवा: <strong>....................</strong></div>
-            <div>चौहद्दी :- उत्तर: <strong>${esc(northVal || "....................")}</strong> | दक्षिण: <strong>${esc(southVal || "....................")}</strong> | पूरब: <strong>${esc(eastVal || "....................")}</strong> | पश्चिम: <strong>${esc(westVal || "....................")}</strong></div>
-          </div>
-        </div>
-        <div>
-          <div style="font-size:10.3px; font-weight:700; line-height:1.45;">मै घोषणा करता / करती हूँ कि कंडिका 01 से 14 तक उपरोक्त बिन्दु सत्य है।</div>
-          <div style="display:flex; justify-content:flex-end; margin-top:20px; font-size:10.5px; font-weight:800;">
-            <div><div style="height:34px;"></div><div style="border-top:1px solid #000; padding-top:4px; min-width:220px; text-align:center;">लाभार्थी का हस्ताक्षर / अंगूठा का निशान</div></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-
-  const safeId = String(regVal || rec.id).replace(/[^A-Za-z0-9_-]/g, "_");
-  exportHtmlToPdfOrPrint(
-    singleFormHtml,
-    `DRDA_3Page_Form_${safeId}_${todayFormatted()}.pdf`,
-    "portrait",
-    760,
-    `📄 ${benName || safeId} का 3-पेज फॉर्म PDF डाउनलोड हो रहा है...`,
-  );
 }
