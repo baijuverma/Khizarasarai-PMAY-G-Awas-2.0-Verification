@@ -24,6 +24,23 @@ export interface PortalFiltersProps {
   onDownloadAwaasSample: () => void;
 }
 
+function SelectChevron(props: { toneClass?: string }): JSX.Element {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      fill="currentColor"
+      class={`pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 ${props.toneClass ?? "text-stone-500"}`}
+    >
+      <path
+        fill-rule="evenodd"
+        d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+        clip-rule="evenodd"
+      />
+    </svg>
+  );
+}
+
 export function PortalFilters(props: PortalFiltersProps): JSX.Element {
   const sahId = createUniqueId();
   const gpId = createUniqueId();
@@ -200,104 +217,119 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
           <label for={sahId} class="mb-1 block text-[11px] font-bold text-stone-500">
             सहायक
           </label>
-          <select
-            id={sahId}
-            disabled={Boolean(loggedSah())}
-            value={loggedSah() ? loggedSah()!.id : portalState.filters.sahayak}
-            onChange={(e) => updateFilter("sahayak", e.currentTarget.value)}
-            class="min-h-10 w-full rounded-2xl border border-stone-300 bg-white px-3 text-xs font-bold text-stone-900 focus:border-emerald-700 focus:outline-none disabled:bg-stone-100"
-          >
-            <Show
-              when={!loggedSah()}
-              fallback={<option value={loggedSah()!.id}>{loggedSah()!.name}</option>}
+          <div class="relative">
+            <select
+              id={sahId}
+              disabled={Boolean(loggedSah())}
+              value={loggedSah() ? loggedSah()!.id : portalState.filters.sahayak}
+              onChange={(e) => updateFilter("sahayak", e.currentTarget.value)}
+              class="h-10 w-full cursor-pointer appearance-none rounded-2xl border border-stone-300 bg-white pl-3 pr-8 text-xs font-bold leading-normal text-stone-900 focus:border-emerald-700 focus:outline-none disabled:cursor-not-allowed disabled:bg-stone-100"
             >
-              <option value="ALL">सभी सहायक ({portalState.sahayaks.length})</option>
-              <For each={portalState.sahayaks}>
-                {(s) => <option value={s.id}>{s.name}</option>}
-              </For>
-            </Show>
-          </select>
+              <Show
+                when={!loggedSah()}
+                fallback={<option value={loggedSah()!.id}>{loggedSah()!.name}</option>}
+              >
+                <option value="ALL">सभी सहायक ({portalState.sahayaks.length})</option>
+                <For each={portalState.sahayaks}>
+                  {(s) => <option value={s.id}>{s.name}</option>}
+                </For>
+              </Show>
+            </select>
+            <SelectChevron />
+          </div>
         </div>
 
         <div class="min-w-0">
           <label for={gpId} class="mb-1 block text-[11px] font-bold text-stone-500">
             पंचायत
           </label>
-          <select
-            id={gpId}
-            value={portalState.filters.panchayat}
-            onChange={(e) => updateFilter("panchayat", e.currentTarget.value)}
-            class="min-h-10 w-full rounded-2xl border border-stone-300 bg-white px-3 text-xs font-bold text-stone-900 focus:border-emerald-700 focus:outline-none"
-          >
-            <option value="ALL">सभी पंचायतें ({panchayatOptions().total})</option>
-            <For each={panchayatOptions().items}>
-              {(item) => <option value={item.code}>{item.label}</option>}
-            </For>
-          </select>
+          <div class="relative">
+            <select
+              id={gpId}
+              value={portalState.filters.panchayat}
+              onChange={(e) => updateFilter("panchayat", e.currentTarget.value)}
+              class="h-10 w-full cursor-pointer appearance-none rounded-2xl border border-stone-300 bg-white pl-3 pr-8 text-xs font-bold leading-normal text-stone-900 focus:border-emerald-700 focus:outline-none"
+            >
+              <option value="ALL">सभी पंचायतें ({panchayatOptions().total})</option>
+              <For each={panchayatOptions().items}>
+                {(item) => <option value={item.code}>{item.label}</option>}
+              </For>
+            </select>
+            <SelectChevron />
+          </div>
         </div>
 
         <div class="min-w-0">
           <label for={vilId} class="mb-1 block text-[11px] font-bold text-stone-500">
             ग्राम / वार्ड (Village)
           </label>
-          <select
-            id={vilId}
-            value={portalState.filters.village}
-            onChange={(e) => updateFilter("village", e.currentTarget.value)}
-            class="min-h-10 w-full rounded-2xl border border-stone-300 bg-white px-3 text-xs font-bold text-stone-900 focus:border-emerald-700 focus:outline-none"
-          >
-            <option value="ALL">सभी गाँव / वार्ड ({villageOptions().total})</option>
-            <For each={villageOptions().items}>
-              {(item) => (
-                <option value={item.label}>
-                  {item.label} ({item.count})
-                </option>
-              )}
-            </For>
-          </select>
+          <div class="relative">
+            <select
+              id={vilId}
+              value={portalState.filters.village}
+              onChange={(e) => updateFilter("village", e.currentTarget.value)}
+              class="h-10 w-full cursor-pointer appearance-none rounded-2xl border border-stone-300 bg-white pl-3 pr-8 text-xs font-bold leading-normal text-stone-900 focus:border-emerald-700 focus:outline-none"
+            >
+              <option value="ALL">सभी गाँव / वार्ड ({villageOptions().total})</option>
+              <For each={villageOptions().items}>
+                {(item) => (
+                  <option value={item.label}>
+                    {item.label} ({item.count})
+                  </option>
+                )}
+              </For>
+            </select>
+            <SelectChevron />
+          </div>
         </div>
 
         <div class="min-w-0">
           <label for={catId} class="mb-1 block text-[11px] font-extrabold text-emerald-800">
             कोटि (Category)
           </label>
-          <select
-            id={catId}
-            value={portalState.filters.category}
-            onChange={(e) => updateFilter("category", e.currentTarget.value)}
-            class="min-h-10 w-full rounded-2xl border-2 border-emerald-400 bg-emerald-50/50 px-3 text-xs font-extrabold text-emerald-950 focus:border-emerald-700 focus:outline-none"
-          >
-            <option value="ALL">सभी कोटि ({categoryOptions().total})</option>
-            <Show when={categoryOptions().showScSt}>
-              <option value="SC_ST">SC / ST एक साथ ({categoryOptions().scStTotal})</option>
-            </Show>
-            <For each={categoryOptions().items}>
-              {(item) => <option value={item.value}>{item.label}</option>}
-            </For>
-          </select>
+          <div class="relative">
+            <select
+              id={catId}
+              value={portalState.filters.category}
+              onChange={(e) => updateFilter("category", e.currentTarget.value)}
+              class="h-10 w-full cursor-pointer appearance-none rounded-2xl border-2 border-emerald-400 bg-emerald-50/50 pl-3 pr-8 text-xs font-extrabold leading-normal text-emerald-950 focus:border-emerald-700 focus:outline-none"
+            >
+              <option value="ALL">सभी कोटि ({categoryOptions().total})</option>
+              <Show when={categoryOptions().showScSt}>
+                <option value="SC_ST">SC / ST एक साथ ({categoryOptions().scStTotal})</option>
+              </Show>
+              <For each={categoryOptions().items}>
+                {(item) => <option value={item.value}>{item.label}</option>}
+              </For>
+            </select>
+            <SelectChevron toneClass="text-emerald-800" />
+          </div>
         </div>
 
         <div class="min-w-0">
           <label for={jcId} class="mb-1 block text-[11px] font-bold text-stone-500">
             जॉब कार्ड / एंट्री फ़िल्टर
           </label>
-          <select
-            id={jcId}
-            value={portalState.filters.jobCard}
-            onChange={(e) => updateFilter("jobCard", e.currentTarget.value)}
-            class="min-h-10 w-full rounded-2xl border border-stone-300 bg-white px-3 text-xs font-bold text-stone-900 focus:border-emerald-700 focus:outline-none"
-          >
-            <option value="ALL">सभी लाभुक ({jcFilterStats().total})</option>
-            <option value="WITH_JC">✅ जॉब कार्ड अपडेट हुआ ({jcFilterStats().withJc})</option>
-            <option value="WITHOUT_JC">⏳ जॉब कार्ड अपडेट नहीं हुआ ({jcFilterStats().withoutJc})</option>
-            <option value="INVALID_JC">⚠️ गलत ग्राम/पंचायत कोड ({jcFilterStats().invalidJc})</option>
-            <Show when={jcFilterStats().greenCount > 0}>
-              <option value="STATUS_GREEN">🟢 Green Status ({jcFilterStats().greenCount})</option>
-            </Show>
-            <Show when={jcFilterStats().redCount > 0}>
-              <option value="STATUS_RED">🔴 Red Status ({jcFilterStats().redCount})</option>
-            </Show>
-          </select>
+          <div class="relative">
+            <select
+              id={jcId}
+              value={portalState.filters.jobCard}
+              onChange={(e) => updateFilter("jobCard", e.currentTarget.value)}
+              class="h-10 w-full cursor-pointer appearance-none rounded-2xl border border-stone-300 bg-white pl-3 pr-8 text-xs font-bold leading-normal text-stone-900 focus:border-emerald-700 focus:outline-none"
+            >
+              <option value="ALL">सभी लाभुक ({jcFilterStats().total})</option>
+              <option value="WITH_JC">✅ जॉब कार्ड अपडेट हुआ ({jcFilterStats().withJc})</option>
+              <option value="WITHOUT_JC">⏳ जॉब कार्ड अपडेट नहीं हुआ ({jcFilterStats().withoutJc})</option>
+              <option value="INVALID_JC">⚠️ गलत ग्राम/पंचायत कोड ({jcFilterStats().invalidJc})</option>
+              <Show when={jcFilterStats().greenCount > 0}>
+                <option value="STATUS_GREEN">🟢 Green Status ({jcFilterStats().greenCount})</option>
+              </Show>
+              <Show when={jcFilterStats().redCount > 0}>
+                <option value="STATUS_RED">🔴 Red Status ({jcFilterStats().redCount})</option>
+              </Show>
+            </select>
+            <SelectChevron />
+          </div>
         </div>
 
         <div class="min-w-0">
@@ -311,7 +343,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
               value={portalState.filters.search}
               onInput={(e) => updateFilter("search", e.currentTarget.value)}
               placeholder="नाम, BH ID, पिता का नाम..."
-              class="min-h-10 w-full rounded-2xl border border-stone-300 bg-white pl-3 pr-8 text-xs font-semibold text-stone-900 focus:border-emerald-700 focus:outline-none"
+              class="h-10 w-full rounded-2xl border border-stone-300 bg-white pl-3 pr-8 text-xs font-semibold text-stone-900 focus:border-emerald-700 focus:outline-none"
             />
             <Show when={portalState.filters.search}>
               <button

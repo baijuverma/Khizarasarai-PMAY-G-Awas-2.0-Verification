@@ -172,22 +172,36 @@ export function AuthGate(): JSX.Element {
               <label for={selectId} class="mb-1.5 block text-xs font-extrabold text-stone-700">
                 अपना नाम / सहायक चुनें *
               </label>
-              <select
-                id={selectId}
-                value={selectedSahayakId()}
-                onChange={(e) => setSelectedSahayakId(e.currentTarget.value)}
-                required
-                class="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm font-bold text-stone-900 focus:border-emerald-700 focus:outline-none"
-              >
-                <For each={portalState.sahayaks}>
-                  {(s) => (
-                    <option value={s.id}>
-                      {s.name}
-                      {s.panchayats.length > 0 ? ` (${s.panchayats.join(", ")})` : ""}
-                    </option>
-                  )}
-                </For>
-              </select>
+              <div class="relative">
+                <select
+                  id={selectId}
+                  value={selectedSahayakId()}
+                  onChange={(e) => setSelectedSahayakId(e.currentTarget.value)}
+                  required
+                  class="h-11 w-full cursor-pointer appearance-none rounded-xl border border-stone-300 bg-white pl-3.5 pr-9 text-sm font-bold leading-normal text-stone-900 focus:border-emerald-700 focus:outline-none"
+                >
+                  <For each={portalState.sahayaks}>
+                    {(s) => (
+                      <option value={s.id}>
+                        {s.name}
+                        {s.panchayats.length > 0 ? ` (${s.panchayats.join(", ")})` : ""}
+                      </option>
+                    )}
+                  </For>
+                </select>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                  class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500"
+                >
+                  <path
+                    fill-rule="evenodd"
+                    d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                    clip-rule="evenodd"
+                  />
+                </svg>
+              </div>
             </div>
           </Show>
 
