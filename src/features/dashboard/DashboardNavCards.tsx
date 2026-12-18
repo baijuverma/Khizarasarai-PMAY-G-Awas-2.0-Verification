@@ -5,11 +5,11 @@ import {
   CirclePause,
   CircleX,
   Clock,
+  FilePenLine,
   Landmark,
   LayoutDashboard,
   PlaneTakeoff,
   Send,
-  Table2,
 } from "lucide-solid";
 import { portalMetrics, portalState, setPortalState, warmSummaryCache } from "@shared/db";
 
@@ -154,11 +154,11 @@ export function DashboardNavCards(): JSX.Element {
   const cards: NavCardDef[] = [
     {
       id: "dashboard",
-      title: "डैशबोर्ड",
+      title: "कुल सर्वे",
       tone: "emerald",
       icon: () => <LayoutDashboard size={14} />,
       value: () => stats().total,
-      sub: () => "कुल सर्वे • प्रगति देखें →",
+      sub: () => "डैशबोर्ड • प्रगति देखें →",
       isActive: () => portalState.activeTab === "dashboard",
       onClick: () => setPortalState("activeTab", "dashboard"),
     },
@@ -185,6 +185,52 @@ export function DashboardNavCards(): JSX.Element {
         portalState.verifiedSubfilter !== "ineligible" &&
         portalState.verifiedSubfilter !== "migrated",
       onClick: () => openVerified("all"),
+    },
+    {
+      id: "eligible",
+      title: "योग्य (Eligible)",
+      tone: "teal",
+      icon: () => <BadgeCheck size={14} />,
+      value: () => stats().nonDrdaEligible,
+      sub: () => "DRDA हेतु योग्य →",
+      isActive: () =>
+        portalState.activeTab === "verified" && portalState.verifiedSubfilter === "eligible",
+      onClick: () => openVerified("eligible"),
+    },
+    {
+      id: "ineligible",
+      title: "अयोग्य (Ineligible)",
+      tone: "rose",
+      icon: () => <CircleX size={14} />,
+      value: () => stats().ineligible,
+      sub: () => "अयोग्य सूची देखें →",
+      isActive: () =>
+        portalState.activeTab === "verified" && portalState.verifiedSubfilter === "ineligible",
+      onClick: () => openVerified("ineligible"),
+    },
+    {
+      id: "noKhata",
+      title: "बिना खाता/खेसरा के",
+      tone: "sky",
+      icon: () => <FilePenLine size={14} />,
+      value: () => counts().noKhata ?? 0,
+      sub: () => "विवरणी • खाता/खेसरा बाकी →",
+      isActive: () => portalState.activeTab === "noKhata",
+      onClick: () => {
+        setPortalState("pages", "noKhata", 1);
+        setPortalState("activeTab", "noKhata");
+      },
+    },
+    {
+      id: "migrated",
+      title: "अस्थाई पलायन",
+      tone: "indigo",
+      icon: () => <PlaneTakeoff size={14} />,
+      value: () => stats().migrated,
+      sub: () => "पलायन सूची देखें →",
+      isActive: () =>
+        portalState.activeTab === "verified" && portalState.verifiedSubfilter === "migrated",
+      onClick: () => openVerified("migrated"),
     },
     {
       id: "hold",
@@ -215,50 +261,6 @@ export function DashboardNavCards(): JSX.Element {
       sub: () => "जिला स्वीकृत सूची →",
       isActive: () => portalState.activeTab === "sanctioned",
       onClick: () => setPortalState("activeTab", "sanctioned"),
-    },
-    {
-      id: "eligible",
-      title: "योग्य (Eligible)",
-      tone: "teal",
-      icon: () => <BadgeCheck size={14} />,
-      value: () => stats().nonDrdaEligible,
-      sub: () => "DRDA हेतु योग्य →",
-      isActive: () =>
-        portalState.activeTab === "verified" && portalState.verifiedSubfilter === "eligible",
-      onClick: () => openVerified("eligible"),
-    },
-    {
-      id: "ineligible",
-      title: "अयोग्य (Ineligible)",
-      tone: "rose",
-      icon: () => <CircleX size={14} />,
-      value: () => stats().ineligible,
-      sub: () => "अयोग्य सूची देखें →",
-      isActive: () =>
-        portalState.activeTab === "verified" && portalState.verifiedSubfilter === "ineligible",
-      onClick: () => openVerified("ineligible"),
-    },
-    {
-      id: "migrated",
-      title: "अस्थाई पलायन",
-      tone: "indigo",
-      icon: () => <PlaneTakeoff size={14} />,
-      value: () => stats().migrated,
-      sub: () => "पलायन सूची देखें →",
-      isActive: () =>
-        portalState.activeTab === "verified" && portalState.verifiedSubfilter === "migrated",
-      onClick: () => openVerified("migrated"),
-    },
-    {
-      id: "jctable",
-      title: "जॉब कार्ड टेबल",
-      tone: "sky",
-      icon: () => <Table2 size={14} />,
-      value: () => stats().jcDone,
-      suffix: () => `/ ${stats().total}`,
-      sub: () => "जॉब कार्ड अपडेट →",
-      isActive: () => portalState.activeTab === "jctable",
-      onClick: () => setPortalState("activeTab", "jctable"),
     },
   ];
 

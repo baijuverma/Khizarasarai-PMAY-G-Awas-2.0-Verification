@@ -2,7 +2,7 @@ import type { PanchayatInfo, SahayakConfig } from "./pmayg-types";
 
 export const STORAGE_KEY = "ia_survey_v4_khizarsarai_dynamic";
 export const SUMMARY_CACHE_KEY = "ia_survey_summary_v3";
-export const CACHE_SCHEMA_VERSION = 2;
+export const CACHE_SCHEMA_VERSION = 3;
 export const FIREBASE_CONFIG_STORAGE_KEY = "ia_survey_firebase_config_v1";
 export const AUTH_SESSION_KEY = "ia_survey_auth_session_v1";
 

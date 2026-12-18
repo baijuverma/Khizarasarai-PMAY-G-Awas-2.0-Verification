@@ -222,6 +222,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
     setPortalState("pages", {
       pending: 1,
       verified: 1,
+      noKhata: 1,
       hold: 1,
       drda: 1,
       sanctioned: 1,

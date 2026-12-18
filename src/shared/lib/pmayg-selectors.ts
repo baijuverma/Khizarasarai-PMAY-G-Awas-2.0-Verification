@@ -48,6 +48,51 @@ export function getActorName(auth: AuthSession | null, sahayaks: SahayakConfig[]
   return sah ? sah.name : "सहायक";
 }
 
+/** Parse a priorityOrder value into a positive numeric rank; missing or invalid values sort last. */
+export function parsePriorityRank(raw: string | number | null | undefined): number {
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && raw > 0 ? raw : Number.POSITIVE_INFINITY;
+  }
+  const s = raw ? raw.trim() : "";
+  if (!s) return Number.POSITIVE_INFINITY;
+  const direct = Number(s);
+  if (Number.isFinite(direct)) {
+    return direct > 0 ? direct : Number.POSITIVE_INFINITY;
+  }
+  const normalized = s
+    .replace(/[\u0966-\u096F]/g, (d) => String(d.charCodeAt(0) - 0x0966))
+    .replace(/,/g, "");
+  const normNum = Number(normalized);
+  if (Number.isFinite(normNum)) {
+    return normNum > 0 ? normNum : Number.POSITIVE_INFINITY;
+  }
+  const match = normalized.match(/\d+(?:\.\d+)?/);
+  if (match) {
+    const parsed = Number(match[0]);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return Number.POSITIVE_INFINITY;
+}
+
+/** Sort beneficiary records in ascending Priority No. order, preserving relative order for ties/missing values. */
+export function sortRecordsByPriority(records: BeneficiaryRecord[]): BeneficiaryRecord[] {
+  if (records.length <= 1) return records;
+  const ranked = records.map((rec, idx) => ({
+    rec,
+    rank: parsePriorityRank(rec.priorityOrder),
+    idx,
+  }));
+  ranked.sort((a, b) => {
+    if (a.rank !== b.rank) {
+      if (!Number.isFinite(a.rank)) return 1;
+      if (!Number.isFinite(b.rank)) return -1;
+      return a.rank - b.rank;
+    }
+    return a.idx - b.idx;
+  });
+  return ranked.map((x) => x.rec);
+}
+
 export function getScopeRecords(
   records: BeneficiaryRecord[],
   auth: AuthSession | null,
@@ -55,37 +100,28 @@ export function getScopeRecords(
   masterPanchayats: PanchayatInfo[] = DEFAULT_PANCHAYATS,
 ): BeneficiaryRecord[] {
   const resolveGp = createPanchayatResolver(masterPanchayats);
+  const out: BeneficiaryRecord[] = [];
   if (auth && auth.role === "shared_mobile") {
     const allowedIds = new Set((auth.allowedIds || []).map((x) => normKey(x)));
-    const out: BeneficiaryRecord[] = [];
     for (let i = 0; i < records.length; i++) {
       const r = records[i];
       if ((allowedIds.has(normKey(r.id)) || allowedIds.has(normKey(r.regNo))) && !isJunkOrSummaryRecord(r)) {
         out.push(r);
       }
     }
-    return out;
-  }
-  const loggedSah = getLoggedInSahayak(auth, sahayaks);
-  if (loggedSah) {
-    const allowed = new Set(
-      (loggedSah.panchayats || []).map((p) => resolveGp(p)),
-    );
-    const out: BeneficiaryRecord[] = [];
+  } else {
+    const loggedSah = getLoggedInSahayak(auth, sahayaks);
+    const allowedGps = loggedSah
+      ? new Set((loggedSah.panchayats || []).map((p) => resolveGp(p)))
+      : null;
     for (let i = 0; i < records.length; i++) {
       const r = records[i];
-      if (allowed.has(resolveGp(r.panchayat)) && !isJunkOrSummaryRecord(r)) {
-        out.push(r);
-      }
+      if (isJunkOrSummaryRecord(r)) continue;
+      if (allowedGps && !allowedGps.has(resolveGp(r.panchayat))) continue;
+      out.push(r);
     }
-    return out;
   }
-  const out: BeneficiaryRecord[] = [];
-  for (let i = 0; i < records.length; i++) {
-    const r = records[i];
-    if (!isJunkOrSummaryRecord(r)) out.push(r);
-  }
-  return out;
+  return sortRecordsByPriority(out);
 }
 
 type JcValidatorFn = (
@@ -427,6 +463,29 @@ export function computeFilterFacetsAndFiltered(
   };
 }
 
+export function hasVivaraniDetails(r: BeneficiaryRecord): boolean {
+  if (r.detailsFilled) return true;
+  if (String(r.aadhaarNo || "").trim()) return true;
+  if (
+    String(r.chauhaddiNorth || "").trim() ||
+    String(r.chauhaddiSouth || "").trim() ||
+    String(r.chauhaddiEast || "").trim() ||
+    String(r.chauhaddiWest || "").trim()
+  ) {
+    return true;
+  }
+  if (r.status === "pending" && Number(r.editCount || 0) > 0 && String(r.mobile || "").trim()) {
+    return true;
+  }
+  return false;
+}
+
+export function isWithoutKhataKhesra(r: BeneficiaryRecord): boolean {
+  if (String(r.khataKhesra || "").trim()) return false;
+  if (r.districtSanctioned || r.status === "ineligible" || r.status === "migrated") return false;
+  return hasVivaraniDetails(r);
+}
+
 export function get8PointIssuesForRecord(r: BeneficiaryRecord): string[] {
   const checks = [
     { lbl: "Geo Tagged", val: r.geoTagged },
@@ -537,6 +596,7 @@ export interface SinglePassPortalMetrics {
     total: number;
     pending: number;
     verified: number;
+    noKhata: number;
     hold: number;
     drda: number;
     sanctioned: number;
@@ -549,6 +609,7 @@ export interface SinglePassPortalMetrics {
   buckets: {
     pendingList: BeneficiaryRecord[];
     verifiedAll: BeneficiaryRecord[];
+    noKhataList: BeneficiaryRecord[];
     holdList: BeneficiaryRecord[];
     drdaList: BeneficiaryRecord[];
     sanctionedList: BeneficiaryRecord[];
@@ -584,6 +645,7 @@ export function computeSinglePassPortalMetrics(
 
   let tabPending = 0;
   let tabVerified = 0;
+  let tabNoKhata = 0;
   let tabHold = 0;
   let tabDrda = 0;
   let tabSanctioned = 0;
@@ -599,6 +661,7 @@ export function computeSinglePassPortalMetrics(
 
   const pendingList: BeneficiaryRecord[] = [];
   const verifiedAll: BeneficiaryRecord[] = [];
+  const noKhataList: BeneficiaryRecord[] = [];
   const holdList: BeneficiaryRecord[] = [];
   const drdaList: BeneficiaryRecord[] = [];
   const sanctionedList: BeneficiaryRecord[] = [];
@@ -646,6 +709,10 @@ export function computeSinglePassPortalMetrics(
       sanctionedList.push(r);
     }
     if (hasJc) jcDone++;
+    if (isWithoutKhataKhesra(r)) {
+      tabNoKhata++;
+      noKhataList.push(r);
+    }
 
     if (isSanctioned) {
       // Already grouped under District Sanctioned (excluded from Sent to DRDA and other active buckets)
@@ -742,6 +809,7 @@ export function computeSinglePassPortalMetrics(
       total,
       pending: tabPending,
       verified: tabVerified,
+      noKhata: tabNoKhata,
       hold: tabHold,
       drda: tabDrda,
       sanctioned: tabSanctioned,
@@ -754,6 +822,7 @@ export function computeSinglePassPortalMetrics(
     buckets: {
       pendingList,
       verifiedAll,
+      noKhataList,
       holdList,
       drdaList,
       sanctionedList,

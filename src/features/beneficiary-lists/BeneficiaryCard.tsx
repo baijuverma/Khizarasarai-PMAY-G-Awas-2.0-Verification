@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, createUniqueId, onCleanup, onMount, type JSX } from "solid-js";
 import {
   BadgeCheck,
   Check,
@@ -34,6 +34,7 @@ import {
   releaseRecordFromHold,
   rollbackRecordFromDrda,
   saveRecordJobCard,
+  saveRecordKhataKhesra,
   sendRecordsToDrda,
   setDistrictSanctionFlag,
   toggleSelectionId,
@@ -56,6 +57,7 @@ export interface BeneficiaryCardProps {
   record: BeneficiaryRecord;
   serialNo: number;
   isDrdaContext?: boolean;
+  isNoKhataContext?: boolean;
   pdfBusy?: boolean;
   onPrintThreePageForm: (recId: string) => void;
 }
@@ -91,6 +93,8 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
 
   const [draftRemarks, setDraftRemarks] = createSignal(r().remarks || "");
   const [jcInput, setJcInput] = createSignal(hasJc() ? r().jobCard : prefObj().prefix);
+  const [khataInput, setKhataInput] = createSignal(r().khataKhesra || "");
+  const khataQuickId = createUniqueId();
   const [dropdownOpen, setDropdownOpen] = createSignal(false);
   const [dropdownQuery, setDropdownQuery] = createSignal(r().name || "");
   let jcBoxRef: HTMLDivElement | undefined;
@@ -98,17 +102,21 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
   let prevRecId = r().id;
   let prevRemarks = r().remarks || "";
   let prevJobCard = r().jobCard || "";
+  let prevKhata = r().khataKhesra || "";
 
   createEffect(() => {
     const rec = r();
     const nextRem = rec.remarks || "";
     const nextJc = rec.jobCard || "";
+    const nextKhata = rec.khataKhesra || "";
     if (rec.id !== prevRecId) {
       prevRecId = rec.id;
       prevRemarks = nextRem;
       prevJobCard = nextJc;
+      prevKhata = nextKhata;
       setDraftRemarks(nextRem);
       setJcInput(hasActualJobCard(nextJc) ? nextJc : prefObj().prefix);
+      setKhataInput(nextKhata);
       setDropdownQuery(rec.name || "");
       return;
     }
@@ -120,6 +128,10 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
       prevJobCard = nextJc;
       setJcInput(hasActualJobCard(nextJc) ? nextJc : prefObj().prefix);
       setDropdownQuery(rec.name || "");
+    }
+    if (nextKhata !== prevKhata) {
+      prevKhata = nextKhata;
+      setKhataInput(nextKhata);
     }
   });
 
@@ -603,6 +615,8 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
 
         <Show
           when={
+            props.isNoKhataContext ||
+            r().detailsFilled ||
             r().status === "eligible" ||
             r().aadhaarNo ||
             r().chauhaddiNorth ||
@@ -613,98 +627,164 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
           }
         >
           <div
-            class={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] text-stone-800 ${
+            class={`space-y-2 rounded-xl border px-3 py-2 text-[11px] text-stone-800 ${
               isCheckedSanction()
                 ? "border-emerald-500 bg-emerald-100/70"
-                : "border-emerald-200 bg-emerald-50/60"
+                : props.isNoKhataContext
+                  ? "border-sky-300 bg-sky-50/70"
+                  : "border-emerald-200 bg-emerald-50/60"
             }`}
           >
-            <div class="space-y-0.5">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <Show when={r().status === "eligible"}>
-                  <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-emerald-400 bg-white px-2 py-0.5 text-[10px] font-extrabold text-emerald-950 shadow-2xs">
-                    <input
-                      type="checkbox"
-                      checked={isCheckedSanction()}
-                      onChange={() => toggleSelectionId("selectedSanctionIds", r().id)}
-                      class="h-3.5 w-3.5 accent-emerald-700"
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="space-y-0.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <Show when={r().status === "eligible"}>
+                    <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-emerald-400 bg-white px-2 py-0.5 text-[10px] font-extrabold text-emerald-950 shadow-2xs">
+                      <input
+                        type="checkbox"
+                        checked={isCheckedSanction()}
+                        onChange={() => toggleSelectionId("selectedSanctionIds", r().id)}
+                        class="h-3.5 w-3.5 accent-emerald-700"
+                      />
+                      <span>प्रपत्र / DRDA हेतु चुनें</span>
+                    </label>
+                  </Show>
+                  <span
+                    class={`inline-flex items-center gap-1 font-extrabold ${
+                      props.isNoKhataContext ? "text-sky-950" : "text-emerald-950"
+                    }`}
+                  >
+                    <ClipboardCheck
+                      size={12}
+                      class={`shrink-0 ${props.isNoKhataContext ? "text-sky-700" : "text-emerald-700"}`}
+                      aria-hidden="true"
                     />
-                    <span>प्रपत्र / DRDA हेतु चुनें</span>
-                  </label>
-                </Show>
-                <span class="inline-flex items-center gap-1 font-extrabold text-emerald-950">
-                  <ClipboardCheck size={12} class="shrink-0 text-emerald-700" aria-hidden="true" />
-                  <span>स्वीकृति प्रपत्र विवरण:</span>
-                </span>
+                    <span>
+                      {props.isNoKhataContext || r().status === "pending"
+                        ? "विवरणी / प्रपत्र विवरण:"
+                        : "स्वीकृति प्रपत्र विवरण:"}
+                    </span>
+                  </span>
+                  <Show
+                    when={r().sanctionExported}
+                    fallback={
+                      <Show when={r().status === "eligible"}>
+                        <span class="inline-flex items-center gap-1 rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-950">
+                          <Sparkles size={10} class="shrink-0" aria-hidden="true" />
+                          <span>नया (अभी डाउनलोड नहीं)</span>
+                        </span>
+                      </Show>
+                    }
+                  >
+                    <span class="inline-flex items-center gap-1 rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-bold text-stone-700">
+                      <Check size={10} strokeWidth={2.7} class="shrink-0" aria-hidden="true" />
+                      <span>प्रपत्र डाउनलोड हो चुका</span>
+                    </span>
+                  </Show>
+                  <Show when={r().priorityOrder}>
+                    <span>
+                      {" "}
+                      • <strong>Priority No.:</strong> {r().priorityOrder}
+                    </span>
+                  </Show>
+                  <Show
+                    when={r().aadhaarNo}
+                    fallback={
+                      <span class="font-bold text-rose-700"> • आधार दर्ज नहीं</span>
+                    }
+                  >
+                    <span>
+                      {" "}
+                      • <strong>आधार:</strong>{" "}
+                      <span class="font-mono font-bold">{r().aadhaarNo}</span>
+                    </span>
+                  </Show>
+                  <Show when={r().mobile}>
+                    <span>
+                      {" "}
+                      • <strong>मोबाइल:</strong>{" "}
+                      <span class="font-mono font-bold">{r().mobile}</span>
+                    </span>
+                  </Show>
+                  <Show
+                    when={r().khataKhesra}
+                    fallback={
+                      <span class="font-extrabold text-sky-800"> • खाता/खेसरा दर्ज नहीं</span>
+                    }
+                  >
+                    <span>
+                      {" "}
+                      • <strong>खाता/खेसरा:</strong> {r().khataKhesra}
+                    </span>
+                  </Show>
+                </div>
                 <Show
-                  when={r().sanctionExported}
+                  when={
+                    r().chauhaddiNorth ||
+                    r().chauhaddiSouth ||
+                    r().chauhaddiEast ||
+                    r().chauhaddiWest
+                  }
                   fallback={
-                    <Show when={r().status === "eligible"}>
-                      <span class="inline-flex items-center gap-1 rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-950">
-                        <Sparkles size={10} class="shrink-0" aria-hidden="true" />
-                        <span>नया (अभी डाउनलोड नहीं)</span>
-                      </span>
-                    </Show>
+                    <div class="text-amber-800">चौहद्दी (उ०/द०/पू०/प०) अभी दर्ज नहीं</div>
                   }
                 >
-                  <span class="inline-flex items-center gap-1 rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-bold text-stone-700">
-                    <Check size={10} strokeWidth={2.7} class="shrink-0" aria-hidden="true" />
-                    <span>प्रपत्र डाउनलोड हो चुका</span>
-                  </span>
-                </Show>
-                <Show when={r().priorityOrder}>
-                  <span>
-                    {" "}
-                    • <strong>Priority No.:</strong> {r().priorityOrder}
-                  </span>
-                </Show>
-                <Show
-                  when={r().aadhaarNo}
-                  fallback={
-                    <span class="font-bold text-rose-700"> • आधार दर्ज नहीं</span>
-                  }
-                >
-                  <span>
-                    {" "}
-                    • <strong>आधार:</strong>{" "}
-                    <span class="font-mono font-bold">{r().aadhaarNo}</span>
-                  </span>
-                </Show>
-                <Show when={r().khataKhesra}>
-                  <span>
-                    {" "}
-                    • <strong>खाता/खेसरा:</strong> {r().khataKhesra}
-                  </span>
+                  <div class="text-stone-700">
+                    <strong>चौहद्दी:</strong> उ०- {r().chauhaddiNorth || "-"} | द०-{" "}
+                    {r().chauhaddiSouth || "-"} | पू०- {r().chauhaddiEast || "-"} | प०-{" "}
+                    {r().chauhaddiWest || "-"}
+                  </div>
                 </Show>
               </div>
-              <Show
-                when={
-                  r().chauhaddiNorth ||
-                  r().chauhaddiSouth ||
-                  r().chauhaddiEast ||
-                  r().chauhaddiWest
-                }
-                fallback={
-                  <div class="text-amber-800">चौहद्दी (उ०/द०/पू०/प०) अभी दर्ज नहीं</div>
-                }
-              >
-                <div class="text-stone-700">
-                  <strong>चौहद्दी:</strong> उ०- {r().chauhaddiNorth || "-"} | द०-{" "}
-                  {r().chauhaddiSouth || "-"} | पू०- {r().chauhaddiEast || "-"} | प०-{" "}
-                  {r().chauhaddiWest || "-"}
-                </div>
+
+              <Show when={!readOnly()}>
+                <button
+                  type="button"
+                  onClick={() => openSanctionModal(r().id)}
+                  class={`inline-flex cursor-pointer items-center gap-1 rounded-lg border bg-white px-2.5 py-1 text-[11px] font-extrabold shadow-xs ${
+                    props.isNoKhataContext
+                      ? "border-sky-400 text-sky-950 hover:bg-sky-100"
+                      : "border-emerald-400 text-emerald-950 hover:bg-emerald-100"
+                  }`}
+                >
+                  <Pencil size={11} class="shrink-0" aria-hidden="true" />
+                  <span>{props.isNoKhataContext ? "विवरणी एडिट करें" : "आधार / चौहद्दी भरें"}</span>
+                </button>
               </Show>
             </div>
 
-            <Show when={!readOnly()}>
-              <button
-                type="button"
-                onClick={() => openSanctionModal(r().id)}
-                class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-400 bg-white px-2.5 py-1 text-[11px] font-extrabold text-emerald-950 shadow-xs hover:bg-emerald-100"
-              >
-                <Pencil size={11} class="shrink-0" aria-hidden="true" />
-                <span>आधार / चौहद्दी भरें</span>
-              </button>
+            <Show when={props.isNoKhataContext && !readOnly()}>
+              <div class="flex flex-wrap items-center gap-2 border-t border-sky-200/80 pt-2">
+                <label
+                  for={khataQuickId}
+                  class="inline-flex items-center gap-1 text-xs font-extrabold text-sky-950"
+                >
+                  <Wheat size={13} class="shrink-0 text-sky-700" aria-hidden="true" />
+                  <span>खाता / खेसरा दर्ज करें:</span>
+                </label>
+                <input
+                  id={khataQuickId}
+                  type="text"
+                  value={khataInput()}
+                  onInput={(e) => setKhataInput(e.currentTarget.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      saveRecordKhataKhesra(r().id, khataInput());
+                    }
+                  }}
+                  placeholder="खाता- 12, खेसरा- 456"
+                  class="min-h-9 min-w-0 flex-1 basis-48 rounded-xl border border-sky-300 bg-white px-3 text-xs font-bold text-stone-900 focus:border-sky-700 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => saveRecordKhataKhesra(r().id, khataInput())}
+                  class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-sky-700 px-3.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-sky-800"
+                >
+                  <Check size={13} strokeWidth={2.5} class="shrink-0" aria-hidden="true" />
+                  <span>खाता/खेसरा सेव करें</span>
+                </button>
+              </div>
             </Show>
           </div>
         </Show>

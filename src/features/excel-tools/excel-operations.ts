@@ -23,6 +23,7 @@ import {
   getStatusHindi,
   hasActualJobCard,
   isMasterUser,
+  isWithoutKhataKhesra,
   mergeRecordsPreservingUpdates,
   normKey,
   normalizeRecord,
@@ -93,7 +94,7 @@ export function exportAwaasJsonCsv(selectedOnly = false): void {
     const selT = new Set(portalState.editingTableRows);
     baseList = baseList.filter((r) => selS.has(r.id) || selT.has(r.id));
     if (baseList.length === 0) {
-      showToast("कृपया पहले सत्यापित सूची या जॉब कार्ड टेबल में लाभुकों को टिक (☑) करें", "warn");
+      showToast("कृपया पहले सत्यापित सूची में लाभुकों को टिक (☑) करें", "warn");
       return;
     }
   } else if (portalState.activeTab === "verified") {
@@ -107,6 +108,8 @@ export function exportAwaasJsonCsv(selectedOnly = false): void {
     } else if (sub !== "all") {
       baseList = baseList.filter((r) => r.status === sub);
     }
+  } else if (portalState.activeTab === "noKhata") {
+    baseList = baseList.filter((r) => isWithoutKhataKhesra(r));
   } else if (portalState.activeTab === "pending") {
     baseList = baseList.filter((r) => r.status === "pending");
   }
@@ -163,9 +166,11 @@ export function exportAwaasJsonCsv(selectedOnly = false): void {
     ? "Selected_"
     : portalState.activeTab === "verified"
       ? "Verified_"
-      : portalState.activeTab === "pending"
-        ? "Pending_"
-        : "";
+      : portalState.activeTab === "noKhata"
+        ? "BinaKhataKhesra_"
+        : portalState.activeTab === "pending"
+          ? "Pending_"
+          : "";
   downloadCsvFile(`AwaasPlus_JobCard_JSON_${tabSuffix}${todayFormatted()}.csv`, lines.join("\r\n"));
   showToast(`📄 ${list.length} लाभुकों की Awaas+ JSON CSV डाउनलोड हो गई!`);
 }

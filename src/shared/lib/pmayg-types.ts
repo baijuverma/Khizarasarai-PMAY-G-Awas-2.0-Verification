@@ -4,10 +4,10 @@ export type MainTab =
   | "dashboard"
   | "pending"
   | "verified"
+  | "noKhata"
   | "hold"
   | "drda"
-  | "sanctioned"
-  | "jctable";
+  | "sanctioned";
 
 export type VerifiedSubfilter =
   | "all"
@@ -53,6 +53,7 @@ export interface BeneficiaryRecord {
   chauhaddiEast: string;
   chauhaddiWest: string;
   khataKhesra: string;
+  detailsFilled?: boolean;
   sanctionExported: boolean;
   rejectionExported: boolean;
   sentToDrda: boolean;
@@ -130,6 +131,7 @@ export interface PortalFilters {
 export interface PortalPages {
   pending: number;
   verified: number;
+  noKhata: number;
   hold: number;
   drda: number;
   sanctioned: number;

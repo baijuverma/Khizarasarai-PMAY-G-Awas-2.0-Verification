@@ -1,6 +1,7 @@
 import {
   For,
   Show,
+  createEffect,
   createMemo,
   createUniqueId,
   onCleanup,
@@ -11,10 +12,10 @@ import {
   CircleCheck,
   CirclePause,
   Clock,
+  FilePenLine,
   Landmark,
   Search,
   Send,
-  Table2,
   X,
 } from "lucide-solid";
 import {
@@ -30,9 +31,37 @@ export interface BeneficiarySearchBarProps {
 }
 
 /**
- * Reusable live beneficiary search bar with global `/`, `Ctrl+K`, and
- * type-anywhere shortcuts plus cross-tab match counts.
+ * Reusable live beneficiary search bar with persistent desktop auto-focus,
+ * global `/`, `Ctrl+K`, and type-anywhere shortcuts plus cross-tab match counts.
  */
+const NON_TEXT_INPUT_TYPES = new Set([
+  "checkbox",
+  "radio",
+  "button",
+  "submit",
+  "reset",
+  "file",
+  "image",
+  "range",
+  "color",
+  "hidden",
+]);
+
+const isTextEditable = (el: HTMLElement | null): boolean => {
+  if (!el) return false;
+  if (el.isContentEditable || el.tagName === "TEXTAREA") return true;
+  if (el.tagName === "INPUT") {
+    const type = ((el as HTMLInputElement).type || "text").toLowerCase();
+    return !NON_TEXT_INPUT_TYPES.has(type);
+  }
+  return false;
+};
+
+const isTouchPrimary = (): boolean =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(pointer: coarse)").matches;
+
 export function BeneficiarySearchBar(props: BeneficiarySearchBarProps): JSX.Element {
   const searchId = createUniqueId();
   let searchInputRef: HTMLInputElement | undefined;
@@ -59,6 +88,12 @@ export function BeneficiarySearchBar(props: BeneficiarySearchBarProps): JSX.Elem
       count: () => searchTabCounts().verified,
     },
     {
+      key: "noKhata",
+      label: "बिना खाता/खेसरा",
+      icon: () => <FilePenLine size={12} class="shrink-0" aria-hidden="true" />,
+      count: () => searchTabCounts().noKhata ?? 0,
+    },
+    {
       key: "hold",
       label: "Hold",
       icon: () => <CirclePause size={12} class="shrink-0" aria-hidden="true" />,
@@ -76,12 +111,6 @@ export function BeneficiarySearchBar(props: BeneficiarySearchBarProps): JSX.Elem
       icon: () => <Landmark size={12} class="shrink-0" aria-hidden="true" />,
       count: () => searchTabCounts().sanctioned,
     },
-    {
-      key: "jctable",
-      label: "जॉब कार्ड",
-      icon: () => <Table2 size={12} class="shrink-0" aria-hidden="true" />,
-      count: () => searchTabCounts().total,
-    },
   ];
 
   const updateSearch = (value: string) => {
@@ -89,6 +118,7 @@ export function BeneficiarySearchBar(props: BeneficiarySearchBarProps): JSX.Elem
     setPortalState("pages", {
       pending: 1,
       verified: 1,
+      noKhata: 1,
       hold: 1,
       drda: 1,
       sanctioned: 1,
@@ -96,54 +126,164 @@ export function BeneficiarySearchBar(props: BeneficiarySearchBarProps): JSX.Elem
     });
   };
 
+  const hasBlockingModalOpen = () =>
+    !portalState.auth ||
+    portalState.firebaseModalOpen ||
+    portalState.setupModalOpen ||
+    portalState.dedupeModalOpen ||
+    portalState.shareMobileModalOpen ||
+    portalState.sanctionModal.open ||
+    portalState.syncOverlay.open;
+
+  const focusSearch = (selectAll = false) => {
+    if (!searchInputRef || !searchInputRef.isConnected) return;
+    if (hasBlockingModalOpen()) return;
+    const wasFocused = document.activeElement === searchInputRef;
+    if (!wasFocused) {
+      searchInputRef.focus({ preventScroll: true });
+    }
+    const len = searchInputRef.value.length;
+    if (selectAll && len > 0) {
+      searchInputRef.select();
+    } else if (!wasFocused) {
+      searchInputRef.setSelectionRange(len, len);
+    }
+  };
+
+  let pendingFocusRaf = 0;
+
+  const scheduleReturnToSearch = () => {
+    if (isTouchPrimary()) return;
+    if (pendingFocusRaf) cancelAnimationFrame(pendingFocusRaf);
+    pendingFocusRaf = requestAnimationFrame(() => {
+      pendingFocusRaf = 0;
+      if (hasBlockingModalOpen()) return;
+      if (document.querySelector("[role='menu']")) return;
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (activeEl === searchInputRef) return;
+      if (isTextEditable(activeEl) || activeEl?.tagName === "SELECT") return;
+      const selText = window.getSelection()?.toString();
+      if (selText && selText.length > 0) return;
+      focusSearch(false);
+    });
+  };
+
+  let prevBlocked = hasBlockingModalOpen();
+  createEffect(() => {
+    const blocked = hasBlockingModalOpen();
+    if (prevBlocked && !blocked) {
+      scheduleReturnToSearch();
+    }
+    prevBlocked = blocked;
+  });
+
   onMount(() => {
+    // Focus search by default when tab/dashboard mounts on desktop
+    scheduleReturnToSearch();
+
+    const onGlobalClick = (e: MouseEvent) => {
+      if (isTouchPrimary()) return;
+      const targetEl = e.target as HTMLElement | null;
+      if (!targetEl || targetEl === searchInputRef) return;
+
+      // Keep focus inside native selects, text inputs, and textareas
+      if (targetEl.closest("select, textarea, [contenteditable='true'], [contenteditable='']")) {
+        return;
+      }
+      const clickedInput = targetEl.closest("input") as HTMLInputElement | null;
+      if (clickedInput && isTextEditable(clickedInput)) return;
+
+      const clickedLabel = targetEl.closest("label") as HTMLLabelElement | null;
+      const labelCtrl = clickedLabel?.control as HTMLElement | null;
+      if (labelCtrl && (isTextEditable(labelCtrl) || labelCtrl.tagName === "SELECT")) return;
+
+      scheduleReturnToSearch();
+    };
+
+    const onGlobalChange = (e: Event) => {
+      if (isTouchPrimary() || hasBlockingModalOpen()) return;
+      const targetEl = e.target as HTMLElement | null;
+      if (!targetEl) return;
+      if (targetEl.tagName === "SELECT") {
+        targetEl.blur();
+        scheduleReturnToSearch();
+      }
+    };
+
     const onGlobalKeyDown = (e: KeyboardEvent) => {
-      if (!portalState.auth) return;
+      if (hasBlockingModalOpen()) return;
+
+      const activeEl = document.activeElement as HTMLElement | null;
+      const targetEl = e.target as HTMLElement | null;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        focusSearch(true);
+        return;
+      }
+
       if (
-        portalState.firebaseModalOpen ||
-        portalState.setupModalOpen ||
-        portalState.dedupeModalOpen ||
-        portalState.shareMobileModalOpen ||
-        portalState.sanctionModal.open ||
-        portalState.syncOverlay.open
+        (isTextEditable(activeEl) && activeEl !== searchInputRef) ||
+        (isTextEditable(targetEl) && targetEl !== searchInputRef)
       ) {
         return;
       }
 
-      const activeEl = document.activeElement as HTMLElement | null;
-      const targetEl = e.target as HTMLElement | null;
-      const isEditable = (el: HTMLElement | null) => {
-        if (!el) return false;
-        const tag = el.tagName;
-        return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
-      };
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        searchInputRef?.focus();
-        searchInputRef?.select();
-        return;
-      }
-
-      if (isEditable(activeEl) || isEditable(targetEl)) return;
+      if (activeEl === searchInputRef) return;
       if (e.ctrlKey || e.altKey || e.metaKey) return;
 
       if (e.key === "/") {
         e.preventDefault();
-        searchInputRef?.focus();
-        searchInputRef?.select();
+        focusSearch(true);
         return;
       }
 
-      if (e.key.length === 1 && !/\s/.test(e.key) && searchInputRef) {
-        searchInputRef.focus();
-        const len = searchInputRef.value.length;
-        searchInputRef.setSelectionRange(len, len);
+      if (e.key === "Escape") {
+        if (document.querySelector("[role='menu']")) return;
+        if (activeEl?.tagName === "SELECT") {
+          activeEl.blur();
+          focusSearch(false);
+          return;
+        }
+        if (portalState.filters.search) {
+          e.preventDefault();
+          updateSearch("");
+          focusSearch(false);
+        }
+        return;
+      }
+
+      if (e.key === "Backspace" && portalState.filters.search.length > 0) {
+        e.preventDefault();
+        updateSearch(portalState.filters.search.slice(0, -1));
+        focusSearch(false);
+        return;
+      }
+
+      if (e.key === " " && portalState.filters.search.length > 0 && activeEl?.tagName !== "SELECT") {
+        e.preventDefault();
+        updateSearch(portalState.filters.search + " ");
+        focusSearch(false);
+        return;
+      }
+
+      if (((e.key.length === 1 && !/\s/.test(e.key)) || e.key === "Process") && searchInputRef) {
+        if (activeEl?.tagName === "SELECT") {
+          activeEl.blur();
+        }
+        focusSearch(false);
       }
     };
 
     window.addEventListener("keydown", onGlobalKeyDown, true);
-    onCleanup(() => window.removeEventListener("keydown", onGlobalKeyDown, true));
+    document.addEventListener("click", onGlobalClick);
+    document.addEventListener("change", onGlobalChange, true);
+    onCleanup(() => {
+      if (pendingFocusRaf) cancelAnimationFrame(pendingFocusRaf);
+      window.removeEventListener("keydown", onGlobalKeyDown, true);
+      document.removeEventListener("click", onGlobalClick);
+      document.removeEventListener("change", onGlobalChange, true);
+    });
   });
 
   return (

@@ -18,11 +18,6 @@ const LazyBeneficiaryListsView = lazy(() =>
     default: m.BeneficiaryListsView,
   })),
 );
-const LazyJobCardTableView = lazy(() =>
-  import("@features/job-card-table/JobCardTableView").then((m) => ({
-    default: m.JobCardTableView,
-  })),
-);
 const LazyMasterSetupModal = lazy(() =>
   import("@features/master-setup/MasterSetupModal").then((m) => ({
     default: m.MasterSetupModal,
@@ -55,7 +50,6 @@ const loadExcel = () => import("@features/excel-tools/excel-operations");
 export default function HomePage(): JSX.Element {
   let importExcelRef: HTMLInputElement | undefined;
   let jcIdExcelRef: HTMLInputElement | undefined;
-  let jcDirRef: HTMLInputElement | undefined;
 
   bootstrapPortal();
 
@@ -68,7 +62,6 @@ export default function HomePage(): JSX.Element {
     const prefetchTabs = () => {
       if (!portalState.auth) return;
       void import("@features/beneficiary-lists/BeneficiaryListsView");
-      void import("@features/job-card-table/JobCardTableView");
     };
     if (typeof w.requestIdleCallback === "function") {
       const idleId = w.requestIdleCallback(prefetchTabs, { timeout: 1500 });
@@ -166,6 +159,7 @@ export default function HomePage(): JSX.Element {
               when={
                 portalState.activeTab === "pending" ||
                 portalState.activeTab === "verified" ||
+                portalState.activeTab === "noKhata" ||
                 portalState.activeTab === "hold" ||
                 portalState.activeTab === "drda" ||
                 portalState.activeTab === "sanctioned"
@@ -176,12 +170,6 @@ export default function HomePage(): JSX.Element {
                   pdfBusy={pdfGenerating()}
                   onPrintThreePageForm={runPrintThreePage}
                 />
-              </Suspense>
-            </Show>
-
-            <Show when={portalState.activeTab === "jctable"}>
-              <Suspense>
-                <LazyJobCardTableView onTriggerJcDirectory={() => jcDirRef?.click()} />
               </Suspense>
             </Show>
           </main>
@@ -207,17 +195,6 @@ export default function HomePage(): JSX.Element {
             const file = e.currentTarget.files?.[0];
             e.currentTarget.value = "";
             if (file) void loadExcel().then((m) => m.handleJobCardIdExcelFile(file));
-          }}
-        />
-        <input
-          ref={jcDirRef}
-          type="file"
-          accept=".html,.htm,.xlsx,.xls,.csv"
-          class="hidden"
-          onChange={(e) => {
-            const file = e.currentTarget.files?.[0];
-            e.currentTarget.value = "";
-            if (file) void loadExcel().then((m) => m.handleJobCardDirectoryFile(file));
           }}
         />
 

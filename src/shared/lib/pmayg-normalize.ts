@@ -658,6 +658,7 @@ export function normalizeRecord(
     chauhaddiEast: readField(["Chauhaddi_East", "chauhaddiEast", "east", "पूर्व", "पू०"]),
     chauhaddiWest: readField(["Chauhaddi_West", "chauhaddiWest", "west", "पश्चिम", "प०"]),
     khataKhesra: readField(["Khata_Khesra", "khataKhesra", "khata", "khesra", "खाता खेसरा", "खाता/खेसरा"]),
+    detailsFilled: Boolean(raw.Details_Filled || raw.detailsFilled),
     sanctionExported: Boolean(raw.Sanction_Exported || raw.sanctionExported),
     rejectionExported: Boolean(raw.Rejection_Exported || raw.rejectionExported),
     sentToDrda: Boolean(raw.Sent_To_DRDA || raw.sentToDrda),
@@ -716,6 +717,7 @@ export function serializeRecordForFirebase(
       Chauhaddi_East: record.chauhaddiEast || "",
       Chauhaddi_West: record.chauhaddiWest || "",
       Khata_Khesra: record.khataKhesra || "",
+      Details_Filled: Boolean(record.detailsFilled),
       Sanction_Exported: Boolean(record.sanctionExported),
       Rejection_Exported: Boolean(record.rejectionExported),
       Sent_To_DRDA: Boolean(record.sentToDrda),
@@ -826,6 +828,7 @@ export function mergeRecordsPreservingUpdates(
     if (incoming.chauhaddiEast) merged.chauhaddiEast = incoming.chauhaddiEast;
     if (incoming.chauhaddiWest) merged.chauhaddiWest = incoming.chauhaddiWest;
     if (incoming.khataKhesra) merged.khataKhesra = incoming.khataKhesra;
+    if (incoming.detailsFilled) merged.detailsFilled = true;
     if (incoming.sanctionExported) merged.sanctionExported = true;
     if (incoming.rejectionExported) merged.rejectionExported = true;
     if (incoming.sentToDrda) {
@@ -1047,6 +1050,7 @@ export function analyzeDuplicates(recordsList: BeneficiaryRecord[]): DuplicateAn
     }
     if (!keeper.aadhaarNo && dup.aadhaarNo) keeper.aadhaarNo = dup.aadhaarNo;
     if (!keeper.khataKhesra && dup.khataKhesra) keeper.khataKhesra = dup.khataKhesra;
+    if (dup.detailsFilled) keeper.detailsFilled = true;
     if (!keeper.chauhaddiNorth && dup.chauhaddiNorth) keeper.chauhaddiNorth = dup.chauhaddiNorth;
     if (!keeper.chauhaddiSouth && dup.chauhaddiSouth) keeper.chauhaddiSouth = dup.chauhaddiSouth;
     if (!keeper.chauhaddiEast && dup.chauhaddiEast) keeper.chauhaddiEast = dup.chauhaddiEast;

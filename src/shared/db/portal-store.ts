@@ -174,6 +174,7 @@ function createInitialState(): PortalState {
     pages: {
       pending: 1,
       verified: 1,
+      noKhata: 1,
       hold: 1,
       drda: 1,
       sanctioned: 1,
@@ -836,6 +837,7 @@ export function logoutPortal(): void {
     setPortalState("pages", {
       pending: 1,
       verified: 1,
+      noKhata: 1,
       hold: 1,
       drda: 1,
       sanctioned: 1,
@@ -963,6 +965,7 @@ function recordsShallowEqual(a: BeneficiaryRecord, b: BeneficiaryRecord): boolea
     a.chauhaddiEast === b.chauhaddiEast &&
     a.chauhaddiWest === b.chauhaddiWest &&
     a.khataKhesra === b.khataKhesra &&
+    Boolean(a.detailsFilled) === Boolean(b.detailsFilled) &&
     a.sanctionExported === b.sanctionExported &&
     a.rejectionExported === b.rejectionExported &&
     a.sentToDrda === b.sentToDrda &&
@@ -1826,6 +1829,16 @@ export function saveSanctionModalDetails(input: {
 
   const actor = getActorName(portalState.auth, portalState.sahayaks);
   return mutateRecordById(input.recId, (rec) => {
+    const prevMobile = String(rec.mobile || "").replace(/\D/g, "");
+    const hasCoreDetails = Boolean(
+      formattedAadhaar ||
+        input.chauhaddiNorth.trim() ||
+        input.chauhaddiSouth.trim() ||
+        input.chauhaddiEast.trim() ||
+        input.chauhaddiWest.trim() ||
+        input.khataKhesra.trim(),
+    );
+    const mobileAddedOrChanged = Boolean(mobDigits && mobDigits !== prevMobile);
     rec.priorityOrder = input.priorityOrder.trim();
     rec.aadhaarNo = formattedAadhaar;
     if (input.mobile !== undefined) {
@@ -1841,14 +1854,45 @@ export function saveSanctionModalDetails(input: {
       rec.status = "eligible";
       rec.verifiedDate = todayFormatted();
       rec.sanctionExported = false;
+      rec.detailsFilled = Boolean(rec.detailsFilled || hasCoreDetails || mobileAddedOrChanged);
     } else {
-      rec.remarks = input.remarks.trim();
+      const remTrim = input.remarks.trim();
+      const hasPendingRemark = rec.status === "pending" && Boolean(remTrim) && remTrim !== "योग्य";
+      rec.remarks = remTrim;
+      rec.detailsFilled = Boolean(hasCoreDetails || mobDigits || hasPendingRemark);
     }
     rec.editCount = (Number(rec.editCount) || 0) + 1;
     rec.updatedBy = actor;
     rec.updatedTime = nowTimeFormatted();
     return rec;
   });
+}
+
+export function saveRecordKhataKhesra(recId: string, rawVal: string): boolean {
+  if (isReadOnlyUser(portalState.auth)) return false;
+  const val = rawVal.trim();
+  if (!val) {
+    showToast("कृपया खाता / खेसरा नंबर दर्ज करें", "warn");
+    return false;
+  }
+  const actor = getActorName(portalState.auth, portalState.sahayaks);
+  const updated = mutateRecordById(recId, (rec) => ({
+    ...rec,
+    khataKhesra: val,
+    detailsFilled: true,
+    editCount: (Number(rec.editCount) || 0) + 1,
+    updatedBy: actor,
+    updatedTime: nowTimeFormatted(),
+  }));
+  if (updated) {
+    showToast(
+      `✅ ${updated.name || updated.regNo} — खाता/खेसरा सेव हो गया: ${val}`,
+      "success",
+      true,
+    );
+    return true;
+  }
+  return false;
 }
 
 export async function sendRecordsToDrda(recordsToSend: BeneficiaryRecord[]): Promise<void> {
@@ -2438,6 +2482,7 @@ export function resetFilters(): void {
   setPortalState("pages", {
     pending: 1,
     verified: 1,
+    noKhata: 1,
     hold: 1,
     drda: 1,
     sanctioned: 1,

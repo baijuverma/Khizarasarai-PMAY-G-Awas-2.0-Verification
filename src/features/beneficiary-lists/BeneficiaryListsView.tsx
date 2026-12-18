@@ -3,6 +3,7 @@ import {
   CalendarCheck,
   CircleCheck,
   CirclePause,
+  FilePenLine,
   History,
   Landmark,
   Lock,
@@ -46,9 +47,21 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
 
   const pendingList = () => portalMetrics().buckets.pendingList;
   const verifiedAll = () => portalMetrics().buckets.verifiedAll;
+  const noKhataList = () => portalMetrics().buckets.noKhataList;
   const holdList = () => portalMetrics().buckets.holdList;
   const drdaList = () => portalMetrics().buckets.drdaList;
   const sanctionedList = () => portalMetrics().buckets.sanctionedList;
+
+  const noKhataCounts = createMemo(() => {
+    const list = noKhataList();
+    let pendingCnt = 0;
+    let eligibleCnt = 0;
+    for (const r of list) {
+      if (r.status === "pending") pendingCnt++;
+      else if (r.status === "eligible") eligibleCnt++;
+    }
+    return { pending: pendingCnt, eligible: eligibleCnt };
+  });
 
   const verifiedFiltered = createMemo(() =>
     filterVerifiedBySubfilter(verifiedAll(), portalState.verifiedSubfilter),
@@ -58,7 +71,7 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
 
   const paginate = (
     list: BeneficiaryRecord[],
-    pageKey: "pending" | "verified" | "hold" | "drda" | "sanctioned",
+    pageKey: "pending" | "verified" | "noKhata" | "hold" | "drda" | "sanctioned",
   ) => {
     const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE_CARDS));
     const page = Math.min(Math.max(1, portalState.pages[pageKey]), totalPages);
@@ -72,6 +85,7 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
 
   const pendingPage = createMemo(() => paginate(pendingList(), "pending"));
   const verifiedPage = createMemo(() => paginate(verifiedFiltered(), "verified"));
+  const noKhataPage = createMemo(() => paginate(noKhataList(), "noKhata"));
   const holdPage = createMemo(() => paginate(holdList(), "hold"));
   const drdaPage = createMemo(() => paginate(drdaList(), "drda"));
   const sanctionedPage = createMemo(() => paginate(sanctionedList(), "sanctioned"));
@@ -354,6 +368,81 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
               totalItems={verifiedFiltered().length}
               pageSize={PAGE_SIZE_CARDS}
               onPageChange={(p) => setPortalState("pages", "verified", p)}
+            />
+          </div>
+        </section>
+      </Match>
+
+      <Match when={portalState.activeTab === "noKhata"}>
+        <section class="space-y-4">
+          <div class="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/80 px-4 py-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-sky-600" />
+                <h2 class="inline-flex items-center gap-1.5 text-sm font-extrabold text-sky-950">
+                  <FilePenLine size={15} class="shrink-0 text-sky-700" aria-hidden="true" />
+                  <span>बिना खाता/खेसरा के (विवरणी विवरण पूर्ण — खाता/खेसरा बाकी)</span>
+                </h2>
+                <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-sky-900 shadow-sm">
+                  {noKhataList().length}
+                </span>
+              </div>
+              <PaginationBar
+                currentPage={noKhataPage().page}
+                totalItems={noKhataList().length}
+                pageSize={PAGE_SIZE_CARDS}
+                onPageChange={(p) => setPortalState("pages", "noKhata", p)}
+              />
+            </div>
+            <BeneficiarySearchBar />
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-white px-4 py-2.5 text-xs">
+            <div class="text-[11px] font-semibold text-sky-900">
+              जिन लाभुकों का <strong>विवरण भरें</strong> से आधार/मोबाइल/चौहद्दी आदि भरा गया है लेकिन
+              खाता/खेसरा खाली है, उनकी पूरी विवरणी यहाँ दिखती है। खाता/खेसरा सेव करते ही लाभुक इस
+              सूची से स्वतः हट जाएंगे।
+            </div>
+            <div class="tabular-metrics flex flex-wrap items-center gap-2 font-extrabold text-sky-950">
+              <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] text-amber-950">
+                लंबित: {noKhataCounts().pending}
+              </span>
+              <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] text-emerald-950">
+                योग्य: {noKhataCounts().eligible}
+              </span>
+            </div>
+          </div>
+
+          <Show
+            when={noKhataPage().items.length > 0}
+            fallback={
+              <div class="rounded-2xl border border-stone-200 bg-white p-8 text-center text-xs font-bold text-stone-500">
+                बिना खाता/खेसरा वाले कोई विवरणी रिकॉर्ड नहीं मिले — किसी लाभुक पर "विवरण भरें" से
+                आधार, मोबाइल या चौहद्दी सेव करने पर (जब तक खाता/खेसरा खाली है) वे यहाँ दिखेंगे
+              </div>
+            }
+          >
+            <div class="space-y-3">
+              <For each={noKhataPage().items}>
+                {(rec, idx) => (
+                  <BeneficiaryCard
+                    record={rec}
+                    serialNo={noKhataPage().start + idx() + 1}
+                    isNoKhataContext
+                    pdfBusy={props.pdfBusy}
+                    onPrintThreePageForm={props.onPrintThreePageForm}
+                  />
+                )}
+              </For>
+            </div>
+          </Show>
+
+          <div class="flex justify-center pt-2">
+            <PaginationBar
+              currentPage={noKhataPage().page}
+              totalItems={noKhataList().length}
+              pageSize={PAGE_SIZE_CARDS}
+              onPageChange={(p) => setPortalState("pages", "noKhata", p)}
             />
           </div>
         </section>
