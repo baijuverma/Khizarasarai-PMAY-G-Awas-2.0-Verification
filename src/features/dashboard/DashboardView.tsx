@@ -1,5 +1,14 @@
 import { For, Show, createMemo, type JSX } from "solid-js";
 import {
+  BadgeCheck,
+  CircleCheck,
+  CircleX,
+  Clock,
+  PlaneTakeoff,
+  Send,
+  Users,
+} from "lucide-solid";
+import {
   fbConnected,
   fbRecordsLoading,
   fbRemoteRecordCount,
@@ -247,34 +256,69 @@ export function DashboardView(): JSX.Element {
         )}
       </Show>
 
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
+      <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
         <button
           type="button"
           onClick={() => jumpTo("all")}
-          class="cursor-pointer rounded-3xl border border-stone-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+          class="group relative flex min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-3.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-stone-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
         >
-          <div class="text-xs font-bold text-stone-500">कुल सर्वे सूची</div>
-          <div class="tabular-metrics mt-2 text-2xl font-extrabold text-stone-900">{stats().total}</div>
-          <div class="mt-1.5 text-[11px] font-bold text-stone-500">सभी लाभुक देखें →</div>
+          <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 bg-stone-400" />
+          <div class="flex items-start justify-between gap-2">
+            <span class="min-w-0 text-xs font-bold leading-snug text-stone-600">कुल सर्वे सूची</span>
+            <span
+              aria-hidden="true"
+              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-stone-600"
+            >
+              <Users size={13} />
+            </span>
+          </div>
+          <div class="tabular-metrics mt-2 text-2xl font-extrabold tracking-tight text-stone-900">
+            {stats().total}
+          </div>
+          <div class="mt-1.5 text-[11px] font-bold text-stone-500 group-hover:text-stone-700">
+            सभी लाभुक देखें →
+          </div>
         </button>
 
         <button
           type="button"
           onClick={() => jumpTo("pending")}
-          class="cursor-pointer rounded-3xl border border-amber-200 bg-amber-50/70 p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+          class="group relative flex min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-3.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
         >
-          <div class="text-xs font-bold text-amber-800">⏳ लंबित (Pending)</div>
-          <div class="tabular-metrics mt-2 text-2xl font-extrabold text-amber-950">{stats().pending}</div>
+          <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 bg-amber-500" />
+          <div class="flex items-start justify-between gap-2">
+            <span class="min-w-0 text-xs font-bold leading-snug text-stone-600">लंबित (Pending)</span>
+            <span
+              aria-hidden="true"
+              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700"
+            >
+              <Clock size={13} />
+            </span>
+          </div>
+          <div class="tabular-metrics mt-2 text-2xl font-extrabold tracking-tight text-stone-900">
+            {stats().pending}
+          </div>
           <div class="mt-1.5 text-[11px] font-bold text-amber-700">सत्यापन बाकी →</div>
         </button>
 
         <button
           type="button"
           onClick={() => jumpTo("verified")}
-          class="cursor-pointer rounded-3xl border border-emerald-200 bg-emerald-50/70 p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+          class="group relative flex min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-3.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
         >
-          <div class="text-xs font-bold text-emerald-800">✅ कुल सत्यापित</div>
-          <div class="tabular-metrics mt-2 text-2xl font-extrabold text-emerald-950">{stats().verified}</div>
+          <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 bg-emerald-600" />
+          <div class="flex items-start justify-between gap-2">
+            <span class="min-w-0 text-xs font-bold leading-snug text-stone-600">कुल सत्यापित</span>
+            <span
+              aria-hidden="true"
+              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700"
+            >
+              <CircleCheck size={13} />
+            </span>
+          </div>
+          <div class="tabular-metrics mt-2 text-2xl font-extrabold tracking-tight text-stone-900">
+            {stats().verified}
+          </div>
           <div class="tabular-metrics mt-1.5 text-[11px] font-bold text-emerald-700">
             {stats().pct}% पूर्ण →
           </div>
@@ -283,10 +327,19 @@ export function DashboardView(): JSX.Element {
         <button
           type="button"
           onClick={() => jumpTo("eligible")}
-          class="cursor-pointer rounded-3xl border border-teal-200 bg-teal-50/70 p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+          class="group relative flex min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-3.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
         >
-          <div class="text-xs font-bold text-teal-800">✓ योग्य (Eligible)</div>
-          <div class="tabular-metrics mt-2 text-2xl font-extrabold text-teal-950">
+          <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 bg-teal-600" />
+          <div class="flex items-start justify-between gap-2">
+            <span class="min-w-0 text-xs font-bold leading-snug text-stone-600">योग्य (Eligible)</span>
+            <span
+              aria-hidden="true"
+              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-teal-700"
+            >
+              <BadgeCheck size={13} />
+            </span>
+          </div>
+          <div class="tabular-metrics mt-2 text-2xl font-extrabold tracking-tight text-stone-900">
             {stats().nonDrdaEligible}
           </div>
           <div class="mt-1.5 text-[11px] font-bold text-teal-700">योग्य सूची देखें →</div>
@@ -295,20 +348,40 @@ export function DashboardView(): JSX.Element {
         <button
           type="button"
           onClick={() => jumpTo("drda")}
-          class="cursor-pointer rounded-3xl border border-purple-200 bg-purple-50/70 p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+          class="group relative flex min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-3.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-purple-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-purple-700"
         >
-          <div class="text-xs font-bold text-purple-800">📤 Sent to DRDA</div>
-          <div class="tabular-metrics mt-2 text-2xl font-extrabold text-purple-950">{stats().drda}</div>
+          <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 bg-purple-600" />
+          <div class="flex items-start justify-between gap-2">
+            <span class="min-w-0 text-xs font-bold leading-snug text-stone-600">Sent to DRDA</span>
+            <span
+              aria-hidden="true"
+              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-purple-50 text-purple-700"
+            >
+              <Send size={13} />
+            </span>
+          </div>
+          <div class="tabular-metrics mt-2 text-2xl font-extrabold tracking-tight text-stone-900">
+            {stats().drda}
+          </div>
           <div class="mt-1.5 text-[11px] font-bold text-purple-700">DRDA सूची देखें →</div>
         </button>
 
         <button
           type="button"
           onClick={() => jumpTo("ineligible")}
-          class="cursor-pointer rounded-3xl border border-rose-200 bg-rose-50/70 p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+          class="group relative flex min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-3.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700"
         >
-          <div class="text-xs font-bold text-rose-800">✕ अयोग्य (Ineligible)</div>
-          <div class="tabular-metrics mt-2 text-2xl font-extrabold text-rose-950">
+          <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 bg-rose-600" />
+          <div class="flex items-start justify-between gap-2">
+            <span class="min-w-0 text-xs font-bold leading-snug text-stone-600">अयोग्य (Ineligible)</span>
+            <span
+              aria-hidden="true"
+              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-700"
+            >
+              <CircleX size={13} />
+            </span>
+          </div>
+          <div class="tabular-metrics mt-2 text-2xl font-extrabold tracking-tight text-stone-900">
             {stats().ineligible}
           </div>
           <div class="mt-1.5 text-[11px] font-bold text-rose-700">अयोग्य सूची देखें →</div>
@@ -317,10 +390,19 @@ export function DashboardView(): JSX.Element {
         <button
           type="button"
           onClick={() => jumpTo("migrated")}
-          class="cursor-pointer rounded-3xl border border-indigo-200 bg-indigo-50/70 p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+          class="group relative col-span-2 flex min-w-0 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border border-stone-200/90 bg-white p-3.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 sm:col-span-1"
         >
-          <div class="text-xs font-bold text-indigo-800">✈ अस्थाई पलायन</div>
-          <div class="tabular-metrics mt-2 text-2xl font-extrabold text-indigo-950">
+          <span aria-hidden="true" class="absolute inset-x-0 top-0 h-0.5 bg-indigo-600" />
+          <div class="flex items-start justify-between gap-2">
+            <span class="min-w-0 text-xs font-bold leading-snug text-stone-600">अस्थाई पलायन</span>
+            <span
+              aria-hidden="true"
+              class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700"
+            >
+              <PlaneTakeoff size={13} />
+            </span>
+          </div>
+          <div class="tabular-metrics mt-2 text-2xl font-extrabold tracking-tight text-stone-900">
             {stats().migrated}
           </div>
           <div class="mt-1.5 text-[11px] font-bold text-indigo-700">पलायन सूची देखें →</div>
