@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Deny everything by default — open only verified collections explicitly
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Example: Per-user private records
+    match /users/{userId}/{subcollection=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Example: Public read-only catalog
+    match /public_items/{itemId} {
+      allow read: if true;
+      allow write: if false;
+    }
+  }
+}

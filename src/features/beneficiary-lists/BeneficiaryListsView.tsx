@@ -1,0 +1,667 @@
+import { For, Match, Show, Switch, createMemo, type JSX } from "solid-js";
+import {
+  filteredRecords,
+  holdSelectedFromDrda,
+  portalState,
+  releaseSelectedFromHold,
+  returnSelectedToPending,
+  rollbackSelectedFromDrda,
+  sendRecordsToDrda,
+  setDistrictSanctionFlag,
+  setPortalState,
+  setSelectionIds,
+  toggleSelectionId,
+} from "@shared/db";
+import {
+  PAGE_SIZE_CARDS,
+  filterVerifiedBySubfilter,
+  isMasterUser,
+  isSuperMasterUser,
+  todayFormatted,
+  type BeneficiaryRecord,
+  type VerifiedSubfilter,
+} from "@shared/lib";
+import { PaginationBar } from "@shared/ui";
+import { BeneficiaryCard } from "./BeneficiaryCard";
+
+export interface BeneficiaryListsViewProps {
+  onPrintThreePageForm: (recId: string) => void;
+}
+
+export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Element {
+  const isSuper = () => isSuperMasterUser(portalState.auth);
+  const isMaster = () => isMasterUser(portalState.auth);
+
+  const pendingList = createMemo(() =>
+    filteredRecords().filter((r) => r.status === "pending" && !r.sentToDrda && !r.holdFromDrda),
+  );
+  const verifiedAll = createMemo(() =>
+    filteredRecords().filter((r) => r.status !== "pending" && !r.sentToDrda && !r.holdFromDrda),
+  );
+  const holdList = createMemo(() =>
+    filteredRecords().filter((r) => Boolean(r.holdFromDrda) && !r.sentToDrda),
+  );
+  const drdaList = createMemo(() =>
+    filteredRecords().filter((r) => Boolean(r.sentToDrda)),
+  );
+  const sanctionedList = createMemo(() =>
+    filteredRecords().filter((r) => Boolean(r.districtSanctioned)),
+  );
+
+  const verifiedFiltered = createMemo(() =>
+    filterVerifiedBySubfilter(verifiedAll(), portalState.verifiedSubfilter),
+  );
+
+  const verifiedSubCounts = createMemo(() => {
+    const all = verifiedAll();
+    const todayStr = todayFormatted();
+    return {
+      all: all.length,
+      eligible: all.filter((r) => r.status === "eligible").length,
+      todayEligible: all.filter((r) => r.status === "eligible" && r.verifiedDate === todayStr).length,
+      ineligible: all.filter((r) => r.status === "ineligible").length,
+      todayIneligible: all.filter((r) => r.status === "ineligible" && r.verifiedDate === todayStr)
+        .length,
+      migrated: all.filter((r) => r.status === "migrated").length,
+    };
+  });
+
+  const paginate = (
+    list: BeneficiaryRecord[],
+    pageKey: "pending" | "verified" | "hold" | "drda" | "sanctioned",
+  ) => {
+    const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE_CARDS));
+    const page = Math.min(Math.max(1, portalState.pages[pageKey]), totalPages);
+    const start = (page - 1) * PAGE_SIZE_CARDS;
+    return {
+      page,
+      start,
+      items: list.slice(start, start + PAGE_SIZE_CARDS),
+    };
+  };
+
+  const pendingPage = createMemo(() => paginate(pendingList(), "pending"));
+  const verifiedPage = createMemo(() => paginate(verifiedFiltered(), "verified"));
+  const holdPage = createMemo(() => paginate(holdList(), "hold"));
+  const drdaPage = createMemo(() => paginate(drdaList(), "drda"));
+  const sanctionedPage = createMemo(() => paginate(sanctionedList(), "sanctioned"));
+
+  const selectAllVisible = (list: BeneficiaryRecord[], target: "sanction" | "rejection") => {
+    if (target === "sanction") {
+      setSelectionIds(
+        "selectedSanctionIds",
+        list.map((r) => r.id),
+      );
+    } else {
+      setSelectionIds(
+        "selectedRejectionIds",
+        list.map((r) => r.id),
+      );
+    }
+  };
+
+  const sendSelectedToDrda = () => {
+    const sel = new Set(portalState.selectedSanctionIds);
+    const targets = verifiedFiltered().filter((r) => r.status === "eligible" && sel.has(r.id));
+    void sendRecordsToDrda(targets);
+  };
+
+  const markDrdaSelectedAsSanctioned = () => {
+    const sel = new Set(portalState.selectedSanctionIds);
+    const ids = drdaList()
+      .filter((r) => sel.has(r.id))
+      .map((r) => r.id);
+    if (ids.length > 0) {
+      setDistrictSanctionFlag(ids, true);
+      setSelectionIds("selectedSanctionIds", []);
+    }
+  };
+
+  const subfilterTabs: Array<{ key: VerifiedSubfilter; label: () => string }> = [
+    { key: "all", label: () => `सभी (${verifiedSubCounts().all})` },
+    { key: "eligible", label: () => `केवल योग्य (${verifiedSubCounts().eligible})` },
+    {
+      key: "today_eligible",
+      label: () => `📅 आज के योग्य (${verifiedSubCounts().todayEligible})`,
+    },
+    { key: "ineligible", label: () => `केवल अयोग्य (${verifiedSubCounts().ineligible})` },
+    {
+      key: "today_ineligible",
+      label: () => `📅 आज के अयोग्य (${verifiedSubCounts().todayIneligible})`,
+    },
+    { key: "migrated", label: () => `अस्थाई पलायन (${verifiedSubCounts().migrated})` },
+  ];
+
+  return (
+    <Switch>
+      <Match when={portalState.activeTab === "pending"}>
+        <section class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3">
+            <div class="flex items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-amber-500" />
+              <h2 class="text-sm font-extrabold text-amber-950">
+                लंबित लाभुक सूची (Pending Verification)
+              </h2>
+              <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-amber-900 shadow-sm">
+                {pendingList().length}
+              </span>
+            </div>
+            <PaginationBar
+              currentPage={pendingPage().page}
+              totalItems={pendingList().length}
+              pageSize={PAGE_SIZE_CARDS}
+              onPageChange={(p) => setPortalState("pages", "pending", p)}
+            />
+          </div>
+
+          <Show
+            when={pendingPage().items.length > 0}
+            fallback={
+              <div class="rounded-2xl border border-stone-200 bg-white p-8 text-center text-xs font-bold text-stone-500">
+                कोई लंबित लाभुक नहीं मिला
+              </div>
+            }
+          >
+            <div class="space-y-3">
+              <For each={pendingPage().items}>
+                {(rec, idx) => (
+                  <BeneficiaryCard
+                    record={rec}
+                    serialNo={pendingPage().start + idx() + 1}
+                    onPrintThreePageForm={props.onPrintThreePageForm}
+                  />
+                )}
+              </For>
+            </div>
+          </Show>
+
+          <div class="flex justify-center pt-2">
+            <PaginationBar
+              currentPage={pendingPage().page}
+              totalItems={pendingList().length}
+              pageSize={PAGE_SIZE_CARDS}
+              onPageChange={(p) => setPortalState("pages", "pending", p)}
+            />
+          </div>
+        </section>
+      </Match>
+
+      <Match when={portalState.activeTab === "verified"}>
+        <section class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3">
+            <div class="flex items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-emerald-600" />
+              <h2 class="text-sm font-extrabold text-emerald-950">
+                सत्यापित सूची (Submitted: योग्य / अयोग्य / अस्थाई पलायन)
+              </h2>
+              <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-emerald-900 shadow-sm">
+                {verifiedFiltered().length}
+              </span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <For each={subfilterTabs}>
+                {(tab) => (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPortalState("verifiedSubfilter", tab.key);
+                      setPortalState("pages", "verified", 1);
+                    }}
+                    class={`cursor-pointer rounded-full px-3 py-1 text-xs font-extrabold transition ${
+                      portalState.verifiedSubfilter === tab.key
+                        ? "bg-emerald-800 text-white shadow-sm"
+                        : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
+                    }`}
+                  >
+                    {tab.label()}
+                  </button>
+                )}
+              </For>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-extrabold text-stone-700">☑️ प्रपत्र प्रिंट/Excel चयन:</span>
+              <button
+                type="button"
+                onClick={() =>
+                  selectAllVisible(
+                    verifiedFiltered().filter((r) => r.status === "eligible"),
+                    "sanction",
+                  )
+                }
+                class="cursor-pointer rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-extrabold text-emerald-900 hover:bg-emerald-100"
+              >
+                सभी फ़िल्टर किए योग्य चुनें
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  selectAllVisible(
+                    verifiedFiltered().filter(
+                      (r) => r.status === "eligible" && r.verifiedDate === todayFormatted(),
+                    ),
+                    "sanction",
+                  )
+                }
+                class="cursor-pointer rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-extrabold text-amber-900 hover:bg-amber-100"
+              >
+                📅 आज के योग्य चुनें
+              </button>
+              <button
+                type="button"
+                onClick={sendSelectedToDrda}
+                class="cursor-pointer rounded-lg bg-purple-700 px-3 py-1 text-[11px] font-extrabold text-white shadow-xs hover:bg-purple-800"
+              >
+                📤 चयनित को Sent to DRDA भेजें
+              </button>
+              <button
+                type="button"
+                onClick={() => void holdSelectedFromDrda()}
+                class="cursor-pointer rounded-lg border border-orange-400 bg-orange-50 px-3 py-1 text-[11px] font-extrabold text-orange-950 hover:bg-orange-100"
+              >
+                ⏸ चयनित को Hold में भेजें
+              </button>
+              <button
+                type="button"
+                onClick={() => void returnSelectedToPending()}
+                class="cursor-pointer rounded-lg border border-amber-400 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-950 hover:bg-amber-100"
+              >
+                ↩ चयनित को लंबित में भेजें
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  selectAllVisible(
+                    verifiedFiltered().filter((r) => r.status === "ineligible"),
+                    "rejection",
+                  )
+                }
+                class="cursor-pointer rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-extrabold text-rose-900 hover:bg-rose-100"
+              >
+                सभी फ़िल्टर किए अयोग्य चुनें
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  selectAllVisible(
+                    verifiedFiltered().filter(
+                      (r) => r.status === "ineligible" && r.verifiedDate === todayFormatted(),
+                    ),
+                    "rejection",
+                  )
+                }
+                class="cursor-pointer rounded-lg border border-pink-300 bg-pink-50 px-2.5 py-1 text-[11px] font-extrabold text-pink-900 hover:bg-pink-100"
+              >
+                📅 आज के अयोग्य चुनें
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectionIds("selectedSanctionIds", []);
+                  setSelectionIds("selectedRejectionIds", []);
+                }}
+                class="cursor-pointer rounded-lg border border-stone-300 bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-stone-700 hover:bg-stone-200"
+              >
+                चयन हटाएं
+              </button>
+            </div>
+            <span class="tabular-metrics font-extrabold text-emerald-900">
+              प्रपत्र हेतु चयनित: योग्य ({portalState.selectedSanctionIds.length}) | अयोग्य (
+              {portalState.selectedRejectionIds.length})
+            </span>
+          </div>
+
+          <Show
+            when={verifiedPage().items.length > 0}
+            fallback={
+              <div class="rounded-2xl border border-stone-200 bg-white p-8 text-center text-xs font-bold text-stone-500">
+                इस श्रेणी में कोई सत्यापित रिकॉर्ड नहीं मिला
+              </div>
+            }
+          >
+            <div class="space-y-3">
+              <For each={verifiedPage().items}>
+                {(rec, idx) => (
+                  <BeneficiaryCard
+                    record={rec}
+                    serialNo={verifiedPage().start + idx() + 1}
+                    onPrintThreePageForm={props.onPrintThreePageForm}
+                  />
+                )}
+              </For>
+            </div>
+          </Show>
+
+          <div class="flex justify-center pt-2">
+            <PaginationBar
+              currentPage={verifiedPage().page}
+              totalItems={verifiedFiltered().length}
+              pageSize={PAGE_SIZE_CARDS}
+              onPageChange={(p) => setPortalState("pages", "verified", p)}
+            />
+          </div>
+        </section>
+      </Match>
+
+      <Match when={portalState.activeTab === "hold"}>
+        <section class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-orange-50/80 px-4 py-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-orange-600" />
+              <h2 class="text-sm font-extrabold text-orange-950">
+                ⏸ Hold / रोका गया (8-पॉइंट इश्यू या अन्य कारण से DRDA हेतु रोके गए लाभुक)
+              </h2>
+              <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-orange-900 shadow-sm">
+                {holdList().length}
+              </span>
+            </div>
+            <PaginationBar
+              currentPage={holdPage().page}
+              totalItems={holdList().length}
+              pageSize={PAGE_SIZE_CARDS}
+              onPageChange={(p) => setPortalState("pages", "hold", p)}
+            />
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-orange-200 bg-white px-4 py-2.5 text-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-extrabold text-orange-950">☑️ Hold बल्क चयन:</span>
+              <button
+                type="button"
+                onClick={() => selectAllVisible(holdList(), "sanction")}
+                class="cursor-pointer rounded-lg border border-orange-300 bg-orange-50 px-2.5 py-1 text-[11px] font-extrabold text-orange-950 hover:bg-orange-100"
+              >
+                सभी फ़िल्टर किए Hold लाभुक चुनें
+              </button>
+              <button
+                type="button"
+                onClick={() => void releaseSelectedFromHold()}
+                class="cursor-pointer rounded-lg bg-emerald-700 px-3 py-1 text-[11px] font-extrabold text-white shadow-xs hover:bg-emerald-800"
+              >
+                ↩ चयनित को सत्यापित में वापस लाएं
+              </button>
+              <button
+                type="button"
+                onClick={() => void returnSelectedToPending()}
+                class="cursor-pointer rounded-lg border border-amber-400 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-950 hover:bg-amber-100"
+              >
+                ↩ चयनित को लंबित में भेजें
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectionIds("selectedSanctionIds", [])}
+                class="cursor-pointer rounded-lg border border-stone-300 bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-stone-700 hover:bg-stone-200"
+              >
+                चयन हटाएं
+              </button>
+            </div>
+            <span class="tabular-metrics font-extrabold text-orange-950">
+              प्रपत्र हेतु चयनित:{" "}
+              {holdList().filter((r) => portalState.selectedSanctionIds.includes(r.id)).length}
+            </span>
+          </div>
+
+          <Show
+            when={holdPage().items.length > 0}
+            fallback={
+              <div class="rounded-2xl border border-stone-200 bg-white p-8 text-center text-xs font-bold text-stone-500">
+                अभी कोई लाभुक Hold / रोका गया सूची में नहीं है
+              </div>
+            }
+          >
+            <div class="space-y-3">
+              <For each={holdPage().items}>
+                {(rec, idx) => (
+                  <BeneficiaryCard
+                    record={rec}
+                    serialNo={holdPage().start + idx() + 1}
+                    onPrintThreePageForm={props.onPrintThreePageForm}
+                  />
+                )}
+              </For>
+            </div>
+          </Show>
+
+          <div class="flex justify-center pt-2">
+            <PaginationBar
+              currentPage={holdPage().page}
+              totalItems={holdList().length}
+              pageSize={PAGE_SIZE_CARDS}
+              onPageChange={(p) => setPortalState("pages", "hold", p)}
+            />
+          </div>
+        </section>
+      </Match>
+
+      <Match when={portalState.activeTab === "drda"}>
+        <section class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-purple-200 bg-purple-50/80 px-4 py-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-purple-600" />
+              <h2 class="text-sm font-extrabold text-purple-950">
+                📤 Sent to DRDA (जिला ग्रामीण विकास अभिकरण को प्रेषित सूची)
+              </h2>
+              <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-purple-900 shadow-sm">
+                {drdaList().length}
+              </span>
+              <Show when={!isSuper()}>
+                <span class="rounded-full border border-purple-300 bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-purple-800">
+                  🔒 सहायक लॉगिन: केवल देखने एवं 3-पेज फॉर्म PDF डाउनलोड हेतु
+                </span>
+              </Show>
+            </div>
+            <PaginationBar
+              currentPage={drdaPage().page}
+              totalItems={drdaList().length}
+              pageSize={PAGE_SIZE_CARDS}
+              onPageChange={(p) => setPortalState("pages", "drda", p)}
+            />
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-purple-200 bg-white px-4 py-2.5 text-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-extrabold text-purple-900">☑️ प्रपत्र / Excel चयन (DRDA):</span>
+              <button
+                type="button"
+                onClick={() => selectAllVisible(drdaList(), "sanction")}
+                class="cursor-pointer rounded-lg border border-purple-300 bg-purple-50 px-2.5 py-1 text-[11px] font-extrabold text-purple-900 hover:bg-purple-100"
+              >
+                सभी फ़िल्टर किए DRDA लाभुक चुनें
+              </button>
+              <Show when={isMaster()}>
+                <button
+                  type="button"
+                  onClick={markDrdaSelectedAsSanctioned}
+                  class="cursor-pointer rounded-lg bg-emerald-700 px-3 py-1 text-[11px] font-extrabold text-white shadow-xs hover:bg-emerald-800"
+                >
+                  🏛️ चयनित को जिला स्वीकृत मार्क करें
+                </button>
+              </Show>
+              <Show when={isSuper()}>
+                <button
+                  type="button"
+                  onClick={() => void rollbackSelectedFromDrda()}
+                  class="cursor-pointer rounded-lg border border-amber-400 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-950 hover:bg-amber-100"
+                >
+                  ↩ चयनित को DRDA से वापस लाएं
+                </button>
+              </Show>
+              <button
+                type="button"
+                onClick={() => setSelectionIds("selectedSanctionIds", [])}
+                class="cursor-pointer rounded-lg border border-stone-300 bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-stone-700 hover:bg-stone-200"
+              >
+                चयन हटाएं
+              </button>
+            </div>
+            <span class="tabular-metrics font-extrabold text-purple-900">
+              प्रपत्र हेतु चयनित:{" "}
+              {drdaList().filter((r) => portalState.selectedSanctionIds.includes(r.id)).length}
+            </span>
+          </div>
+
+          <Show
+            when={drdaPage().items.length > 0}
+            fallback={
+              <div class="rounded-2xl border border-stone-200 bg-white p-8 text-center text-xs font-bold text-stone-500">
+                अभी Sent to DRDA में कोई लाभुक नहीं है — सत्यापित सूची से योग्य लाभुकों को DRDA भेजें
+              </div>
+            }
+          >
+            <div class="space-y-3">
+              <For each={drdaPage().items}>
+                {(rec, idx) => (
+                  <BeneficiaryCard
+                    record={rec}
+                    serialNo={drdaPage().start + idx() + 1}
+                    isDrdaContext
+                    onPrintThreePageForm={props.onPrintThreePageForm}
+                  />
+                )}
+              </For>
+            </div>
+          </Show>
+
+          <div class="flex justify-center pt-2">
+            <PaginationBar
+              currentPage={drdaPage().page}
+              totalItems={drdaList().length}
+              pageSize={PAGE_SIZE_CARDS}
+              onPageChange={(p) => setPortalState("pages", "drda", p)}
+            />
+          </div>
+        </section>
+      </Match>
+
+      <Match when={portalState.activeTab === "sanctioned"}>
+        <section class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3">
+            <div class="flex items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-emerald-600" />
+              <h2 class="text-sm font-extrabold text-emerald-950">
+                🏛️ जिला से स्वीकृत लाभुक सूची (District Sanctioned)
+              </h2>
+              <span class="tabular-metrics rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-emerald-900 shadow-sm">
+                {sanctionedList().length}
+              </span>
+            </div>
+            <PaginationBar
+              currentPage={sanctionedPage().page}
+              totalItems={sanctionedList().length}
+              pageSize={PAGE_SIZE_CARDS}
+              onPageChange={(p) => setPortalState("pages", "sanctioned", p)}
+            />
+          </div>
+
+          <Show when={isMaster()}>
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-white px-4 py-2.5 text-xs">
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectionIds(
+                      "selectedSanctionedIds",
+                      sanctionedList().map((r) => r.id),
+                    )
+                  }
+                  class="cursor-pointer rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-extrabold text-emerald-900"
+                >
+                  सभी स्वीकृत चुनें
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (portalState.selectedSanctionedIds.length > 0) {
+                      setDistrictSanctionFlag(portalState.selectedSanctionedIds, false);
+                      setSelectionIds("selectedSanctionedIds", []);
+                    }
+                  }}
+                  class="cursor-pointer rounded-lg border border-amber-400 bg-amber-50 px-3 py-1 text-[11px] font-extrabold text-amber-950"
+                >
+                  ↩ चयनित की स्वीकृति हटाएं
+                </button>
+              </div>
+              <span class="tabular-metrics font-extrabold text-emerald-900">
+                चयनित: {portalState.selectedSanctionedIds.length}
+              </span>
+            </div>
+          </Show>
+
+          <Show
+            when={sanctionedPage().items.length > 0}
+            fallback={
+              <div class="rounded-2xl border border-stone-200 bg-white p-8 text-center text-xs font-bold text-stone-500">
+                अभी कोई लाभुक जिला स्वीकृत नहीं है
+              </div>
+            }
+          >
+            <div class="space-y-3">
+              <For each={sanctionedPage().items}>
+                {(r, idx) => (
+                  <article class="rounded-2xl border border-emerald-400 bg-emerald-50/60 p-4 shadow-sm">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <Show when={isMaster()}>
+                          <input
+                            type="checkbox"
+                            checked={portalState.selectedSanctionedIds.includes(r.id)}
+                            onChange={() => toggleSelectionId("selectedSanctionedIds", r.id)}
+                            class="h-4 w-4 accent-emerald-700"
+                          />
+                        </Show>
+                        <span class="tabular-metrics rounded-lg bg-stone-800 px-2 py-0.5 text-[11px] font-extrabold text-white">
+                          #{sanctionedPage().start + idx() + 1}
+                        </span>
+                        <strong class="text-sm font-extrabold text-stone-900">
+                          {r.name || "(बिना नाम)"}
+                        </strong>
+                        <span class="font-mono text-[11px] text-stone-500">
+                          {r.regNo || r.id}
+                        </span>
+                        <span class="rounded-full bg-emerald-700 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                          🏛️ जिला स्वीकृत
+                        </span>
+                      </div>
+                      <Show when={isMaster()}>
+                        <button
+                          type="button"
+                          onClick={() => setDistrictSanctionFlag([r.id], false)}
+                          class="cursor-pointer rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-emerald-800"
+                        >
+                          ✅ स्वीकृत • ↩ हटाएं
+                        </button>
+                      </Show>
+                    </div>
+                    <div class="mt-1 text-xs text-stone-600">
+                      पिता/पति: <strong>{r.father || "-"}</strong> • {r.panchayat} (
+                      {r.village || "-"}) • कोटि: {r.category || "-"}
+                    </div>
+                    <Show when={(r.activityLog?.length ?? 0) > 0}>
+                      <details class="mt-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-[11px]">
+                        <summary class="cursor-pointer font-extrabold text-stone-700">
+                          📜 कार्य इतिहास ({r.activityLog?.length})
+                        </summary>
+                        <div class="mt-1 space-y-1">
+                          <For each={[...(r.activityLog ?? [])].reverse()}>
+                            {(l) => (
+                              <div>
+                                • <strong>{l.action}</strong> — {l.by} ({l.at})
+                              </div>
+                            )}
+                          </For>
+                        </div>
+                      </details>
+                    </Show>
+                  </article>
+                )}
+              </For>
+            </div>
+          </Show>
+        </section>
+      </Match>
+    </Switch>
+  );
+}

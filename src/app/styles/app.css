@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+@layer base {
+  html {
+    font-size: 100%;
+    overflow-x: clip;
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    font-family: "Noto Sans Devanagari", "Nirmala UI", "Mangal", "Inter", system-ui, -apple-system, sans-serif;
+    background-color: #f6f7f5;
+    color: #1c1917;
+    overscroll-behavior-y: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@utility tabular-metrics {
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 8mm 8mm 10mm 8mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .no-print,
+  .ad-slot {
+    display: none !important;
+  }
+
+  #print-report-container {
+    display: block !important;
+  }
+}

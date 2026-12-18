@@ -1,0 +1,33 @@
+# === Secrets & Local Env ===
+.env
+.env.local
+.env.*.local
+!.env.example
+.dev.vars
+*.key
+*.pem
+*serviceAccount*.json
+
+# === Dependencies & Build Output ===
+node_modules/
+dist/
+build/
+.vite/
+*.tsbuildinfo
+
+# === Cloudflare Wrangler & Firebase Local Cache ===
+.wrangler/
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# === Logs, Temp Specs & OS Junk ===
+*.log
+tmp/
+\!DOCTYPE .html
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

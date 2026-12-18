@@ -1,0 +1,707 @@
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import {
+  clearRecordJobCard,
+  getVbgramgUrlForRecord,
+  holdRecordFromDrda,
+  openSanctionModal,
+  portalState,
+  releaseRecordFromHold,
+  rollbackRecordFromDrda,
+  saveRecordJobCard,
+  sendRecordsToDrda,
+  toggleSelectionId,
+  updateRecordStatus,
+} from "@shared/db";
+import {
+  REASON_PRESETS,
+  getJobCardSuggestionsForRecord,
+  getVillagePrefix,
+  hasActualJobCard,
+  isMasterUser,
+  isReadOnlyUser,
+  isSuperMasterUser,
+  normKey,
+  validateJobCardCode,
+  type BeneficiaryRecord,
+} from "@shared/lib";
+
+export interface BeneficiaryCardProps {
+  record: BeneficiaryRecord;
+  serialNo: number;
+  isDrdaContext?: boolean;
+  onPrintThreePageForm: (recId: string) => void;
+}
+
+export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
+  const r = () => props.record;
+  const readOnly = () =>
+    isReadOnlyUser(portalState.auth) ||
+    (Boolean(props.isDrdaContext) && !isMasterUser(portalState.auth));
+  const isSuper = () => isSuperMasterUser(portalState.auth);
+  const isPending = () => r().status === "pending";
+
+  const hasJc = () => hasActualJobCard(r().jobCard);
+  const prefObj = createMemo(() =>
+    getVillagePrefix(
+      r().panchayat,
+      r().village,
+      portalState.villageJobCardPrefixes,
+      portalState.learnedVillagePrefixes,
+      portalState.masterPanchayats,
+    ),
+  );
+  const jcValidation = createMemo(() =>
+    validateJobCardCode(
+      r(),
+      portalState.villageJobCardPrefixes,
+      portalState.learnedVillagePrefixes,
+      portalState.masterPanchayats,
+    ),
+  );
+  const vbUrl = createMemo(() => getVbgramgUrlForRecord(r().panchayat, r().jobCard));
+
+  const [draftRemarks, setDraftRemarks] = createSignal(r().remarks || "");
+  const [jcInput, setJcInput] = createSignal(hasJc() ? r().jobCard : prefObj().prefix);
+  const [dropdownOpen, setDropdownOpen] = createSignal(false);
+  const [dropdownQuery, setDropdownQuery] = createSignal(r().name || "");
+  let jcBoxRef: HTMLDivElement | undefined;
+
+  createEffect(() => {
+    setDraftRemarks(r().remarks || "");
+  });
+
+  createEffect(() => {
+    const rec = r();
+    setJcInput(hasActualJobCard(rec.jobCard) ? rec.jobCard : prefObj().prefix);
+    setDropdownQuery(rec.name || "");
+  });
+
+  onMount(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (dropdownOpen() && jcBoxRef && !jcBoxRef.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener("click", onDocClick);
+    onCleanup(() => document.removeEventListener("click", onDocClick));
+  });
+
+  const suggestions = createMemo(() =>
+    dropdownOpen()
+      ? getJobCardSuggestionsForRecord(
+          r(),
+          portalState.jcDirectory,
+          portalState.records,
+          portalState.masterPanchayats,
+          dropdownQuery(),
+        )
+      : [],
+  );
+
+  const isCheckedSanction = () => portalState.selectedSanctionIds.includes(r().id);
+  const isCheckedRejection = () => portalState.selectedRejectionIds.includes(r().id);
+
+  const grStatusUp = () => normKey(r().greenRedStatus);
+
+  const checklistPairs = createMemo(() =>
+    [
+      { lbl: "Geo Tagged", val: r().geoTagged },
+      { lbl: "JC Mapped", val: r().jcMappedVerified },
+      { lbl: "Aadhaar Seeding", val: r().aadhaarSeeding },
+      { lbl: "VBGRAMG Match", val: r().aadhaarVbgramg },
+      { lbl: "Not Dup (PMAYG)", val: r().aadhaarNotDup1 },
+      { lbl: "Not Dup (PMAY)", val: r().aadhaarNotDup2 },
+      { lbl: "e-KYC", val: r().eKycDone },
+      { lbl: "AI Valid", val: r().aiValidation },
+    ].filter((it) => Boolean(it.val)),
+  );
+
+  const pickJcOption = (val: string, keepFocus = false) => {
+    setJcInput(val);
+    if (!keepFocus) {
+      setDropdownOpen(false);
+    }
+  };
+
+  return (
+    <article
+      class={`rounded-2xl border p-4 shadow-sm transition hover:border-stone-300 ${
+        r().sentToDrda ? "border-purple-200 bg-purple-50/20" : "border-stone-200 bg-white"
+      }`}
+    >
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="min-w-0 flex-1 space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="tabular-metrics rounded-lg bg-stone-800 px-2 py-0.5 text-[11px] font-extrabold text-white">
+              #{props.serialNo}
+            </span>
+            <Show when={r().category}>
+              <span class="rounded-lg bg-stone-100 px-2 py-0.5 text-[11px] font-extrabold text-stone-700">
+                {r().category}
+              </span>
+            </Show>
+            <Show when={r().priorityOrder}>
+              <span class="tabular-metrics rounded-lg bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900">
+                Priority No.: {r().priorityOrder}
+              </span>
+            </Show>
+            <h3 class="text-sm font-extrabold text-stone-900">
+              {r().name || "(नाम उपलब्ध नहीं)"}
+            </h3>
+            <span class="font-mono text-[11px] font-semibold text-stone-500">
+              {r().regNo || r().id}
+            </span>
+
+            <Show when={r().status === "eligible"}>
+              <span class="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800">
+                ✓ योग्य
+              </span>
+            </Show>
+            <Show when={r().status === "ineligible"}>
+              <span class="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-extrabold text-rose-800">
+                ✕ अयोग्य
+              </span>
+            </Show>
+            <Show when={r().status === "migrated"}>
+              <span class="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-800">
+                ✈ अस्थाई पलायन
+              </span>
+            </Show>
+            <Show when={r().status === "pending"}>
+              <span class="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-800">
+                ⏳ लंबित
+              </span>
+            </Show>
+
+            <Show when={r().sentToDrda}>
+              <span class="rounded-full border border-purple-300 bg-purple-100 px-2.5 py-0.5 text-[11px] font-extrabold text-purple-900">
+                📤 Sent to DRDA{r().drdaSentDate ? ` (${r().drdaSentDate})` : ""}
+              </span>
+            </Show>
+            <Show when={!r().sentToDrda && r().holdFromDrda}>
+              <span class="rounded-full border border-orange-300 bg-orange-100 px-2.5 py-0.5 text-[11px] font-extrabold text-orange-900">
+                ⏸ Hold{r().holdReason ? `: ${r().holdReason}` : ""}
+              </span>
+            </Show>
+            <Show when={grStatusUp() === "GREEN"}>
+              <span class="rounded-full border border-emerald-300 bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-900">
+                🟢 Green
+              </span>
+            </Show>
+            <Show when={grStatusUp() === "RED"}>
+              <span class="rounded-full border border-rose-300 bg-rose-100 px-2.5 py-0.5 text-[11px] font-extrabold text-rose-900">
+                🔴 Red
+              </span>
+            </Show>
+            <Show when={r().updatedBy}>
+              <span class="rounded-md bg-stone-100 px-2 py-0.5 text-[10px] font-bold text-stone-700">
+                ✏️ अपडेट: {r().updatedBy}
+                {r().verifiedDate
+                  ? ` (${r().verifiedDate}${r().updatedTime ? `, ${r().updatedTime}` : ""})`
+                  : ""}
+              </span>
+            </Show>
+          </div>
+
+          <div class="text-xs font-medium text-stone-600">
+            पिता/पति: <strong class="text-stone-800">{r().father || "-"}</strong> •{" "}
+            <strong class="text-emerald-900">{r().panchayat}</strong>
+            {r().village ? ` (${r().village})` : ""}
+            {r().mobile ? ` • 📞 ${r().mobile}` : ""}
+          </div>
+        </div>
+
+        <Show when={props.isDrdaContext}>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => props.onPrintThreePageForm(r().id)}
+              class="min-h-9 cursor-pointer rounded-xl bg-purple-800 px-3.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-purple-900"
+            >
+              📄 3-पेज फॉर्म PDF
+            </button>
+            <Show when={isSuper()}>
+              <button
+                type="button"
+                onClick={() => rollbackRecordFromDrda(r().id)}
+                class="min-h-9 cursor-pointer rounded-xl border border-amber-400 bg-amber-50 px-3 text-xs font-extrabold text-amber-950 transition hover:bg-amber-200"
+              >
+                ↩ DRDA से वापस लाएं
+              </button>
+            </Show>
+          </div>
+        </Show>
+
+        <Show when={!props.isDrdaContext && !readOnly()}>
+          <Show
+            when={isPending()}
+            fallback={
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => openSanctionModal(r().id)}
+                  class="min-h-9 cursor-pointer rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-950 transition hover:bg-emerald-100"
+                >
+                  📋 आधार / चौहद्दी विवरण
+                </button>
+                <Show when={r().status === "eligible"}>
+                  <Show
+                    when={r().sentToDrda}
+                    fallback={
+                      <Show
+                        when={r().holdFromDrda}
+                        fallback={
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => void sendRecordsToDrda([r()])}
+                              class="min-h-9 cursor-pointer rounded-xl bg-purple-700 px-3 text-xs font-extrabold text-white shadow-xs transition hover:bg-purple-800"
+                            >
+                              📤 Sent to DRDA
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => holdRecordFromDrda(r().id)}
+                              class="min-h-9 cursor-pointer rounded-xl border border-orange-300 bg-orange-50 px-3 text-xs font-extrabold text-orange-900 transition hover:bg-orange-200"
+                            >
+                              ⏸ Hold करें
+                            </button>
+                          </>
+                        }
+                      >
+                        <button
+                          type="button"
+                          onClick={() => releaseRecordFromHold(r().id)}
+                          class="min-h-9 cursor-pointer rounded-xl bg-emerald-700 px-3 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-800"
+                        >
+                          ↩ सत्यापित में वापस लाएं
+                        </button>
+                      </Show>
+                    }
+                  >
+                    <span class="inline-flex min-h-9 items-center rounded-xl border border-purple-300 bg-purple-100 px-3 text-xs font-extrabold text-purple-900">
+                      📤 DRDA भेजा जा चुका
+                    </span>
+                  </Show>
+                </Show>
+                <button
+                  type="button"
+                  onClick={() => updateRecordStatus(r().id, "pending")}
+                  class="min-h-9 cursor-pointer rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-extrabold text-amber-900 transition hover:bg-amber-200"
+                >
+                  ↩ लंबित में भेजें
+                </button>
+              </div>
+            }
+          >
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => updateRecordStatus(r().id, "eligible", draftRemarks())}
+                class="min-h-9 cursor-pointer rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-900 transition hover:bg-emerald-700 hover:text-white"
+              >
+                ✓ योग्य
+              </button>
+              <button
+                type="button"
+                onClick={() => updateRecordStatus(r().id, "ineligible", draftRemarks())}
+                class="min-h-9 cursor-pointer rounded-xl border border-rose-300 bg-rose-50 px-3 text-xs font-extrabold text-rose-900 transition hover:bg-rose-700 hover:text-white"
+              >
+                ✕ अयोग्य
+              </button>
+              <button
+                type="button"
+                onClick={() => updateRecordStatus(r().id, "migrated", draftRemarks())}
+                class="min-h-9 cursor-pointer rounded-xl border border-indigo-300 bg-indigo-50 px-3 text-xs font-extrabold text-indigo-900 transition hover:bg-indigo-700 hover:text-white"
+              >
+                ✈ पलायन
+              </button>
+            </div>
+          </Show>
+        </Show>
+      </div>
+
+      <div class="mt-3 space-y-2.5">
+        <Show when={r().eligSanctionNote || checklistPairs().length > 0}>
+          <div
+            class={`rounded-xl border px-3 py-2 text-[11px] ${
+              grStatusUp() === "GREEN"
+                ? "border-emerald-200 bg-emerald-50/40"
+                : grStatusUp() === "RED"
+                  ? "border-rose-200 bg-rose-50/40"
+                  : "border-stone-200 bg-stone-50"
+            }`}
+          >
+            <Show when={r().eligSanctionNote}>
+              <div
+                class={`mb-1 font-extrabold ${
+                  grStatusUp() === "GREEN" ? "text-emerald-900" : "text-rose-900"
+                }`}
+              >
+                📌 Sanction Eligibility: {r().eligSanctionNote}
+              </div>
+            </Show>
+            <Show when={checklistPairs().length > 0}>
+              <div class="flex flex-wrap gap-1.5">
+                <For each={checklistPairs()}>
+                  {(it) => {
+                    const isYes = normKey(it.val) === "YES";
+                    return (
+                      <span
+                        class={`rounded-md px-2 py-0.5 text-[10px] font-extrabold ${
+                          isYes ? "bg-emerald-100 text-emerald-900" : "bg-rose-100 text-rose-900"
+                        }`}
+                      >
+                        {it.lbl}: {it.val}
+                      </span>
+                    );
+                  }}
+                </For>
+              </div>
+            </Show>
+          </div>
+        </Show>
+
+        <Show
+          when={!readOnly()}
+          fallback={
+            <Show when={r().remarks}>
+              <div class="rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-700">
+                <strong>टिप्पणी:</strong> {r().remarks}
+              </div>
+            </Show>
+          }
+        >
+          <Show
+            when={isPending()}
+            fallback={
+              <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-stone-50 px-3 py-2 text-xs text-stone-700">
+                <div>
+                  <strong>कारण / टिप्पणी:</strong> {r().remarks || "-"}
+                  <Show when={r().verifiedDate}>
+                    {" "}
+                    • <span class="text-stone-500">तिथि: {r().verifiedDate}</span>
+                  </Show>
+                  <Show when={r().updatedBy}>
+                    {" "}
+                    •{" "}
+                    <span class="rounded bg-emerald-100 px-1.5 py-0.5 font-extrabold text-emerald-950">
+                      अपडेट द्वारा: {r().updatedBy}
+                      {r().updatedTime ? ` (${r().updatedTime})` : ""}
+                    </span>
+                  </Show>
+                </div>
+              </div>
+            }
+          >
+            <div class="space-y-2">
+              <input
+                type="text"
+                value={draftRemarks()}
+                onInput={(e) => setDraftRemarks(e.currentTarget.value)}
+                placeholder="सत्यापन कारण या टिप्पणी दर्ज करें..."
+                class="min-h-9 w-full rounded-xl border border-stone-200 bg-stone-50 px-3 text-xs font-medium text-stone-900 focus:border-emerald-700 focus:bg-white focus:outline-none"
+              />
+              <div class="flex flex-wrap gap-1.5">
+                <For each={REASON_PRESETS}>
+                  {(preset) => (
+                    <button
+                      type="button"
+                      onClick={() => setDraftRemarks(preset)}
+                      class="cursor-pointer rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-600 transition hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-900"
+                    >
+                      {preset}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </div>
+          </Show>
+        </Show>
+
+        <Show when={r().status === "ineligible"}>
+          <div
+            class={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] text-stone-800 ${
+              isCheckedRejection()
+                ? "border-rose-500 bg-rose-100/70"
+                : "border-rose-200 bg-rose-50/60"
+            }`}
+          >
+            <div class="flex flex-wrap items-center gap-1.5">
+              <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-rose-400 bg-white px-2 py-0.5 text-[10px] font-extrabold text-rose-950 shadow-2xs">
+                <input
+                  type="checkbox"
+                  checked={isCheckedRejection()}
+                  onChange={() => toggleSelectionId("selectedRejectionIds", r().id)}
+                  class="h-3.5 w-3.5 accent-rose-700"
+                />
+                <span>अस्वीकृति प्रपत्र हेतु चुनें</span>
+              </label>
+              <span class="font-extrabold text-rose-950">🚫 अस्वीकृति प्रपत्र:</span>
+              <Show
+                when={r().rejectionExported}
+                fallback={
+                  <span class="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-950">
+                    🆕 नया अयोग्य (अभी डाउनलोड नहीं)
+                  </span>
+                }
+              >
+                <span class="rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-bold text-stone-700">
+                  ✓ अस्वीकृति प्रपत्र डाउनलोड हो चुका
+                </span>
+              </Show>
+            </div>
+          </div>
+        </Show>
+
+        <Show
+          when={
+            r().status === "eligible" ||
+            r().aadhaarNo ||
+            r().chauhaddiNorth ||
+            r().chauhaddiSouth ||
+            r().chauhaddiEast ||
+            r().chauhaddiWest ||
+            r().khataKhesra
+          }
+        >
+          <div
+            class={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] text-stone-800 ${
+              isCheckedSanction()
+                ? "border-emerald-500 bg-emerald-100/70"
+                : "border-emerald-200 bg-emerald-50/60"
+            }`}
+          >
+            <div class="space-y-0.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <Show when={r().status === "eligible"}>
+                  <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-emerald-400 bg-white px-2 py-0.5 text-[10px] font-extrabold text-emerald-950 shadow-2xs">
+                    <input
+                      type="checkbox"
+                      checked={isCheckedSanction()}
+                      onChange={() => toggleSelectionId("selectedSanctionIds", r().id)}
+                      class="h-3.5 w-3.5 accent-emerald-700"
+                    />
+                    <span>प्रपत्र / DRDA हेतु चुनें</span>
+                  </label>
+                </Show>
+                <span class="font-extrabold text-emerald-950">📋 स्वीकृति प्रपत्र विवरण:</span>
+                <Show
+                  when={r().sanctionExported}
+                  fallback={
+                    <Show when={r().status === "eligible"}>
+                      <span class="rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-950">
+                        🆕 नया (अभी डाउनलोड नहीं)
+                      </span>
+                    </Show>
+                  }
+                >
+                  <span class="rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-bold text-stone-700">
+                    ✓ प्रपत्र डाउनलोड हो चुका
+                  </span>
+                </Show>
+                <Show when={r().priorityOrder}>
+                  <span>
+                    {" "}
+                    • <strong>Priority No.:</strong> {r().priorityOrder}
+                  </span>
+                </Show>
+                <Show
+                  when={r().aadhaarNo}
+                  fallback={
+                    <span class="font-bold text-rose-700"> • आधार दर्ज नहीं</span>
+                  }
+                >
+                  <span>
+                    {" "}
+                    • <strong>आधार:</strong>{" "}
+                    <span class="font-mono font-bold">{r().aadhaarNo}</span>
+                  </span>
+                </Show>
+                <Show when={r().khataKhesra}>
+                  <span>
+                    {" "}
+                    • <strong>खाता/खेसरा:</strong> {r().khataKhesra}
+                  </span>
+                </Show>
+              </div>
+              <Show
+                when={
+                  r().chauhaddiNorth ||
+                  r().chauhaddiSouth ||
+                  r().chauhaddiEast ||
+                  r().chauhaddiWest
+                }
+                fallback={
+                  <div class="text-amber-800">चौहद्दी (उ०/द०/पू०/प०) अभी दर्ज नहीं</div>
+                }
+              >
+                <div class="text-stone-700">
+                  <strong>चौहद्दी:</strong> उ०- {r().chauhaddiNorth || "-"} | द०-{" "}
+                  {r().chauhaddiSouth || "-"} | पू०- {r().chauhaddiEast || "-"} | प०-{" "}
+                  {r().chauhaddiWest || "-"}
+                </div>
+              </Show>
+            </div>
+
+            <Show when={!readOnly()}>
+              <button
+                type="button"
+                onClick={() => openSanctionModal(r().id)}
+                class="cursor-pointer rounded-lg border border-emerald-400 bg-white px-2.5 py-1 text-[11px] font-extrabold text-emerald-950 shadow-xs hover:bg-emerald-100"
+              >
+                ✏️ आधार / चौहद्दी भरें
+              </button>
+            </Show>
+          </div>
+        </Show>
+
+        <Show
+          when={!readOnly()}
+          fallback={
+            <div class="flex flex-wrap items-center gap-2 pt-1 text-xs">
+              <span class="font-bold text-stone-600">जॉब कार्ड नं.:</span>
+              <Show
+                when={hasJc()}
+                fallback={
+                  <span class="rounded-lg bg-stone-100 px-2.5 py-1 font-semibold text-stone-500">
+                    अपडेट नहीं हुआ
+                  </span>
+                }
+              >
+                <span class="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono font-extrabold text-emerald-900">
+                  {r().jobCard}
+                </span>
+              </Show>
+              <a
+                href={vbUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex min-h-8 items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100"
+              >
+                🔗 VB-G RAM G
+              </a>
+              <Show when={!jcValidation().valid}>
+                <span class="rounded-lg bg-rose-100 px-2 py-0.5 text-[11px] font-extrabold text-rose-800">
+                  {jcValidation().message}
+                </span>
+              </Show>
+            </div>
+          }
+        >
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <span class="text-xs font-bold text-stone-600">जॉब कार्ड नं.:</span>
+            <div ref={jcBoxRef} class="relative min-w-[250px] max-w-sm flex-1">
+              <div class="flex items-center">
+                <input
+                  type="text"
+                  value={jcInput()}
+                  onFocus={() => setDropdownOpen(true)}
+                  onInput={(e) => setJcInput(e.currentTarget.value)}
+                  placeholder="BH-07-004-... या नाम से खोजें"
+                  class={`min-h-9 w-full rounded-l-xl border px-3 font-mono text-xs font-bold text-stone-900 focus:border-emerald-700 focus:outline-none ${
+                    !jcValidation().valid
+                      ? "border-rose-400 bg-rose-50"
+                      : "border-stone-300 bg-white"
+                  }`}
+                />
+                <button
+                  type="button"
+                  aria-label="जॉब कार्ड सूची से चुनें"
+                  onClick={() => setDropdownOpen((v) => !v)}
+                  class="flex min-h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-r-xl border border-l-0 border-stone-300 bg-stone-100 text-xs font-extrabold text-stone-700 hover:bg-stone-200"
+                >
+                  ▾
+                </button>
+              </div>
+
+              <Show when={dropdownOpen()}>
+                <div class="absolute left-0 right-0 top-full z-40 mt-1 overflow-hidden rounded-2xl border border-stone-300 bg-white shadow-2xl">
+                  <div class="border-b border-stone-200 bg-stone-50 p-2">
+                    <input
+                      type="text"
+                      value={dropdownQuery()}
+                      onInput={(e) => setDropdownQuery(e.currentTarget.value)}
+                      placeholder="लाभुक नाम, पिता/पति या जॉब कार्ड नंबर से खोजें..."
+                      class="min-h-8 w-full rounded-lg border border-stone-300 bg-white px-2.5 text-xs font-semibold text-stone-900 focus:border-emerald-700 focus:outline-none"
+                    />
+                  </div>
+                  <div class="max-h-56 overflow-y-auto">
+                    <Show when={prefObj().isVillageExact}>
+                      <button
+                        type="button"
+                        onClick={() => pickJcOption(prefObj().prefix, true)}
+                        class="flex w-full cursor-pointer items-center justify-between border-b border-sky-100 bg-sky-50/80 px-3 py-2 text-left text-[11px] font-extrabold text-sky-900 hover:bg-sky-100"
+                      >
+                        <span>✨ ग्राम कोड ऑटो-फिल: {prefObj().prefix}</span>
+                        <span class="rounded bg-white px-1.5 py-0.5 text-[10px]">नंबर लिखें</span>
+                      </button>
+                    </Show>
+                    <Show
+                      when={suggestions().length > 0}
+                      fallback={
+                        <div class="px-3 py-3 text-[11px] font-medium text-stone-500">
+                          {dropdownQuery()
+                            ? "इस नाम, पिता/पति या नंबर से कोई जॉब कार्ड नहीं मिला — ऊपर बॉक्स में सीधे नंबर टाइप करके सेव करें।"
+                            : "इस पंचायत की डायरेक्टरी में अभी कोई जॉब कार्ड नहीं मिला — सीधे ऊपर बॉक्स में नंबर टाइप करें।"}
+                        </div>
+                      }
+                    >
+                      <For each={suggestions()}>
+                        {(it) => (
+                          <button
+                            type="button"
+                            onClick={() => pickJcOption(it.jobCard)}
+                            class="block w-full cursor-pointer border-b border-stone-100 px-3 py-2 text-left text-[11px] font-semibold text-stone-800 transition hover:bg-[#1d5fa7] hover:text-white"
+                          >
+                            {it.label}
+                          </button>
+                        )}
+                      </For>
+                    </Show>
+                  </div>
+                </div>
+              </Show>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => saveRecordJobCard(r().id, jcInput())}
+              class="min-h-9 cursor-pointer rounded-xl bg-stone-900 px-3.5 text-xs font-extrabold text-white transition hover:bg-emerald-900"
+            >
+              सेव करें
+            </button>
+            <Show when={hasJc()}>
+              <button
+                type="button"
+                aria-label="जॉब कार्ड हटाएं"
+                onClick={() => clearRecordJobCard(r().id)}
+                class="min-h-9 cursor-pointer rounded-xl border border-rose-200 bg-rose-50 px-2.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+              >
+                ✕
+              </button>
+            </Show>
+            <a
+              href={vbUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex min-h-9 items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-900 hover:bg-emerald-100"
+            >
+              🔗 VB-G RAM G
+            </a>
+            <Show when={!hasJc() && prefObj().isVillageExact}>
+              <span class="rounded-lg bg-sky-100 px-2 py-0.5 text-[11px] font-extrabold text-sky-900">
+                ग्राम कोड ऑटो-फिल
+              </span>
+            </Show>
+            <Show when={!jcValidation().valid}>
+              <span class="rounded-lg bg-rose-100 px-2 py-0.5 text-[11px] font-extrabold text-rose-800">
+                {jcValidation().message}
+              </span>
+            </Show>
+          </div>
+        </Show>
+      </div>
+    </article>
+  );
+}
