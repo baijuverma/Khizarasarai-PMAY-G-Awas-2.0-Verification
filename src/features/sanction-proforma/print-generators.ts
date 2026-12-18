@@ -124,24 +124,64 @@ function mapSignatureShadow(
   return shadowPath;
 }
 
+const A4_LANDSCAPE_W_PT = 841.89;
+const A4_LANDSCAPE_H_PT = 595.28;
+const PROFORMA_MARGIN_X_PT = 20;
+const PROFORMA_MARGIN_TOP_PT = 16;
+const PROFORMA_MARGIN_BOTTOM_PT = 34;
+const PROFORMA_FOOTER_DESCENT_PT = 11;
+const PROFORMA_CONTENT_W_PT = A4_LANDSCAPE_W_PT - PROFORMA_MARGIN_X_PT * 2;
+
+/** Picks top visually widest unique strings so Typst can measure exact glyph widths in O(1). */
+function pickCandidateStrings(values: ReadonlyArray<unknown>, limit = 3): string[] {
+  const uniq = new Set<string>();
+  for (const v of values) {
+    const cleaned = String(v ?? "").replace(/\r?\n/g, " ").replace(/\s+/g, " ").trim();
+    if (cleaned) uniq.add(cleaned);
+  }
+  const scored = [...uniq].map((s) => {
+    let score = 0;
+    for (const ch of s) {
+      if (ch >= "A" && ch <= "Z") score += 1.25;
+      else if (ch >= "\u0900" && ch <= "\u097F") score += 1.15;
+      else if (ch === " ") score += 0.5;
+      else score += 1.0;
+    }
+    return { s, score };
+  });
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit).map((x) => x.s);
+}
+
+function typTextArray(items: string[], bold = false): string {
+  if (items.length === 0) return "()";
+  const nodes = items.map((s) =>
+    bold ? `text(weight: "bold")[#(${typStr(s)})]` : `text[#(${typStr(s)})]`,
+  );
+  return `(${nodes.join(", ")}${nodes.length === 1 ? "," : ""})`;
+}
+
 function buildSignatureBlockTypst(opts: {
   gpLabel: string;
   sahSigPath: string | null;
   supSigPath: string | null;
   bdoSigPath: string | null;
+  bottomMarginPt?: number;
 }): string {
+  const bottomMarginPt = opts.bottomMarginPt ?? PROFORMA_MARGIN_BOTTOM_PT;
   const sigExpr = (path: string | null, heightExpr: string) =>
     path ? `image(${JSON.stringify(path)}, height: ${heightExpr}, fit: "contain")` : `v(${heightExpr})`;
 
   return `
 #context {
   let y = here().position().y
-  let avail = 595.28pt - 22pt - y
-  let gap = if avail >= 58pt { 10pt } else if avail >= 42pt { 5pt } else { 2pt }
-  let sigH = if avail >= 58pt { 24pt } else if avail >= 42pt { 18pt } else { 14pt }
-  let lblSize = if avail >= 42pt { 8.2pt } else { 7.2pt }
+  let avail = ${A4_LANDSCAPE_H_PT}pt - ${bottomMarginPt}pt - y
+  let gap = if avail >= 60pt { 10pt } else if avail >= 45pt { 6pt } else { 4pt }
+  let sigH = if avail >= 60pt { 24pt } else if avail >= 45pt { 18pt } else { 15pt }
+  let lblSize = if avail >= 45pt { 8.2pt } else { 7.4pt }
   v(gap)
   block(breakable: false, width: 100%)[
+    #metadata(here().page()) <sig-start>
     #set text(weight: "bold", size: lblSize)
     #grid(
       columns: (1fr, 1fr, 1fr),
@@ -165,6 +205,7 @@ function buildSignatureBlockTypst(opts: {
         #("खिजरसराय")
       ],
     )
+    #metadata(here().page()) <sig-end>
   ]
 }
 `;
@@ -182,6 +223,51 @@ async function compileTypstToPdf(compiler: TypstCompiler, source: string): Promi
     throw new Error(`Typst compile failed: ${diagText}`);
   }
   return compiled.result;
+}
+
+/** Compiles a multi-row proforma and moves the last row with signatures if signatures spill onto an empty page. */
+async function compileProformaWithSignatureGuard(
+  compiler: TypstCompiler,
+  buildTypst: (splitLastRow: boolean) => string,
+  rowCount: number,
+): Promise<Uint8Array> {
+  await compiler.reset();
+  compiler.addSource("/main.typ", buildTypst(false));
+
+  let needsSplit = false;
+  let singlePassPdf: Uint8Array | null = null;
+
+  await compiler.runWithWorld({ mainFilePath: "/main.typ" }, async (world) => {
+    const compiled = await world.compile({ diagnostics: "full" });
+    if (compiled.hasError) {
+      const diagText = compiled.diagnostics ? JSON.stringify(compiled.diagnostics) : "Compile error";
+      throw new Error(`Typst compile failed: ${diagText}`);
+    }
+    if (rowCount >= 2) {
+      const lastRows = (await world.query({ selector: "<last-row>" })) as Array<{ value?: number }>;
+      const sigEnds = (await world.query({ selector: "<sig-end>" })) as Array<{ value?: number }>;
+      const lastRowPage = lastRows[lastRows.length - 1]?.value;
+      const sigEndPage = sigEnds[0]?.value;
+      if (typeof lastRowPage === "number" && typeof sigEndPage === "number" && lastRowPage < sigEndPage) {
+        needsSplit = true;
+        return;
+      }
+    }
+    const pdfRes = await world.pdf({ diagnostics: "full" });
+    if (!pdfRes.result || pdfRes.result.byteLength === 0) {
+      const diagText = pdfRes.diagnostics ? JSON.stringify(pdfRes.diagnostics) : "No binary PDF output";
+      throw new Error(`Typst PDF export failed: ${diagText}`);
+    }
+    singlePassPdf = pdfRes.result;
+  });
+
+  if (needsSplit) {
+    return compileTypstToPdf(compiler, buildTypst(true));
+  }
+  if (!singlePassPdf) {
+    throw new Error("Typst PDF export produced empty output");
+  }
+  return singlePassPdf;
 }
 
 function downloadPdfBytes(bytes: Uint8Array, fileName: string): void {
@@ -280,44 +366,80 @@ export async function printAwasSanctionProforma(
         ? mapSignatureShadow(compiler, "sig_bdo", portalState.bdoSignature)
         : null;
 
-    const rowsTypst = list
-      .map((r, idx) => {
-        const chauhaddiCell = `block(width: 100%)[
-          #set text(size: 6.0pt)
-          #table(
-            columns: (20pt, 1fr),
-            inset: (x: 2.5pt, y: 1.2pt),
-            stroke: 0.45pt + luma(60),
-            align: (center + horizon, left + horizon),
-            [*उ०-*], [${typTextCell(r.chauhaddiNorth || "")}],
-            [*द०-*], [${typTextCell(r.chauhaddiSouth || "")}],
-            [*पू०-*], [${typTextCell(r.chauhaddiEast || "")}],
-            [*प०-*], [${typTextCell(r.chauhaddiWest || "")}],
-          )
-        ]`;
-        return [
-          `[${typTextCell(String(idx + 1), { bold: true })}]`,
-          `[${typTextCell(r.panchayat || "", { bold: true })}]`,
-          `[${typTextCell(r.category || "", { bold: true })}]`,
-          `[${typTextCell(r.regNo || r.id)}]`,
-          `[${typTextCell(r.name || "", { bold: true })}]`,
-          `[${typTextCell(r.father || "")}]`,
-          `[${typTextCell(r.priorityOrder || "", { bold: true })}]`,
-          `[${typTextCell(r.jobCard || "")}]`,
-          `[${typTextCell(r.aadhaarNo || "")}]`,
-          `table.cell(inset: 0pt)[#${chauhaddiCell}]`,
-          `[${typTextCell(r.khataKhesra || "")}]`,
-          `[${typTextCell(r.remarks || "योग्य")}]`,
-        ].join(", ");
-      })
-      .join(",\n    ");
+    const candSr = pickCandidateStrings(list.map((_, i) => String(i + 1)), 2);
+    const candGp = pickCandidateStrings(list.map((r) => r.panchayat || ""), 2);
+    const candCat = pickCandidateStrings(list.map((r) => r.category || ""), 2);
+    const candReg = pickCandidateStrings(list.map((r) => r.regNo || r.id), 2);
+    const candName = pickCandidateStrings(list.map((r) => r.name || ""), 3);
+    const candFat = pickCandidateStrings(list.map((r) => r.father || ""), 3);
+    const candJc = pickCandidateStrings(list.map((r) => r.jobCard || ""), 3);
+    const candAad = pickCandidateStrings(list.map((r) => r.aadhaarNo || ""), 2);
+    const candChau = pickCandidateStrings(
+      list.flatMap((r) => [
+        r.chauhaddiNorth || "",
+        r.chauhaddiSouth || "",
+        r.chauhaddiEast || "",
+        r.chauhaddiWest || "",
+      ]),
+      4,
+    );
+    const candKk = pickCandidateStrings(list.map((r) => r.khataKhesra || ""), 2);
+    const candRem = pickCandidateStrings(list.map((r) => r.remarks || "योग्य"), 2);
 
-    const typSrc = `
+    const buildSanctionRowTypst = (r: BeneficiaryRecord, idx: number, markLastRow: boolean) => {
+      const marker = markLastRow ? ` #context [#metadata(here().page()) <last-row>]` : "";
+      const chauhaddiCell = `block(breakable: false, width: 100%)[
+        #set text(size: 6.0pt)
+        #table(
+          columns: (18pt, 1fr),
+          inset: (x: 2.5pt, y: 1.2pt),
+          stroke: 0.45pt + luma(60),
+          align: (center + horizon, left + horizon),
+          [*उ०-*], [${typTextCell(r.chauhaddiNorth || "")}],
+          [*द०-*], [${typTextCell(r.chauhaddiSouth || "")}],
+          [*पू०-*], [${typTextCell(r.chauhaddiEast || "")}],
+          [*प०-*], [${typTextCell(r.chauhaddiWest || "")}],
+        )
+      ]`;
+      return [
+        `[${typTextCell(String(idx + 1), { bold: true })}${marker}]`,
+        `[${typTextCell(r.panchayat || "", { bold: true })}]`,
+        `[${typTextCell(r.category || "", { bold: true })}]`,
+        `[${typTextCell(r.regNo || r.id)}]`,
+        `[${typTextCell(r.name || "", { bold: true })}]`,
+        `[${typTextCell(r.father || "")}]`,
+        `[${typTextCell(r.priorityOrder || "", { bold: true })}]`,
+        `[${typTextCell(r.jobCard || "")}]`,
+        `[${typTextCell(r.aadhaarNo || "")}]`,
+        `table.cell(inset: 0pt)[#${chauhaddiCell}]`,
+        `[${typTextCell(r.khataKhesra || "")}]`,
+        `[${typTextCell(r.remarks || "योग्य")}]`,
+      ].join(", ");
+    };
+
+    const sigBlockTypst = buildSignatureBlockTypst({
+      gpLabel,
+      sahSigPath,
+      supSigPath,
+      bdoSigPath,
+      bottomMarginPt: PROFORMA_MARGIN_BOTTOM_PT,
+    });
+
+    const buildSanctionTypst = (splitLastRow: boolean) => {
+      const canSplit = splitLastRow && list.length >= 2;
+      const mainList = canSplit ? list.slice(0, -1) : list;
+      const tailRec = canSplit ? list[list.length - 1] : null;
+      const mainRowsTypst = mainList
+        .map((r, idx) => buildSanctionRowTypst(r, idx, !canSplit && idx === mainList.length - 1))
+        .join(",\n    ");
+      const tailRowTypst = tailRec ? buildSanctionRowTypst(tailRec, list.length - 1, true) : "";
+
+      return `
 #set page(
   paper: "a4",
   flipped: true,
-  margin: (x: 18pt, top: 16pt, bottom: 22pt),
-  footer-descent: 5pt,
+  margin: (x: ${PROFORMA_MARGIN_X_PT}pt, top: ${PROFORMA_MARGIN_TOP_PT}pt, bottom: ${PROFORMA_MARGIN_BOTTOM_PT}pt),
+  footer-descent: ${PROFORMA_FOOTER_DESCENT_PT}pt,
   footer: context [
     #set text(font: "Noto Sans Devanagari", size: 7.5pt, fill: luma(90))
     #grid(
@@ -328,6 +450,7 @@ export async function printAwasSanctionProforma(
   ],
 )
 #set text(font: "Noto Sans Devanagari", size: 7pt, fill: black)
+#set table.cell(breakable: false)
 
 #align(center)[
   #text(weight: "bold", size: 11pt)[
@@ -342,13 +465,75 @@ export async function printAwasSanctionProforma(
 )
 #v(3pt)
 
-#table(
-  columns: (24pt, 52pt, 34pt, 62pt, 74pt, 74pt, 34pt, 102pt, 64pt, 168pt, 56pt, 58pt),
-  inset: 2.2pt,
-  stroke: 0.7pt + black,
-  align: center + horizon,
-  fill: (_, y) => if y == 0 { rgb("#f1f5f5") } else { none },
-  table.header(
+#context {
+  let maxW(items, pad) = {
+    let best = 0pt
+    for item in items {
+      let w = measure(item).width + pad
+      if w > best { best = w }
+    }
+    best
+  }
+  let clamp(v, lo, hi) = if v < lo { lo } else if v > hi { hi } else { v }
+  let pad = 6.8pt
+
+  let wSr = clamp(calc.max(22pt, maxW(${typTextArray(candSr, true)}, pad)), 22pt, 32pt)
+  let wGp = clamp(calc.max(measure[*पंचायत*].width + pad, maxW(${typTextArray(candGp, true)}, pad)), 40pt, 68pt)
+  let wCat = clamp(calc.max(measure[*कोटि*].width + pad, maxW(${typTextArray(candCat, true)}, pad)), 28pt, 42pt)
+  let wReg = clamp(calc.max(measure[*निबंधन संख्या*].width + pad, maxW(${typTextArray(candReg)}, pad)), 54pt, 74pt)
+  let wPrio = 34pt
+  let wJc = clamp(calc.max(measure[*जॉब कार्ड संख्या*].width + pad, maxW(${typTextArray(candJc)}, pad)), 58pt, 108pt)
+  let wAad = clamp(calc.max(measure[*आधार संख्या*].width + pad, maxW(${typTextArray(candAad)}, pad)), 52pt, 68pt)
+  let wKk = clamp(calc.max(measure[*खाता खेसरा*].width + pad, maxW(${typTextArray(candKk)}, pad)), 46pt, 72pt)
+  let wRem = clamp(calc.max(measure[*अभ्युक्ति*].width + pad, maxW(${typTextArray(candRem)}, pad)), 36pt, 68pt)
+
+  let rem = ${PROFORMA_CONTENT_W_PT.toFixed(2)}pt - (wSr + wGp + wCat + wReg + wPrio + wJc + wAad + wKk + wRem)
+
+  let nName = calc.max(measure[*लाभुक का नाम*].width + pad, maxW(${typTextArray(candName, true)}, pad))
+  let nFat = calc.max(measure[*पिता/पति का नाम*].width + pad, maxW(${typTextArray(candFat)}, pad))
+  let chauInnerMax = {
+    let best = 0pt
+    for item in ${typTextArray(candChau)} {
+      let w = measure(text(size: 6.0pt)[#item]).width
+      if w > best { best = w }
+    }
+    18pt + best + 7.5pt
+  }
+  let nChau = calc.max(measure[*Proposed Site की चौहदी*].width + pad, chauInnerMax)
+
+  let minName = 68pt
+  let minFat = 68pt
+  let minChau = 94pt
+
+  let wName = calc.max(minName, nName)
+  let wFat = calc.max(minFat, nFat)
+  let wChau = calc.max(minChau, nChau)
+  let sumFlex = wName + wFat + wChau
+
+  if sumFlex <= rem {
+    let extra = rem - sumFlex
+    wName = wName + extra * 0.38
+    wFat = wFat + extra * 0.38
+    wChau = wChau + extra * 0.24
+  } else {
+    let availExtra = calc.max(0pt, rem - (minName + minFat + minChau))
+    let dName = calc.max(0pt, wName - minName)
+    let dFat = calc.max(0pt, wFat - minFat)
+    let dChau = calc.max(0pt, wChau - minChau)
+    let dSum = dName + dFat + dChau
+    if dSum > 0pt {
+      wName = minName + availExtra * (dName / dSum)
+      wFat = minFat + availExtra * (dFat / dSum)
+      wChau = minChau + availExtra * (dChau / dSum)
+    } else {
+      wName = minName + availExtra / 3
+      wFat = minFat + availExtra / 3
+      wChau = minChau + availExtra / 3
+    }
+  }
+
+  let colWidths = (wSr, wGp, wCat, wReg, wName, wFat, wPrio, wJc, wAad, wChau, wKk, wRem)
+  let hdr = table.header(
     repeat: true,
     [*क्र० सं०*],
     [*पंचायत*],
@@ -362,13 +547,40 @@ export async function printAwasSanctionProforma(
     [*Proposed Site की चौहदी*],
     [*खाता खेसरा*],
     [*अभ्युक्ति*],
-  ),
-  ${rowsTypst}
-)
-${buildSignatureBlockTypst({ gpLabel, sahSigPath, supSigPath, bdoSigPath })}
-`;
+  )
 
-    const pdfBytes = await compileTypstToPdf(compiler, typSrc);
+  table(
+    columns: colWidths,
+    inset: 2.2pt,
+    stroke: 0.7pt + black,
+    align: center + horizon,
+    fill: (_, y) => if y == 0 { rgb("#f1f5f5") } else { none },
+    hdr,
+    ${mainRowsTypst}
+  )
+
+  ${
+    tailRowTypst
+      ? `
+  pagebreak()
+  table(
+    columns: colWidths,
+    inset: 2.2pt,
+    stroke: 0.7pt + black,
+    align: center + horizon,
+    fill: (_, y) => if y == 0 { rgb("#f1f5f5") } else { none },
+    hdr,
+    ${tailRowTypst}
+  )
+  `
+      : ""
+  }
+}
+${sigBlockTypst}
+`;
+    };
+
+    const pdfBytes = await compileProformaWithSignatureGuard(compiler, buildSanctionTypst, list.length);
     void markSanctionExported(list);
     const safeGp = String(
       portalState.filters.panchayat === "ALL" ? "All_GP" : portalState.filters.panchayat,
@@ -454,29 +666,45 @@ export async function printAwasRejectionProforma(
         ? mapSignatureShadow(compiler, "sig_bdo", portalState.bdoSignature)
         : null;
 
-    const rowsTypst = list
-      .map((r, idx) =>
-        [
-          `[${typTextCell(String(idx + 1), { bold: true })}]`,
-          `[${typTextCell(r.panchayat || "")}]`,
-          `[${typTextCell(r.village || "")}]`,
-          `[${typTextCell(r.category || "")}]`,
-          `[${typTextCell(r.regNo || r.id)}]`,
-          `[${typTextCell(r.name || "", { bold: true })}]`,
-          `[${typTextCell(r.father || "")}]`,
-          `[${typTextCell(r.priorityOrder || "")}]`,
-          `align(left + horizon)[${typTextCell(r.rejectionReason || r.remarks || "अपात्र / अयोग्य")}]`,
-          `[${typTextCell("अयोग्य", { bold: true })}]`,
-        ].join(", "),
-      )
-      .join(",\n    ");
+    const buildRejectionRowTypst = (r: BeneficiaryRecord, idx: number, markLastRow: boolean) => {
+      const marker = markLastRow ? ` #context [#metadata(here().page()) <last-row>]` : "";
+      return [
+        `[${typTextCell(String(idx + 1), { bold: true })}${marker}]`,
+        `[${typTextCell(r.panchayat || "")}]`,
+        `[${typTextCell(r.village || "")}]`,
+        `[${typTextCell(r.category || "")}]`,
+        `[${typTextCell(r.regNo || r.id)}]`,
+        `[${typTextCell(r.name || "", { bold: true })}]`,
+        `[${typTextCell(r.father || "")}]`,
+        `[${typTextCell(r.priorityOrder || "")}]`,
+        `align(left + horizon)[${typTextCell(r.rejectionReason || r.remarks || "अपात्र / अयोग्य")}]`,
+        `[${typTextCell("अयोग्य", { bold: true })}]`,
+      ].join(", ");
+    };
 
-    const typSrc = `
+    const sigBlockTypst = buildSignatureBlockTypst({
+      gpLabel,
+      sahSigPath,
+      supSigPath,
+      bdoSigPath,
+      bottomMarginPt: PROFORMA_MARGIN_BOTTOM_PT,
+    });
+
+    const buildRejectionTypst = (splitLastRow: boolean) => {
+      const canSplit = splitLastRow && list.length >= 2;
+      const mainList = canSplit ? list.slice(0, -1) : list;
+      const tailRec = canSplit ? list[list.length - 1] : null;
+      const mainRowsTypst = mainList
+        .map((r, idx) => buildRejectionRowTypst(r, idx, !canSplit && idx === mainList.length - 1))
+        .join(",\n    ");
+      const tailRowTypst = tailRec ? buildRejectionRowTypst(tailRec, list.length - 1, true) : "";
+
+      return `
 #set page(
   paper: "a4",
   flipped: true,
-  margin: (x: 18pt, top: 16pt, bottom: 22pt),
-  footer-descent: 5pt,
+  margin: (x: ${PROFORMA_MARGIN_X_PT}pt, top: ${PROFORMA_MARGIN_TOP_PT}pt, bottom: ${PROFORMA_MARGIN_BOTTOM_PT}pt),
+  footer-descent: ${PROFORMA_FOOTER_DESCENT_PT}pt,
   footer: context [
     #set text(font: "Noto Sans Devanagari", size: 7.5pt, fill: luma(90))
     #grid(
@@ -487,6 +715,7 @@ export async function printAwasRejectionProforma(
   ],
 )
 #set text(font: "Noto Sans Devanagari", size: 7.3pt, fill: black)
+#set table.cell(breakable: false)
 
 #align(center)[
   #text(weight: "bold", size: 11pt)[
@@ -501,31 +730,51 @@ export async function printAwasRejectionProforma(
 )
 #v(3pt)
 
+#let colWidths = (26pt, 64pt, 72pt, 36pt, 74pt, 96pt, 96pt, 40pt, 1fr, 56pt)
+#let hdr = table.header(
+  repeat: true,
+  [*क्र० सं०*],
+  [*पंचायत*],
+  [*ग्राम*],
+  [*कोटि*],
+  [*निबंधन संख्या*],
+  [*लाभुक का नाम*],
+  [*पिता/पति का नाम*],
+  [*Priority No.*],
+  [*अयोग्यता का कारण*],
+  [*अभ्युक्ति*],
+)
+
 #table(
-  columns: (26pt, 66pt, 74pt, 38pt, 76pt, 98pt, 98pt, 42pt, 224pt, 60pt),
+  columns: colWidths,
   inset: 2.8pt,
   stroke: 0.7pt + black,
   align: center + horizon,
   fill: (_, y) => if y == 0 { rgb("#f1f5f5") } else { none },
-  table.header(
-    repeat: true,
-    [*क्र० सं०*],
-    [*पंचायत*],
-    [*ग्राम*],
-    [*कोटि*],
-    [*निबंधन संख्या*],
-    [*लाभुक का नाम*],
-    [*पिता/पति का नाम*],
-    [*Priority No.*],
-    [*अयोग्यता का कारण*],
-    [*अभ्युक्ति*],
-  ),
-  ${rowsTypst}
+  hdr,
+  ${mainRowsTypst}
 )
-${buildSignatureBlockTypst({ gpLabel, sahSigPath, supSigPath, bdoSigPath })}
+${
+  tailRowTypst
+    ? `
+#pagebreak()
+#table(
+  columns: colWidths,
+  inset: 2.8pt,
+  stroke: 0.7pt + black,
+  align: center + horizon,
+  fill: (_, y) => if y == 0 { rgb("#f1f5f5") } else { none },
+  hdr,
+  ${tailRowTypst}
+)
+`
+    : ""
+}
+${sigBlockTypst}
 `;
+    };
 
-    const pdfBytes = await compileTypstToPdf(compiler, typSrc);
+    const pdfBytes = await compileProformaWithSignatureGuard(compiler, buildRejectionTypst, list.length);
     void markRejectionExported(list);
     const safeGp = String(
       portalState.filters.panchayat === "ALL" ? "All_GP" : portalState.filters.panchayat,
@@ -580,7 +829,8 @@ export async function printA4Report(): Promise<void> {
 #set page(
   paper: "a4",
   flipped: true,
-  margin: (x: 20pt, y: 24pt),
+  margin: (x: ${PROFORMA_MARGIN_X_PT}pt, top: 18pt, bottom: ${PROFORMA_MARGIN_BOTTOM_PT}pt),
+  footer-descent: ${PROFORMA_FOOTER_DESCENT_PT}pt,
   footer: context [
     #set text(font: "Noto Sans Devanagari", size: 7.5pt, fill: luma(90))
     #grid(
@@ -591,6 +841,7 @@ export async function printA4Report(): Promise<void> {
   ],
 )
 #set text(font: "Noto Sans Devanagari", size: 7pt, fill: black)
+#set table.cell(breakable: false)
 
 #align(center)[
   #text(weight: "bold", size: 11.5pt)[
@@ -606,7 +857,7 @@ export async function printA4Report(): Promise<void> {
 #v(4pt)
 
 #table(
-  columns: (26pt, 72pt, 100pt, 100pt, 68pt, 76pt, 36pt, 128pt, 56pt, 140pt),
+  columns: (26pt, 72pt, 100pt, 100pt, 68pt, 76pt, 36pt, 128pt, 56pt, 1fr),
   inset: 3pt,
   stroke: 0.65pt + black,
   align: center + horizon,
