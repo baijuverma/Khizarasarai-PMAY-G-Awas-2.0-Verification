@@ -29,6 +29,7 @@ export interface BeneficiaryCardProps {
   record: BeneficiaryRecord;
   serialNo: number;
   isDrdaContext?: boolean;
+  pdfBusy?: boolean;
   onPrintThreePageForm: (recId: string) => void;
 }
 
@@ -215,10 +216,11 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
           <div class="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
+              disabled={Boolean(props.pdfBusy)}
               onClick={() => props.onPrintThreePageForm(r().id)}
-              class="min-h-9 cursor-pointer rounded-xl bg-purple-800 px-3.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-purple-900"
+              class="min-h-9 cursor-pointer rounded-xl bg-purple-800 px-3.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-purple-900 disabled:cursor-wait disabled:opacity-65"
             >
-              📄 3-पेज फॉर्म PDF
+              {props.pdfBusy ? "⏳ PDF बन रहा..." : "📄 3-पेज फॉर्म PDF"}
             </button>
             <Show when={isSuper()}>
               <button

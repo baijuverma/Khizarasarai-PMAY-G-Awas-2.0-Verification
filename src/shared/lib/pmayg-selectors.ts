@@ -146,7 +146,35 @@ export function getFilteredRecords(
   const q = normKey(filters.search);
   if (excludeFilterKey !== "search" && q) {
     list = list.filter((r) => {
-      const hay = `${r.name} ${r.father} ${r.regNo} ${r.id} ${r.jobCard} ${r.village} ${r.panchayat} ${r.mobile} ${r.aadhaarNo}`;
+      const gpInfo = getPanchayatInfo(r.panchayat, masterPanchayats);
+      const hay = [
+        r.name,
+        r.father,
+        r.regNo,
+        r.id,
+        r.jobCard,
+        r.village,
+        r.panchayat,
+        gpInfo?.hi,
+        gpInfo?.code,
+        r.category,
+        r.mobile,
+        r.aadhaarNo,
+        r.sahayakName,
+        r.remarks,
+        r.rejectionReason,
+        r.holdReason,
+        r.eligSanctionNote,
+        r.khataKhesra,
+        r.verifiedDate,
+        r.drdaSentDate,
+        r.updatedBy,
+        r.greenRedStatus,
+        r.priorityOrder,
+        r.status,
+      ]
+        .filter(Boolean)
+        .join(" ");
       return matchesSearchQuery(hay, filters.search);
     });
   }

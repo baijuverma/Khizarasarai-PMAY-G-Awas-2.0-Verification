@@ -1,4 +1,4 @@
-import { Show, createMemo, type JSX } from "solid-js";
+import { Show, createMemo, onCleanup, onMount, type JSX } from "solid-js";
 import { AuthGate } from "@features/auth-gate";
 import { BeneficiaryListsView } from "@features/beneficiary-lists";
 import { DashboardView, SyncStatusBanner } from "@features/dashboard";
@@ -24,6 +24,8 @@ import { PortalFilters } from "@features/portal-filters";
 import { PortalHeader } from "@features/portal-header";
 import {
   SanctionDetailsModal,
+  pdfGenerating,
+  preloadPdfEngine,
   printA4Report,
   printAwasRejectionProforma,
   printAwasSanctionProforma,
@@ -45,6 +47,13 @@ export default function HomePage(): JSX.Element {
   let jcDirRef: HTMLInputElement | undefined;
 
   bootstrapPortal();
+
+  onMount(() => {
+    const warmTimer = window.setTimeout(() => {
+      void preloadPdfEngine();
+    }, 1200);
+    onCleanup(() => window.clearTimeout(warmTimer));
+  });
 
   const tabCounts = createMemo(() => {
     const list = filteredRecords();
@@ -110,6 +119,7 @@ export default function HomePage(): JSX.Element {
             <SyncStatusBanner onTriggerImportExcel={() => importExcelRef?.click()} />
 
             <PortalFilters
+              pdfBusy={pdfGenerating()}
               onPrintSanctionProforma={(opts) =>
                 printAwasSanctionProforma(null, Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly))
               }
@@ -127,11 +137,11 @@ export default function HomePage(): JSX.Element {
               onDownloadAwaasSample={downloadAwaasJsonSampleCsv}
             />
 
-            <nav class="flex flex-wrap items-center gap-2 rounded-3xl border border-stone-200 bg-white p-2 shadow-sm">
+            <nav class="grid grid-cols-2 gap-1.5 rounded-3xl border border-stone-200 bg-white p-2 shadow-sm sm:grid-cols-4 xl:flex xl:items-stretch xl:gap-1.5">
               <button
                 type="button"
                 onClick={() => setPortalState("activeTab", "dashboard")}
-                class={`flex min-h-10 cursor-pointer items-center gap-2 rounded-2xl px-4 text-xs font-extrabold transition ${tabClass("dashboard")}`}
+                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-3 text-xs font-extrabold transition xl:flex-1 ${tabClass("dashboard")}`}
               >
                 <span>📊</span>
                 <span>डैशबोर्ड</span>
@@ -139,7 +149,7 @@ export default function HomePage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setPortalState("activeTab", "pending")}
-                class={`flex min-h-10 cursor-pointer items-center gap-2 rounded-2xl px-4 text-xs font-extrabold transition ${tabClass("pending")}`}
+                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-3 text-xs font-extrabold transition xl:flex-1 ${tabClass("pending")}`}
               >
                 <span>⏳</span>
                 <span>लंबित सूची</span>
@@ -150,7 +160,7 @@ export default function HomePage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setPortalState("activeTab", "verified")}
-                class={`flex min-h-10 cursor-pointer items-center gap-2 rounded-2xl px-4 text-xs font-extrabold transition ${tabClass("verified")}`}
+                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-3 text-xs font-extrabold transition xl:flex-1 ${tabClass("verified")}`}
               >
                 <span>✅</span>
                 <span>सत्यापित सूची</span>
@@ -161,7 +171,7 @@ export default function HomePage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setPortalState("activeTab", "hold")}
-                class={`flex min-h-10 cursor-pointer items-center gap-2 rounded-2xl px-4 text-xs font-extrabold transition ${tabClass("hold")}`}
+                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-3 text-xs font-extrabold transition xl:flex-1 ${tabClass("hold")}`}
               >
                 <span>⏸</span>
                 <span>Hold / रोका गया</span>
@@ -172,7 +182,7 @@ export default function HomePage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setPortalState("activeTab", "drda")}
-                class={`flex min-h-10 cursor-pointer items-center gap-2 rounded-2xl px-4 text-xs font-extrabold transition ${tabClass("drda")}`}
+                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-3 text-xs font-extrabold transition xl:flex-1 ${tabClass("drda")}`}
               >
                 <span>📤</span>
                 <span>Sent to DRDA</span>
@@ -183,7 +193,7 @@ export default function HomePage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setPortalState("activeTab", "sanctioned")}
-                class={`flex min-h-10 cursor-pointer items-center gap-2 rounded-2xl px-4 text-xs font-extrabold transition ${tabClass("sanctioned")}`}
+                class={`flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-3 text-xs font-extrabold transition xl:flex-1 ${tabClass("sanctioned")}`}
               >
                 <span>🏛️</span>
                 <span>जिला से स्वीकृत</span>
@@ -194,7 +204,7 @@ export default function HomePage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setPortalState("activeTab", "jctable")}
-                class={`flex min-h-10 cursor-pointer items-center gap-2 rounded-2xl px-4 text-xs font-extrabold transition ${tabClass("jctable")}`}
+                class={`col-span-2 flex min-h-10 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl px-3 text-xs font-extrabold transition sm:col-span-2 xl:col-span-1 xl:flex-1 ${tabClass("jctable")}`}
               >
                 <span>📋</span>
                 <span>जॉब कार्ड टेबल</span>
@@ -214,7 +224,10 @@ export default function HomePage(): JSX.Element {
                 portalState.activeTab === "sanctioned"
               }
             >
-              <BeneficiaryListsView onPrintThreePageForm={printThreePageDrdaForm} />
+              <BeneficiaryListsView
+                pdfBusy={pdfGenerating()}
+                onPrintThreePageForm={printThreePageDrdaForm}
+              />
             </Show>
 
             <Show when={portalState.activeTab === "jctable"}>

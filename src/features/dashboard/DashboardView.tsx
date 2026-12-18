@@ -14,6 +14,8 @@ import {
   computePanchayatProgressRows,
   formatPanchayatDisplay,
   isSuperMasterUser,
+  type BeneficiaryRecord,
+  type MainTab,
 } from "@shared/lib";
 
 export interface SyncStatusBannerProps {
@@ -141,8 +143,105 @@ export function DashboardView(): JSX.Element {
     setPortalState("activeTab", "pending");
   };
 
+  const searchPreview = createMemo(() => {
+    const q = portalState.filters.search.trim();
+    if (!q) return null;
+    const list = filteredRecords();
+    return { total: list.length, items: list.slice(0, 8) };
+  });
+
+  const getTargetTabForRecord = (r: BeneficiaryRecord): { tab: MainTab; label: string; tone: string } => {
+    if (r.districtSanctioned) {
+      return { tab: "sanctioned", label: "🏛️ जिला से स्वीकृत", tone: "bg-emerald-100 text-emerald-900" };
+    }
+    if (r.sentToDrda) {
+      return { tab: "drda", label: "📤 Sent to DRDA", tone: "bg-purple-100 text-purple-900" };
+    }
+    if (r.holdFromDrda) {
+      return { tab: "hold", label: "⏸ Hold", tone: "bg-orange-100 text-orange-900" };
+    }
+    if (r.status === "pending") {
+      return { tab: "pending", label: "⏳ लंबित", tone: "bg-amber-100 text-amber-900" };
+    }
+    if (r.status === "ineligible") {
+      return { tab: "verified", label: "🚫 अयोग्य", tone: "bg-rose-100 text-rose-900" };
+    }
+    if (r.status === "migrated") {
+      return { tab: "verified", label: "🧳 अस्थाई पलायन", tone: "bg-sky-100 text-sky-900" };
+    }
+    return { tab: "verified", label: "✅ योग्य", tone: "bg-emerald-100 text-emerald-900" };
+  };
+
   return (
     <section class="space-y-5">
+      <Show when={searchPreview()}>
+        {(preview) => (
+          <div class="rounded-3xl border border-emerald-200 bg-emerald-50/50 p-4 shadow-sm">
+            <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div class="text-xs font-extrabold text-emerald-950">
+                🔍 त्वरित खोज परिणाम — कुल {preview().total} लाभुक मिले
+              </div>
+              <span class="text-[11px] font-bold text-emerald-800">
+                किसी भी लाभुक पर क्लिक करके सीधे उसकी सूची खोलें →
+              </span>
+            </div>
+            <Show
+              when={preview().items.length > 0}
+              fallback={
+                <div class="rounded-2xl border border-stone-200 bg-white px-4 py-3 text-xs font-bold text-stone-500">
+                  "{portalState.filters.search}" के लिए कोई लाभुक नहीं मिला।
+                </div>
+              }
+            >
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <For each={preview().items}>
+                  {(rec) => {
+                    const meta = getTargetTabForRecord(rec);
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (meta.tab === "verified") {
+                            setPortalState("verifiedSubfilter", "all");
+                          }
+                          setPortalState("activeTab", meta.tab);
+                        }}
+                        class="min-w-0 cursor-pointer rounded-2xl border border-stone-200 bg-white p-3 text-left shadow-sm transition hover:border-emerald-400 hover:bg-emerald-50/30"
+                      >
+                        <div class="flex items-start justify-between gap-2">
+                          <div class="min-w-0 truncate text-xs font-extrabold text-stone-900">
+                            {rec.name || "—"}
+                          </div>
+                          <span
+                            class={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${meta.tone}`}
+                          >
+                            {meta.label}
+                          </span>
+                        </div>
+                        <div class="mt-0.5 truncate text-[11px] font-semibold text-stone-500">
+                          पिता/पति: {rec.father || "—"}
+                        </div>
+                        <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-bold text-stone-600">
+                          <span class="truncate">
+                            {formatPanchayatDisplay(rec.panchayat, portalState.masterPanchayats)}
+                          </span>
+                          <Show when={rec.village}>
+                            <span class="truncate">• {rec.village}</span>
+                          </Show>
+                        </div>
+                        <div class="tabular-metrics mt-1 truncate text-[10px] font-bold text-emerald-800">
+                          ID: {rec.regNo || rec.id || "—"} {rec.jobCard ? `• JC: ${rec.jobCard}` : ""}
+                        </div>
+                      </button>
+                    );
+                  }}
+                </For>
+              </div>
+            </Show>
+          </div>
+        )}
+      </Show>
+
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
         <button
           type="button"

@@ -25,6 +25,7 @@ import { PaginationBar } from "@shared/ui";
 import { BeneficiaryCard } from "./BeneficiaryCard";
 
 export interface BeneficiaryListsViewProps {
+  pdfBusy?: boolean;
   onPrintThreePageForm: (recId: string) => void;
 }
 
@@ -168,6 +169,7 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                   <BeneficiaryCard
                     record={rec}
                     serialNo={pendingPage().start + idx() + 1}
+                    pdfBusy={props.pdfBusy}
                     onPrintThreePageForm={props.onPrintThreePageForm}
                   />
                 )}
@@ -208,7 +210,7 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                       setPortalState("verifiedSubfilter", tab.key);
                       setPortalState("pages", "verified", 1);
                     }}
-                    class={`cursor-pointer rounded-full px-3 py-1 text-xs font-extrabold transition ${
+                    class={`inline-flex min-h-8 cursor-pointer items-center whitespace-nowrap rounded-full px-3 py-1 text-xs font-extrabold transition ${
                       portalState.verifiedSubfilter === tab.key
                         ? "bg-emerald-800 text-white shadow-sm"
                         : "border border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
@@ -328,6 +330,7 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                   <BeneficiaryCard
                     record={rec}
                     serialNo={verifiedPage().start + idx() + 1}
+                    pdfBusy={props.pdfBusy}
                     onPrintThreePageForm={props.onPrintThreePageForm}
                   />
                 )}
@@ -418,6 +421,7 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                   <BeneficiaryCard
                     record={rec}
                     serialNo={holdPage().start + idx() + 1}
+                    pdfBusy={props.pdfBusy}
                     onPrintThreePageForm={props.onPrintThreePageForm}
                   />
                 )}
@@ -518,6 +522,7 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                     record={rec}
                     serialNo={drdaPage().start + idx() + 1}
                     isDrdaContext
+                    pdfBusy={props.pdfBusy}
                     onPrintThreePageForm={props.onPrintThreePageForm}
                   />
                 )}
@@ -660,6 +665,15 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
               </For>
             </div>
           </Show>
+
+          <div class="flex justify-center pt-2">
+            <PaginationBar
+              currentPage={sanctionedPage().page}
+              totalItems={sanctionedList().length}
+              pageSize={PAGE_SIZE_CARDS}
+              onPageChange={(p) => setPortalState("pages", "sanctioned", p)}
+            />
+          </div>
         </section>
       </Match>
     </Switch>

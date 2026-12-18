@@ -82,12 +82,22 @@ function stripTitles(val: unknown): string {
     .trim();
 }
 
+function toCompactSearch(val: unknown): string {
+  return String(val == null ? "" : val)
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0900-\u097f]/g, "");
+}
+
 export function matchesSearchQuery(haystackStr: unknown, queryStr: unknown): boolean {
   const qRaw = String(queryStr == null ? "" : queryStr).trim();
   const qNorm = normKey(qRaw);
   if (!qNorm) return true;
   const hNorm = normKey(haystackStr);
   if (hNorm.includes(qNorm)) return true;
+
+  const qCompact = toCompactSearch(qRaw);
+  const hCompact = toCompactSearch(haystackStr);
+  if (qCompact && hCompact && hCompact.includes(qCompact)) return true;
 
   const qPhon = phoneticNormalize(qRaw);
   const hPhon = phoneticNormalize(haystackStr);
@@ -105,6 +115,8 @@ export function matchesSearchQuery(haystackStr: unknown, queryStr: unknown): boo
   if (tokens.length > 0) {
     return tokens.every((tok) => {
       if (hNorm.includes(tok) || hNoTitle.includes(tok)) return true;
+      const tCompact = toCompactSearch(tok);
+      if (tCompact && hCompact && hCompact.includes(tCompact)) return true;
       const tPhon = phoneticNormalize(tok);
       const tPhonClean = phoneticNormalize(stripTitles(tok));
       return Boolean(

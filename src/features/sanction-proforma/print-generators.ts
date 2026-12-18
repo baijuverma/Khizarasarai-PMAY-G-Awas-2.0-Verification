@@ -1,3 +1,5 @@
+import "regenerator-runtime/runtime.js";
+import { createSignal } from "solid-js";
 import regularFontUrl from "@expo-google-fonts/noto-sans-devanagari/400Regular/NotoSansDevanagari_400Regular.ttf?url";
 import boldFontUrl from "@expo-google-fonts/noto-sans-devanagari/700Bold/NotoSansDevanagari_700Bold.ttf?url";
 import type { PDFDocument, PDFFont, PDFImage, PDFPage } from "pdf-lib";
@@ -20,13 +22,35 @@ import {
 const A4_LANDSCAPE: [number, number] = [841.89, 595.28];
 const A4_PORTRAIT: [number, number] = [595.28, 841.89];
 
+export const [pdfGenerating, setPdfGenerating] = createSignal(false);
+
 interface PdfFonts {
   regular: PDFFont;
   bold: PDFFont;
 }
 
+interface PdfEngineDeps {
+  PDFDocument: typeof import("pdf-lib").PDFDocument;
+  rgb: typeof import("pdf-lib").rgb;
+  fontkit: Parameters<PDFDocument["registerFontkit"]>[0];
+  regBytes: ArrayBuffer;
+  boldBytes: ArrayBuffer;
+}
+
 let cachedRegularBytes: ArrayBuffer | null = null;
 let cachedBoldBytes: ArrayBuffer | null = null;
+let warmEnginePromise: Promise<PdfEngineDeps> | null = null;
+const fontCharCache = new WeakMap<PDFFont, Map<string, boolean>>();
+
+function yieldToUi(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => window.setTimeout(resolve, 0));
+    } else {
+      window.setTimeout(resolve, 0);
+    }
+  });
+}
 
 async function fetchFontBytes(url: string, cache: "regular" | "bold"): Promise<ArrayBuffer> {
   if (cache === "regular" && cachedRegularBytes) return cachedRegularBytes;
@@ -39,22 +63,34 @@ async function fetchFontBytes(url: string, cache: "regular" | "bold"): Promise<A
   return buf;
 }
 
+export function preloadPdfEngine(): Promise<PdfEngineDeps> {
+  if (!warmEnginePromise) {
+    warmEnginePromise = (async () => {
+      const [{ PDFDocument, rgb }, fontkitMod, regBytes, boldBytes] = await Promise.all([
+        import("pdf-lib"),
+        import("@pdf-lib/fontkit"),
+        fetchFontBytes(regularFontUrl, "regular"),
+        fetchFontBytes(boldFontUrl, "bold"),
+      ]);
+      const fontkit = ((fontkitMod as unknown as { default?: unknown }).default ??
+        fontkitMod) as Parameters<PDFDocument["registerFontkit"]>[0];
+      return { PDFDocument, rgb, fontkit, regBytes, boldBytes };
+    })().catch((err) => {
+      warmEnginePromise = null;
+      throw err;
+    });
+  }
+  return warmEnginePromise;
+}
+
 async function createPdfWithFonts(): Promise<{
   doc: PDFDocument;
   fonts: PdfFonts;
   rgb: typeof import("pdf-lib").rgb;
 }> {
-  await import("regenerator-runtime/runtime.js");
-  const [{ PDFDocument, rgb }, fontkitMod, regBytes, boldBytes] = await Promise.all([
-    import("pdf-lib"),
-    import("@pdf-lib/fontkit"),
-    fetchFontBytes(regularFontUrl, "regular"),
-    fetchFontBytes(boldFontUrl, "bold"),
-  ]);
-
+  const { PDFDocument, rgb, fontkit, regBytes, boldBytes } = await preloadPdfEngine();
   const doc = await PDFDocument.create();
-  const fontkit = (fontkitMod as unknown as { default?: unknown }).default ?? fontkitMod;
-  doc.registerFontkit(fontkit as Parameters<PDFDocument["registerFontkit"]>[0]);
+  doc.registerFontkit(fontkit);
 
   const [regular, bold] = await Promise.all([
     doc.embedFont(regBytes, { subset: false }),
@@ -64,18 +100,28 @@ async function createPdfWithFonts(): Promise<{
   return { doc, fonts: { regular, bold }, rgb };
 }
 
-/** Strips characters that the embedded font cannot encode (e.g. color emojis). */
+/** Strips characters that the embedded font cannot encode (cached O(1) per glyph). */
 function safeText(font: PDFFont, raw: unknown): string {
   const s = String(raw ?? "").replace(/\r?\n/g, " ").replace(/\s+/g, " ").trim();
   if (!s) return "";
+  let map = fontCharCache.get(font);
+  if (!map) {
+    map = new Map<string, boolean>();
+    fontCharCache.set(font, map);
+  }
   let out = "";
   for (const ch of s) {
-    try {
-      font.encodeText(ch);
-      out += ch;
-    } catch {
-      // skip unsupported emoji/glyph
+    let ok = map.get(ch);
+    if (ok === undefined) {
+      try {
+        font.encodeText(ch);
+        ok = true;
+      } catch {
+        ok = false;
+      }
+      map.set(ch, ok);
     }
+    if (ok) out += ch;
   }
   return out;
 }
@@ -259,10 +305,12 @@ function downloadPdfBytes(bytes: Uint8Array, fileName: string): void {
   const a = document.createElement("a");
   a.href = url;
   a.download = fileName;
+  a.rel = "noopener";
+  a.style.display = "none";
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 15000);
 }
 
 function drawPmaygLogoVector(
@@ -365,8 +413,15 @@ export async function printAwasSanctionProforma(
     return 0;
   });
 
+  if (pdfGenerating()) {
+    showToast("⏳ पहले से एक PDF तैयार हो रहा है, कृपया प्रतीक्षा करें...", "info");
+    return;
+  }
+
   try {
+    setPdfGenerating(true);
     showToast(`📄 ${list.length} लाभुकों का PDF तैयार हो रहा है...`, "info");
+    await yieldToUi();
     const { doc, fonts, rgb } = await createPdfWithFonts();
 
     const gpLabel = singleRecord
@@ -418,6 +473,7 @@ export async function printAwasSanctionProforma(
     ];
 
     for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
+      if (pageIdx > 0 && pageIdx % 4 === 0) await yieldToUi();
       const page = doc.addPage(A4_LANDSCAPE);
       const [pageW, pageH] = A4_LANDSCAPE;
       const chunk = list.slice(pageIdx * ROWS_PER_PAGE, (pageIdx + 1) * ROWS_PER_PAGE);
@@ -596,6 +652,8 @@ export async function printAwasSanctionProforma(
   } catch (err) {
     console.error("Sanction PDF generation failed:", err);
     showToast("PDF बनाने में त्रुटि आई", "error");
+  } finally {
+    setPdfGenerating(false);
   }
 }
 
@@ -627,8 +685,15 @@ export async function printAwasRejectionProforma(
     (a, b) => (Number(a.priorityOrder) || 999999) - (Number(b.priorityOrder) || 999999),
   );
 
+  if (pdfGenerating()) {
+    showToast("⏳ पहले से एक PDF तैयार हो रहा है, कृपया प्रतीक्षा करें...", "info");
+    return;
+  }
+
   try {
+    setPdfGenerating(true);
     showToast(`📄 ${list.length} अयोग्य लाभुकों का PDF तैयार हो रहा है...`, "info");
+    await yieldToUi();
     const { doc, fonts, rgb } = await createPdfWithFonts();
 
     const gpLabel =
@@ -654,6 +719,7 @@ export async function printAwasRejectionProforma(
     ];
 
     for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
+      if (pageIdx > 0 && pageIdx % 4 === 0) await yieldToUi();
       const page = doc.addPage(A4_LANDSCAPE);
       const [pageW, pageH] = A4_LANDSCAPE;
       const chunk = list.slice(pageIdx * ROWS_PER_PAGE, (pageIdx + 1) * ROWS_PER_PAGE);
@@ -775,6 +841,8 @@ export async function printAwasRejectionProforma(
   } catch (err) {
     console.error("Rejection PDF generation failed:", err);
     showToast("अस्वीकृति PDF बनाने में त्रुटि आई", "error");
+  } finally {
+    setPdfGenerating(false);
   }
 }
 
@@ -784,9 +852,15 @@ export async function printA4Report(): Promise<void> {
     showToast("प्रिंट करने के लिए कोई रिकॉर्ड नहीं है", "warn");
     return;
   }
+  if (pdfGenerating()) {
+    showToast("⏳ पहले से एक PDF तैयार हो रहा है, कृपया प्रतीक्षा करें...", "info");
+    return;
+  }
 
   try {
+    setPdfGenerating(true);
     showToast(`📄 ${list.length} लाभुकों की A4 रिपोर्ट PDF तैयार हो रही है...`, "info");
+    await yieldToUi();
     const { doc, fonts, rgb } = await createPdfWithFonts();
 
     const ROWS_PER_PAGE = 18;
@@ -807,6 +881,7 @@ export async function printA4Report(): Promise<void> {
     ];
 
     for (let pageIdx = 0; pageIdx < totalPages; pageIdx++) {
+      if (pageIdx > 0 && pageIdx % 4 === 0) await yieldToUi();
       const page = doc.addPage(A4_LANDSCAPE);
       const [pageW, pageH] = A4_LANDSCAPE;
       const chunk = list.slice(pageIdx * ROWS_PER_PAGE, (pageIdx + 1) * ROWS_PER_PAGE);
@@ -892,6 +967,8 @@ export async function printA4Report(): Promise<void> {
   } catch (err) {
     console.error("A4 report PDF generation failed:", err);
     showToast("A4 रिपोर्ट PDF बनाने में त्रुटि आई", "error");
+  } finally {
+    setPdfGenerating(false);
   }
 }
 
@@ -901,9 +978,15 @@ export async function printThreePageDrdaForm(recId: string): Promise<void> {
     showToast("लाभुक का विवरण नहीं मिला", "warn");
     return;
   }
+  if (pdfGenerating()) {
+    showToast("⏳ पहले से एक PDF तैयार हो रहा है, कृपया प्रतीक्षा करें...", "info");
+    return;
+  }
 
   try {
+    setPdfGenerating(true);
     showToast(`📄 ${rec.name || rec.regNo} का 3-पेज फॉर्म PDF तैयार हो रहा है...`, "info");
+    await yieldToUi();
     const { doc, fonts, rgb } = await createPdfWithFonts();
 
     const gpDisp = formatPanchayatDisplay(rec.panchayat, portalState.masterPanchayats);
@@ -1330,5 +1413,7 @@ export async function printThreePageDrdaForm(recId: string): Promise<void> {
   } catch (err) {
     console.error("3-Page DRDA PDF generation failed:", err);
     showToast("3-पेज फॉर्म PDF बनाने में त्रुटि आई", "error");
+  } finally {
+    setPdfGenerating(false);
   }
 }
