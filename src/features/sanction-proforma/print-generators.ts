@@ -127,41 +127,43 @@ function buildSignatureBlockTypst(opts: {
   supSigPath: string | null;
   bdoSigPath: string | null;
 }): string {
-  const sigBox = (path: string | null, heightPt: number) =>
-    path ? `#image(${JSON.stringify(path)}, height: ${heightPt}pt, fit: "contain")` : `#v(${heightPt}pt)`;
+  const sigExpr = (path: string | null, heightExpr: string) =>
+    path ? `image(${JSON.stringify(path)}, height: ${heightExpr}, fit: "contain")` : `v(${heightExpr})`;
 
   return `
-#v(14pt)
-#block(breakable: false, width: 100%)[
-  #grid(
-    columns: (1fr, 1fr, 1fr),
-    gutter: 12pt,
-    align(left)[
-      ${sigBox(opts.sahSigPath, 26)}
-      #v(2pt)
-      #text(weight: "bold", size: 8.5pt)[
+#context {
+  let y = here().position().y
+  let avail = 595.28pt - 22pt - y
+  let gap = if avail >= 58pt { 10pt } else if avail >= 42pt { 5pt } else { 2pt }
+  let sigH = if avail >= 58pt { 24pt } else if avail >= 42pt { 18pt } else { 14pt }
+  let lblSize = if avail >= 42pt { 8.2pt } else { 7.2pt }
+  v(gap)
+  block(breakable: false, width: 100%)[
+    #set text(weight: "bold", size: lblSize)
+    #grid(
+      columns: (1fr, 1fr, 1fr),
+      gutter: 12pt,
+      align(left)[
+        #${sigExpr(opts.sahSigPath, "sigH")}
+        #v(1pt)
         #("ग्रामीण आवास सहायक") #linebreak()
         #(${typStr(`पंचायत- ${opts.gpLabel}`)})
-      ]
-    ],
-    align(center)[
-      ${sigBox(opts.supSigPath, 26)}
-      #v(2pt)
-      #text(weight: "bold", size: 8.5pt)[
+      ],
+      align(center)[
+        #${sigExpr(opts.supSigPath, "sigH")}
+        #v(1pt)
         #("ग्रामीण आवास पर्यवेक्षक") #linebreak()
         #("खिजरसराय")
-      ]
-    ],
-    align(right)[
-      ${sigBox(opts.bdoSigPath, 26)}
-      #v(2pt)
-      #text(weight: "bold", size: 8.5pt)[
+      ],
+      align(right)[
+        #${sigExpr(opts.bdoSigPath, "sigH")}
+        #v(1pt)
         #("प्रखंड विकास पदाधिकारी") #linebreak()
         #("खिजरसराय")
-      ]
-    ],
-  )
-]
+      ],
+    )
+  ]
+}
 `;
 }
 
@@ -278,10 +280,10 @@ export async function printAwasSanctionProforma(
     const rowsTypst = list
       .map((r, idx) => {
         const chauhaddiCell = `block(width: 100%)[
-          #set text(size: 6.4pt)
+          #set text(size: 6.0pt)
           #table(
             columns: (20pt, 1fr),
-            inset: (x: 2.5pt, y: 2pt),
+            inset: (x: 2.5pt, y: 1.2pt),
             stroke: 0.45pt + luma(60),
             align: (center + horizon, left + horizon),
             [*उ०-*], [${typTextCell(r.chauhaddiNorth || "")}],
@@ -311,7 +313,8 @@ export async function printAwasSanctionProforma(
 #set page(
   paper: "a4",
   flipped: true,
-  margin: (x: 20pt, y: 24pt),
+  margin: (x: 18pt, top: 16pt, bottom: 22pt),
+  footer-descent: 5pt,
   footer: context [
     #set text(font: "Noto Sans Devanagari", size: 7.5pt, fill: luma(90))
     #grid(
@@ -321,24 +324,24 @@ export async function printAwasSanctionProforma(
     )
   ],
 )
-#set text(font: "Noto Sans Devanagari", size: 7.2pt, fill: black)
+#set text(font: "Noto Sans Devanagari", size: 7pt, fill: black)
 
 #align(center)[
-  #text(weight: "bold", size: 11.5pt)[
+  #text(weight: "bold", size: 11pt)[
     #(${typStr("प्रधानमंत्री आवास योजना-ग्रामीण (Awas Plus 2.0) 2026-27 अंतर्गत प्रखंडो से आवास स्वीकृति हेतु प्रपत्र ।")})
   ]
 ]
-#v(4pt)
+#v(3pt)
 #grid(
   columns: (1fr, 1fr),
-  align(left)[#text(weight: "bold", size: 9.5pt)[#(${typStr("प्रखण्ड- खिजरसराय")})]],
-  align(right)[#text(weight: "bold", size: 9.5pt)[#(${typStr(`दिनांक- ${todayFormatted()}`)})]],
+  align(left)[#text(weight: "bold", size: 9pt)[#(${typStr("प्रखण्ड- खिजरसराय")})]],
+  align(right)[#text(weight: "bold", size: 9pt)[#(${typStr(`दिनांक- ${todayFormatted()}`)})]],
 )
-#v(4pt)
+#v(3pt)
 
 #table(
   columns: (24pt, 52pt, 34pt, 62pt, 74pt, 74pt, 34pt, 102pt, 64pt, 168pt, 56pt, 58pt),
-  inset: 3pt,
+  inset: 2.2pt,
   stroke: 0.7pt + black,
   align: center + horizon,
   fill: (_, y) => if y == 0 { rgb("#f1f5f5") } else { none },
@@ -469,7 +472,8 @@ export async function printAwasRejectionProforma(
 #set page(
   paper: "a4",
   flipped: true,
-  margin: (x: 20pt, y: 24pt),
+  margin: (x: 18pt, top: 16pt, bottom: 22pt),
+  footer-descent: 5pt,
   footer: context [
     #set text(font: "Noto Sans Devanagari", size: 7.5pt, fill: luma(90))
     #grid(
@@ -479,24 +483,24 @@ export async function printAwasRejectionProforma(
     )
   ],
 )
-#set text(font: "Noto Sans Devanagari", size: 7.5pt, fill: black)
+#set text(font: "Noto Sans Devanagari", size: 7.3pt, fill: black)
 
 #align(center)[
-  #text(weight: "bold", size: 11.5pt)[
+  #text(weight: "bold", size: 11pt)[
     #(${typStr("प्रधानमंत्री आवास योजना-ग्रामीण (Awas Plus 2.0) 2026-27 अंतर्गत आवास अस्वीकृति हेतु प्रपत्र ।")})
   ]
 ]
-#v(4pt)
+#v(3pt)
 #grid(
   columns: (1fr, 1fr),
-  align(left)[#text(weight: "bold", size: 9.5pt)[#(${typStr(`प्रखण्ड- खिजरसराय • पंचायत- ${gpLabel}`)})]],
-  align(right)[#text(weight: "bold", size: 9.5pt)[#(${typStr(`दिनांक- ${todayFormatted()}`)})]],
+  align(left)[#text(weight: "bold", size: 9pt)[#(${typStr(`प्रखण्ड- खिजरसराय • पंचायत- ${gpLabel}`)})]],
+  align(right)[#text(weight: "bold", size: 9pt)[#(${typStr(`दिनांक- ${todayFormatted()}`)})]],
 )
-#v(4pt)
+#v(3pt)
 
 #table(
   columns: (26pt, 66pt, 74pt, 38pt, 76pt, 98pt, 98pt, 42pt, 224pt, 60pt),
-  inset: 3.5pt,
+  inset: 2.8pt,
   stroke: 0.7pt + black,
   align: center + horizon,
   fill: (_, y) => if y == 0 { rgb("#f1f5f5") } else { none },
