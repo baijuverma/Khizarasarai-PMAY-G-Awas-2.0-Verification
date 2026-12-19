@@ -1,5 +1,6 @@
 /**
  * Pure Typst template matching the 3 official A4 reference form images pixel-for-pixel.
+ * NOTE: Always use explicit #linebreak() instead of bare Typst `\` inside JS template literals.
  * All dynamic beneficiary data is safely sandboxed via virtual /data.json (zero string interpolation).
  */
 export const REGISTRATION_FORM_TYPST = `
@@ -7,28 +8,28 @@ export const REGISTRATION_FORM_TYPST = `
 
 #set page(
   paper: "a4",
-  margin: (left: 15mm, right: 14mm, top: 10mm, bottom: 11mm),
+  margin: (left: 15mm, right: 14mm, top: 10mm, bottom: 10mm),
 )
 #set text(font: "Noto Sans Devanagari", size: 9pt, fill: black)
 #set par(leading: 0.50em, justify: false)
 
 // Official PMAY-G logo + bilingual caption matching top-left of all 3 forms
-#let pmaygLogo() = box(width: 72pt)[
+#let pmaygLogo() = box(width: 78pt)[
   #align(center)[#image("/pmayg_icon.svg", width: 46pt)]
   #v(-3pt)
   #set par(leading: 0.28em)
   #align(left)[
-    #text(weight: "bold", size: 5.4pt, fill: rgb("#1e2c35"))[प्रधान मंत्री] \
-    #text(weight: "bold", size: 5.4pt, fill: rgb("#1e2c35"))[आवास योजना-ग्रामीण] \
-    #text(weight: "bold", size: 4.4pt, fill: rgb("#c86d31"))[Pradhan Mantri Awaas Yojana-Gramin]
+    #text(weight: "bold", size: 5.4pt, fill: rgb("#1e2c35"))[प्रधान मंत्री] #linebreak()
+    #text(weight: "bold", size: 5.4pt, fill: rgb("#1e2c35"))[आवास योजना-ग्रामीण] #linebreak()
+    #text(weight: "bold", size: 4.3pt, fill: rgb("#c86d31"))[Pradhan Mantri Awaas Yojana-Gramin]
   ]
 ]
 
 // Fixed-width fill slot with exact dot/dash leader so layout spacing NEVER shifts
-#let fillSlot(val, w, ch: ".", sz: 8.3pt, alignText: left) = context {
+#let fillSlot(val, w, ch: ".", sz: 10pt, alignText: left) = context {
   let clean = str(val).trim()
-  box(width: w, height: 10pt)[
-    #place(bottom + left, dy: 0.2pt)[
+  box(width: w, height: 11.5pt)[
+    #place(bottom + left, dy: 0.3pt)[
       #box(width: 100%, clip: true)[
         #text(size: 8.2pt, tracking: 0.45pt, fill: luma(45))[#repeat(ch)]
       ]
@@ -38,12 +39,12 @@ export const REGISTRATION_FORM_TYPST = `
       let m = measure(t)
       let maxW = w - 4pt
       let finalNode = if m.width > maxW and maxW > 0pt {
-        let ratio = calc.max(0.62, maxW / m.width)
+        let ratio = calc.max(0.68, maxW / m.width)
         text(weight: "bold", size: sz * ratio, fill: black)[#clean]
       } else {
         t
       }
-      let badge = box(fill: white, inset: (x: 1.5pt, y: 0.3pt))[#finalNode]
+      let badge = box(fill: white, inset: (x: 1.8pt, y: 0.4pt))[#finalNode]
       if alignText == center {
         place(bottom + center, dy: -1.4pt)[#badge]
       } else {
@@ -57,92 +58,92 @@ export const REGISTRATION_FORM_TYPST = `
 // PAGE 1: REGISTRATION FORM (A4 PORTRAIT — EXACT 1-PAGE FIT)
 // ============================================================================
 #grid(
-  columns: (72pt, 1fr),
-  gutter: 6pt,
+  columns: (78pt, 1fr),
+  gutter: 4pt,
   align: (left + top, center + top),
   [#pmaygLogo()],
   [
     #v(0pt)
-    #text(size: 14.5pt, fill: black)[
+    #text(size: 14.2pt, fill: black)[
       #underline(offset: 2.2pt, stroke: 0.8pt + black)[कार्यालय, प्रखण्ड विकास पदाधिकारी, खिजरसराय, गया।]
     ]
-    #v(1.5pt)
-    #text(size: 9.6pt)[
+    #v(1pt)
+    #text(size: 9.5pt)[
       प्रधानमंत्री आवास योजना—ग्रामीण आवास प्लस 2.0 #text(weight: "bold")[(2.0, 2024)] Registration Form
     ]
-    #v(1pt)
-    #text(size: 9.6pt)[
+    #v(0.5pt)
+    #text(size: 9.5pt)[
       ग्राम सभा के द्वारा पारित योग्य लाभार्थियों का आवास +2.0 योजना का निबंधन फार्म
     ]
   ],
 )
-#v(1pt)
+#v(0.5pt)
 #align(center)[
   #text(size: 8.8pt)[
-    पंचायत #fillSlot(data.panchayatDisplay, 112pt, sz: 8pt)
-    ग्राम #fillSlot(data.village, 90pt, sz: 8pt)
-    वार्ड नं0 #fillSlot(data.wardNo, 38pt, sz: 8pt, alignText: center)
-    #text(weight: "bold")[Session] #fillSlot(data.session, 58pt, sz: 8.2pt, alignText: center)
+    पंचायत #fillSlot(data.panchayatDisplay, 118pt, sz: 9.6pt)
+    ग्राम #fillSlot(data.village, 90pt, sz: 9.6pt)
+    वार्ड नं0 #fillSlot(data.wardNo, 34pt, sz: 9.6pt, alignText: center)
+    #text(weight: "bold")[Session] #fillSlot(data.session, 58pt, sz: 9.8pt, alignText: center)
   ]
 ]
-#v(5pt)
+#v(2.5pt)
 
 #box(width: 100%)[
   #text(size: 9.1pt)[
-    Awaas+ ID #fillSlot(data.benId, 138pt, sz: 8.6pt)
-    Priority No. #fillSlot(data.priorityNo, 96pt, sz: 8.6pt, alignText: center)
-    कोटि #fillSlot(data.category, 106pt, sz: 8.4pt, alignText: center)
+    Awaas+ ID #fillSlot(data.benId, 138pt, sz: 10.2pt)
+    Priority No. #fillSlot(data.priorityNo, 96pt, sz: 10.2pt, alignText: center)
+    कोटि #fillSlot(data.category, 106pt, sz: 10pt, alignText: center)
   ]
 ]
-#v(2pt)
+#v(1pt)
 
 #grid(
-  columns: (1fr, 72pt),
+  columns: (1fr, 70pt),
   gutter: 10pt,
   align: (left + top, right + top),
   [
-    #v(3pt)
-    #text(size: 9pt)[Beneficiary Name #fillSlot(data.beneficiaryName, 256pt, sz: 8.6pt)]
-    #v(7pt)
-    #text(size: 9pt)[House Hold Name: #fillSlot(data.householdName, 250pt, sz: 8.6pt)]
-    #v(7pt)
-    #text(size: 9pt)[Father/Husband Name: #fillSlot(data.fatherHusbandName, 272pt, sz: 8.6pt)]
+    #v(1pt)
+    #text(size: 9pt)[Beneficiary Name #fillSlot(data.beneficiaryName, 256pt, sz: 10.4pt)]
+    #v(3.5pt)
+    #text(size: 9pt)[House Hold Name: #fillSlot(data.householdName, 250pt, sz: 10.4pt)]
+    #v(3.5pt)
+    #text(size: 9pt)[Father/Husband Name: #fillSlot(data.fatherHusbandName, 272pt, sz: 10.4pt)]
   ],
   [
     #rect(
-      width: 72pt,
-      height: 70pt,
+      width: 70pt,
+      height: 62pt,
       stroke: 0.8pt + black,
       align(center + horizon)[#text(size: 9pt)[Photo]],
     )
   ],
 )
-#v(3.5pt)
+#v(1.5pt)
 
 #text(size: 8.8pt)[
   Gender #fillSlot("", 84pt)
-  Aadhar No. #fillSlot(data.aadhaarNo, 294pt, sz: 8.6pt)
+  Aadhar No. #fillSlot(data.aadhaarNo, 294pt, sz: 10.2pt)
 ]
-#v(4pt)
+#v(1.5pt)
 
 #text(size: 8.8pt)[
-  Job Card No. #fillSlot(data.jobCardNo, 274pt, sz: 8.6pt)
+  Job Card No. #fillSlot(data.jobCardNo, 274pt, sz: 10.2pt)
 ]
-#v(4pt)
+#v(1.5pt)
 
 #text(size: 8.8pt)[
   Person With Disability:-Yes/No #fillSlot("", 74pt)
   If yes #fillSlot("", 54pt)
   \%PH Types #fillSlot("", 148pt)
 ]
-#v(4pt)
+#v(1.5pt)
 
 #text(size: 8.8pt)[
-  Mobile No:- #fillSlot(data.mobileNo, 118pt, sz: 8.4pt)
+  Mobile No:- #fillSlot(data.mobileNo, 118pt, sz: 10pt)
   Owner Types #fillSlot("", 96pt)
   Mention Relation #fillSlot("", 106pt)
 ]
-#v(4pt)
+#v(1.5pt)
 
 #text(size: 8.6pt)[
   Whether any member suffering from:- Leprosy #fillSlot("", 62pt, ch: "-")
@@ -150,77 +151,77 @@ export const REGISTRATION_FORM_TYPST = `
   HIV/AIDS #fillSlot("", 34pt, ch: "-")
   None #fillSlot("", 34pt, ch: "-")
 ]
-#v(2.5pt)
+#v(1pt)
 
 #text(size: 8.6pt)[
   Whether Beneficiary wants to avail loan? Yes/No #fillSlot("", 56pt, ch: "-")
   If Yes Loan Amount #fillSlot("", 122pt, ch: "-")
 ]
-#v(1.5pt)
+#v(0.5pt)
 #pad(left: 224pt)[
   #text(size: 8.6pt)[(Loan Amount Between 10,000 to 70,000)]
 ]
-#v(2pt)
+#v(1pt)
 
 #text(size: 8.6pt)[
   Whether Beneficiary wants to get enrolled in Mason Training? Yes/ No #fillSlot("", 56pt, ch: "-")
 ]
-#v(2.5pt)
+#v(1pt)
 
 #text(size: 8.6pt)[
   Whether Beneficiary wants to use house design typology developed for the region? Yes/ No #fillSlot("", 62pt, ch: "-")
 ]
-#v(5pt)
+#v(2.5pt)
 
 #align(center)[
-  #text(size: 10.6pt)[#underline(offset: 2pt, stroke: 0.75pt + black)[-::House Site Details ::-]]
+  #text(size: 10.5pt)[#underline(offset: 2pt, stroke: 0.75pt + black)[-::House Site Details ::-]]
 ]
-#v(4pt)
+#v(2pt)
 
 #text(size: 8.6pt)[
   Site Allotted By Govt :YES/NO #fillSlot("", 34pt)
   If No, Whether Site Is Encroachment Land Of : Charagah Pond Common
 ]
-#v(2.5pt)
+#v(1pt)
 
 #text(size: 8.6pt)[
-  Land No Encroachment Land Survey No. : #fillSlot(data.khataNo, 152pt, sz: 8.4pt)
-  Plot No. : #fillSlot(if data.khesraNo != "" { data.khesraNo } else { data.khataKhesra }, 118pt, ch: "-", sz: 8.4pt)
+  Land No Encroachment Land Survey No. : #fillSlot(data.khataNo, 152pt, sz: 10pt)
+  Plot No. : #fillSlot(if data.khesraNo != "" { data.khesraNo } else { data.khataKhesra }, 118pt, ch: "-", sz: 10pt)
 ]
-#v(2.5pt)
+#v(1pt)
 
 #text(size: 8.6pt)[
   Extent Of house Site (In sq. yards) : #fillSlot("", 286pt)
 ]
-#v(5pt)
+#v(2.5pt)
 
 #align(center)[
   #text(size: 9.5pt)[#underline(offset: 2pt, stroke: 0.7pt + black)[-::Bank Account Details::-]]
 ]
-#v(4.5pt)
+#v(2pt)
 
 #text(size: 8.6pt)[Bank Name: #fillSlot("", 350pt)]
-#v(4.5pt)
+#v(1.8pt)
 #text(size: 8.6pt)[Branch Name: #fillSlot("", 342pt)]
-#v(4.5pt)
+#v(1.8pt)
 #text(size: 8.6pt)[IFSC Code: #fillSlot("", 358pt)]
-#v(4.5pt)
+#v(1.8pt)
 #text(size: 8.6pt)[A/C No: #fillSlot("", 368pt)]
-#v(4.5pt)
-#text(size: 8.6pt)[Account Holder Name ( As per Bank Account) #fillSlot(data.beneficiaryName, 236pt, sz: 8.4pt)]
-#v(8pt)
+#v(1.8pt)
+#text(size: 8.6pt)[Account Holder Name ( As per Bank Account) #fillSlot(data.beneficiaryName, 236pt, sz: 10.2pt)]
+#v(4pt)
 
-#box(width: 210pt)[
-  #image("/arrow_double_right.svg", width: 12.5pt)
-  #v(1pt)
-  #text(size: 10.8pt)[लाभुक का हस्ताक्षर/अँगूठे का निशान]
-  #v(4pt)
+#box(width: 215pt)[
+  #image("/arrow_double_right.svg", width: 12pt)
+  #v(0.5pt)
+  #text(size: 10.5pt)[लाभुक का हस्ताक्षर/अँगूठे का निशान]
+  #v(2pt)
   #align(center)[
-    #set par(leading: 0.42em)
-    #text(size: 8.4pt)[
-      लाभुक का आधार संख्या एवं खाता संख्या सही है, \
-      भौतिक सत्यापन मेरे द्वारा किया गया है, \
-      इन्हें पूर्व में आवास योजना का लाभ प्राप्त नहीं है, \
+    #set par(leading: 0.40em)
+    #text(size: 8.3pt)[
+      लाभुक का आधार संख्या एवं खाता संख्या सही है, #linebreak()
+      भौतिक सत्यापन मेरे द्वारा किया गया है, #linebreak()
+      इन्हें पूर्व में आवास योजना का लाभ प्राप्त नहीं है, #linebreak()
       पंजीकरण कर भुगतान किया जा सकता है।
     ]
   ]
@@ -232,22 +233,26 @@ export const REGISTRATION_FORM_TYPST = `
   align: (left + bottom, center + bottom),
   [
     #if data.hasSahayakSig {
-      place(top + left, dy: -24pt)[#image("/sig_sah.png", height: 20pt, fit: "contain")]
+      place(top + left, dy: -26pt)[#image("/sig_sah.png", height: 22pt, fit: "contain")]
     }
-    #set par(leading: 0.45em)
+    #set par(leading: 0.46em)
+    #if data.sahayakName != "" {
+      text(weight: "bold", size: 9.8pt)[#data.sahayakName]
+      linebreak()
+    }
     #text(size: 9pt)[
-      पूर्ण नाम-सह-हस्ताक्षर \
-      ग्रामीण आवास सहायक,ग्राम पंचायत #h(6pt) #fillSlot(data.panchayatDisplay, 126pt, sz: 8.1pt)
+      पूर्ण नाम-सह-हस्ताक्षर #linebreak()
+      ग्रामीण आवास सहायक,ग्राम पंचायत #h(6pt) #fillSlot(data.panchayatDisplay, 134pt, sz: 9.6pt)
     ]
   ],
   [
     #if data.hasBdoSig {
-      place(top + center, dy: -24pt)[#image("/sig_bdo.png", height: 20pt, fit: "contain")]
+      place(top + center, dy: -26pt)[#image("/sig_bdo.png", height: 22pt, fit: "contain")]
     }
-    #set par(leading: 0.45em)
+    #set par(leading: 0.46em)
     #align(center)[
       #text(size: 9pt)[
-        प्रति-हस्ताक्षर \
+        प्रति-हस्ताक्षर #linebreak()
         प्रखण्ड विकास पदाधिकारी
       ]
     ]
@@ -260,14 +265,14 @@ export const REGISTRATION_FORM_TYPST = `
 // PAGE 2: NAJARI NAKSHA & CHAUHADDI PRAMAN-PATRA (A4 PORTRAIT)
 // ============================================================================
 #grid(
-  columns: (72pt, 1fr),
-  gutter: 6pt,
+  columns: (78pt, 1fr),
+  gutter: 4pt,
   align: (left + top, center + top),
   [#pmaygLogo()],
   [
     #v(2pt)
     #text(size: 11.4pt)[
-      प्रधानमंत्री आवास योजना (ग्रामीण) के आवास प्लस 2,0 2024 अन्तर्गत प्रस्तावित आवास \
+      प्रधानमंत्री आवास योजना (ग्रामीण) के आवास प्लस 2,0 2024 अन्तर्गत प्रस्तावित आवास #linebreak()
       स्थल का नजरी नक्शा एवं चौहद्दी प्रमाण-पत्र
     ]
     #v(10pt)
@@ -294,20 +299,20 @@ export const REGISTRATION_FORM_TYPST = `
 #v(3pt)
 #table(
   columns: (23%, 27%, 22%, 28%),
-  inset: (x: 5pt, y: 3.4pt),
+  inset: (x: 5pt, y: 3.6pt),
   stroke: 0.6pt + black,
   align: left + horizon,
   table.cell(colspan: 4)[#text(size: 9.4pt)[लाभार्थी की आधारभूत जानकारी]],
-  [#text(size: 9.2pt)[लाभार्थी का नाम]], [#text(weight: "bold", size: 8.8pt)[#data.beneficiaryName]],
-  [#text(size: 9.2pt)[पिता/पति का नाम]], [#text(weight: "bold", size: 8.8pt)[#data.fatherHusbandName]],
-  [#text(size: 9.2pt)[PMAY(G) ID:]], [#text(weight: "bold", size: 8.8pt)[#data.benId]],
-  [#text(size: 9.2pt)[वित्तीय वर्ष]], [#text(weight: "bold", size: 8.8pt)[#data.financialYear]],
-  [#text(size: 9.2pt)[ग्राम/टोला/मोहल्ला]], [#text(weight: "bold", size: 8.8pt)[#data.village]],
-  [#text(size: 9.2pt)[ग्राम पंचायत]], [#text(weight: "bold", size: 8.5pt)[#data.panchayatDisplay]],
-  [#text(size: 9.2pt)[प्रखंड]], [#text(weight: "bold", size: 8.8pt)[#data.blockName]],
-  [#text(size: 9.2pt)[जिला]], [#text(weight: "bold", size: 8.8pt)[#data.districtName]],
-  [#text(size: 8.8pt)[खाता सं./खसरा (प्लॉट) सं.]], [#text(weight: "bold", size: 8.8pt)[#data.khataKhesra]],
-  [#text(size: 9.0pt)[प्रस्तावित आवास क्षेत्रफल]], [#text(weight: "bold", size: 8.4pt)[#data.proposedArea]],
+  [#text(size: 9.2pt)[लाभार्थी का नाम]], [#text(weight: "bold", size: 10pt)[#data.beneficiaryName]],
+  [#text(size: 9.2pt)[पिता/पति का नाम]], [#text(weight: "bold", size: 10pt)[#data.fatherHusbandName]],
+  [#text(size: 9.2pt)[PMAY(G) ID:]], [#text(weight: "bold", size: 10pt)[#data.benId]],
+  [#text(size: 9.2pt)[वित्तीय वर्ष]], [#text(weight: "bold", size: 10pt)[#data.financialYear]],
+  [#text(size: 9.2pt)[ग्राम/टोला/मोहल्ला]], [#text(weight: "bold", size: 10pt)[#data.village]],
+  [#text(size: 9.2pt)[ग्राम पंचायत]], [#text(weight: "bold", size: 9.6pt)[#data.panchayatDisplay]],
+  [#text(size: 9.2pt)[प्रखंड]], [#text(weight: "bold", size: 10pt)[#data.blockName]],
+  [#text(size: 9.2pt)[जिला]], [#text(weight: "bold", size: 10pt)[#data.districtName]],
+  [#text(size: 8.8pt)[खाता सं./खसरा (प्लॉट) सं.]], [#text(weight: "bold", size: 10pt)[#data.khataKhesra]],
+  [#text(size: 9.0pt)[प्रस्तावित आवास क्षेत्रफल]], [#text(weight: "bold", size: 9.4pt)[#data.proposedArea]],
 )
 #v(10pt)
 
@@ -353,7 +358,7 @@ export const REGISTRATION_FORM_TYPST = `
 
 #rect(
   width: 100%,
-  height: 164pt,
+  height: 162pt,
   stroke: 0.65pt + black,
   inset: 8pt,
 )[
@@ -372,10 +377,10 @@ export const REGISTRATION_FORM_TYPST = `
     stroke: 0.6pt + black,
     align: center + horizon,
     [*उत्तर (North)*], [*दक्षिण (South)*], [*पूर्व (East)*], [*पश्चिम (West)*],
-    table.cell(inset: (x: 5pt, y: 12pt))[#text(weight: "bold", size: 8.8pt)[#data.chauhaddiNorth]],
-    table.cell(inset: (x: 5pt, y: 12pt))[#text(weight: "bold", size: 8.8pt)[#data.chauhaddiSouth]],
-    table.cell(inset: (x: 5pt, y: 12pt))[#text(weight: "bold", size: 8.8pt)[#data.chauhaddiEast]],
-    table.cell(inset: (x: 5pt, y: 12pt))[#text(weight: "bold", size: 8.8pt)[#data.chauhaddiWest]],
+    table.cell(inset: (x: 5pt, y: 11pt))[#text(weight: "bold", size: 10pt)[#data.chauhaddiNorth]],
+    table.cell(inset: (x: 5pt, y: 11pt))[#text(weight: "bold", size: 10pt)[#data.chauhaddiSouth]],
+    table.cell(inset: (x: 5pt, y: 11pt))[#text(weight: "bold", size: 10pt)[#data.chauhaddiEast]],
+    table.cell(inset: (x: 5pt, y: 11pt))[#text(weight: "bold", size: 10pt)[#data.chauhaddiWest]],
   )
 ]
 #v(10pt)
@@ -402,8 +407,12 @@ export const REGISTRATION_FORM_TYPST = `
     }
     #set par(leading: 0.48em)
     #align(center)[
+      #if data.sahayakName != "" {
+        text(weight: "bold", size: 9.8pt)[#data.sahayakName]
+        linebreak()
+      }
       #text(size: 9.5pt)[
-        ग्रामीण आवास सहायक \
+        ग्रामीण आवास सहायक #linebreak()
         (हस्ताक्षर एवं मुहर)
       ]
     ]
@@ -416,14 +425,14 @@ export const REGISTRATION_FORM_TYPST = `
 // PAGE 3: SHAPATH-PATRA / AFFIDAVIT (A4 PORTRAIT)
 // ============================================================================
 #grid(
-  columns: (72pt, 1fr),
-  gutter: 6pt,
+  columns: (78pt, 1fr),
+  gutter: 4pt,
   align: (left + top, center + top),
   [#pmaygLogo()],
   [
     #v(4pt)
     #text(size: 11.4pt)[
-      #underline(offset: 2pt, stroke: 0.65pt + black)[प्रधानमंत्री आवास योजना(ग्रामीण) के आवास प्लस 2.0 2024 सूची अन्तर्गत लाभ प्राप्त करने] \
+      #underline(offset: 2pt, stroke: 0.65pt + black)[प्रधानमंत्री आवास योजना(ग्रामीण) के आवास प्लस 2.0 2024 सूची अन्तर्गत लाभ प्राप्त करने] #linebreak()
       #underline(offset: 2pt, stroke: 0.65pt + black)[वाले लाभार्थी का शपथ-पत्र।]
     ]
   ],
@@ -454,29 +463,29 @@ export const REGISTRATION_FORM_TYPST = `
     )
   ]
 ]
-#v(6pt)
+#v(4pt)
 
 #text(size: 9pt)[
-  #h(18pt) मैं #fillSlot(data.beneficiaryName, 146pt, sz: 8.6pt)
-  पिता/पति #fillSlot(data.fatherHusbandName, 146pt, sz: 8.6pt)
+  #h(18pt) मैं #fillSlot(data.beneficiaryName, 146pt, sz: 10pt)
+  पिता/पति #fillSlot(data.fatherHusbandName, 146pt, sz: 10pt)
   पति के पिता #fillSlot("", 82pt)
 ]
-#v(5pt)
+#v(4pt)
 #text(size: 9pt)[
-  PMAY(G)Awaas+2.0 ID #fillSlot(data.benId, 102pt, sz: 8.6pt)
-  वित्तीय वर्ष #fillSlot(data.financialYear, 66pt, sz: 8.4pt, alignText: center)
-  कोटि #fillSlot(data.category, 52pt, sz: 8.2pt, alignText: center)
-  ग्राम/टोला #fillSlot(data.village, 68pt, sz: 8.2pt)
+  PMAY(G)Awaas+2.0 ID #fillSlot(data.benId, 106pt, sz: 9.8pt)
+  वित्तीय वर्ष #fillSlot(data.financialYear, 66pt, sz: 9.8pt, alignText: center)
+  कोटि #fillSlot(data.category, 52pt, sz: 9.6pt, alignText: center)
+  ग्राम/टोला #fillSlot(data.village, 68pt, sz: 9.6pt)
 ]
-#v(5pt)
+#v(4pt)
 #text(size: 9pt)[
-  वार्डसं० #fillSlot(data.wardNo, 62pt, sz: 8.4pt, alignText: center)
-  ग्राम पंचायत #fillSlot(data.panchayatDisplay, 102pt, sz: 8pt)
-  पोस्ट #fillSlot("", 62pt)
-  थाना #fillSlot("", 58pt)
+  वार्डसं० #fillSlot(data.wardNo, 56pt, sz: 9.6pt, alignText: center)
+  ग्राम पंचायत #fillSlot(data.panchayatDisplay, 112pt, sz: 9.4pt)
+  पोस्ट #fillSlot("", 58pt)
+  थाना #fillSlot("", 56pt)
   प्रखण्ड-
 ]
-#v(5pt)
+#v(4pt)
 #text(size: 9pt)[
   खिजरसराय, अनुमण्डल-नीमचक बथानी, जिला-गया का स्थायी निवासी हूँ। मैं यह सच-सच हलफन बयान करता/करती हूँ-
 ]
@@ -500,9 +509,9 @@ export const REGISTRATION_FORM_TYPST = `
 )
 
 #pad(left: 14pt)[
-  #set par(leading: 0.50em)
+  #set par(leading: 0.48em)
   #for (idx, item) in affidavitPoints.enumerate() {
-    block(above: 0pt, below: 5.8pt)[
+    block(above: 0pt, below: 5.2pt)[
       #grid(
         columns: (20pt, 1fr),
         gutter: 4pt,
@@ -513,7 +522,7 @@ export const REGISTRATION_FORM_TYPST = `
     ]
   }
 ]
-#v(8pt)
+#v(6pt)
 
 #pad(left: 6pt)[
   #set par(first-line-indent: 34pt, leading: 0.56em)
@@ -521,26 +530,26 @@ export const REGISTRATION_FORM_TYPST = `
     यह कि मेरे पास प्रधानमंत्री आवास योजना अर्न्तगत आवास बनाने हेतु कम से कम निजी जमीन 25 वर्गमीटर / 269 वर्गफीट उपलब्ध है। जिस पर मेरा शांतिपूर्वक दखिल कब्जा मे है, जिसका जियो टेगिंग करवाया गया है एवं इसी भूमि पर आवास निर्माण करुंगा/करुगी। जिसका विवरण इस प्रकार है:-
   ]
 ]
-#v(7pt)
+#v(6pt)
 
 #pad(left: 6pt)[
   #text(size: 9.2pt)[
-    खाता संख्या #fillSlot(data.khataNo, 92pt, sz: 8.6pt, alignText: center)
-    खेसरा संख्या #fillSlot(data.khesraNo, 114pt, sz: 8.6pt, alignText: center)
+    खाता संख्या #fillSlot(data.khataNo, 92pt, sz: 10pt, alignText: center)
+    खेसरा संख्या #fillSlot(data.khesraNo, 114pt, sz: 10pt, alignText: center)
     रकवा #fillSlot("", 114pt)
   ]
-  #v(7pt)
+  #v(6pt)
   #text(size: 9.2pt)[
-    चौहद्दी :-उत्तर #fillSlot(data.chauhaddiNorth, 152pt, sz: 8.6pt)
-    दक्षिण #fillSlot(data.chauhaddiSouth, 186pt, sz: 8.6pt)
+    चौहद्दी :-उत्तर #fillSlot(data.chauhaddiNorth, 152pt, sz: 10pt)
+    दक्षिण #fillSlot(data.chauhaddiSouth, 186pt, sz: 10pt)
   ]
-  #v(7pt)
+  #v(6pt)
   #text(size: 9.2pt)[
-    पूरब #fillSlot(data.chauhaddiEast, 166pt, sz: 8.6pt)
-    पश्चिम #fillSlot(data.chauhaddiWest, 182pt, sz: 8.6pt)
+    पूरब #fillSlot(data.chauhaddiEast, 166pt, sz: 10pt)
+    पश्चिम #fillSlot(data.chauhaddiWest, 182pt, sz: 10pt)
   ]
 ]
-#v(9pt)
+#v(8pt)
 
 #set par(first-line-indent: 32pt, leading: 0.56em)
 #text(size: 9.2pt)[

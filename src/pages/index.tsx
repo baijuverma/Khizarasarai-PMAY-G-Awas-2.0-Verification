@@ -4,7 +4,14 @@ import { AuthGate } from "@features/auth-gate";
 import { DashboardNavCards, DashboardView, SyncStatusBanner } from "@features/dashboard";
 import { PortalFilters } from "@features/portal-filters";
 import { PortalHeader } from "@features/portal-header";
-import { regPdfGenerating } from "@features/registration-form/pdf-state";
+import {
+  includeBdoSig,
+  includeSahayakSig,
+  regBatchProgress,
+  regPdfGenerating,
+  setIncludeBdoSig,
+  setIncludeSahayakSig,
+} from "@features/registration-form/pdf-state";
 import { pdfGenerating } from "@features/sanction-proforma/pdf-state";
 import {
   bootstrapPortal,
@@ -90,6 +97,8 @@ export default function HomePage(): JSX.Element {
 
   const runPrintSanctionedRegForm = (recId: string) =>
     void loadRegForm().then((m) => m.generateThreePageRegistrationPdf(recId));
+  const runBatchSanctionedRegForm = (recIds: string[]) =>
+    void loadRegForm().then((m) => m.generateSeparateRegistrationPdfs(recIds));
 
   return (
     <>
@@ -174,8 +183,14 @@ export default function HomePage(): JSX.Element {
                 <LazyBeneficiaryListsView
                   pdfBusy={pdfGenerating()}
                   regPdfBusy={regPdfGenerating()}
+                  regBatchProgress={regBatchProgress()}
+                  regSahayakSigEnabled={includeSahayakSig()}
+                  regBdoSigEnabled={includeBdoSig()}
+                  onToggleRegSahayakSig={() => setIncludeSahayakSig((v) => !v)}
+                  onToggleRegBdoSig={() => setIncludeBdoSig((v) => !v)}
                   onPrintThreePageForm={runPrintThreePage}
                   onPrintSanctionedRegForm={runPrintSanctionedRegForm}
+                  onPrintBatchSanctionedRegForm={runBatchSanctionedRegForm}
                 />
               </Suspense>
             </Show>

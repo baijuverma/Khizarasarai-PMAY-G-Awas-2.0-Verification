@@ -8,6 +8,7 @@ import {
   Landmark,
   LoaderCircle,
   MapPin,
+  PenTool,
   Search,
   UserCheck,
   Wheat,
@@ -15,8 +16,15 @@ import {
 import { fbRecordsLoading, filteredRecords, idbHydrating, portalState, reloadFromFirebase } from "@shared/db";
 import { matchesSearchQuery, type BeneficiaryRecord } from "@shared/lib";
 import { DataStateView } from "@shared/ui";
-import { generateThreePageRegistrationPdf, regPdfGenerating } from "./api";
+import {
+  generateSeparateRegistrationPdfs,
+  generateThreePageRegistrationPdf,
+  includeBdoSig,
+  includeSahayakSig,
+  regPdfGenerating,
+} from "./api";
 import { buildRegistrationFormData, buildRegistrationPdfFilename } from "./logic";
+import { regBatchProgress, setIncludeBdoSig, setIncludeSahayakSig } from "./pdf-state";
 
 type ScopeMode = "sanctioned" | "all";
 
@@ -34,6 +42,7 @@ export function RegistrationFormView(): JSX.Element {
   const [scopeMode, setScopeMode] = createSignal<ScopeMode>("sanctioned");
   const [query, setQuery] = createSignal("");
   const [selectedId, setSelectedId] = createSignal("");
+  const [batchSelectedIds, setBatchSelectedIds] = createSignal<string[]>([]);
 
   const scopedRecords = createMemo(() => {
     const all = filteredRecords();
@@ -57,6 +66,17 @@ export function RegistrationFormView(): JSX.Element {
       )
       .slice(0, 60);
   });
+
+  const selectedBatchInView = createMemo(() => {
+    const visibleIds = new Set(activeList().map((r) => r.id));
+    return batchSelectedIds().filter((id) => visibleIds.has(id));
+  });
+
+  const toggleBatchId = (recId: string) => {
+    setBatchSelectedIds((prev) =>
+      prev.includes(recId) ? prev.filter((id) => id !== recId) : [...prev, recId],
+    );
+  };
 
   createEffect(() => {
     const list = activeList();
@@ -150,6 +170,42 @@ export function RegistrationFormView(): JSX.Element {
           </div>
         </div>
 
+        <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
+          <span class="inline-flex items-center gap-1.5 text-xs font-extrabold text-stone-700">
+            <PenTool size={13} class="shrink-0 text-purple-700" aria-hidden="true" />
+            <span>डिजिटल Sign (Optional):</span>
+          </span>
+          <button
+            type="button"
+            aria-pressed={includeSahayakSig()}
+            data-ui="regform-toggle-sahayak-sig"
+            onClick={() => setIncludeSahayakSig((v) => !v)}
+            class={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold transition ${
+              includeSahayakSig()
+                ? "border-emerald-700 bg-emerald-700 text-white shadow-xs"
+                : "border-stone-300 bg-stone-50 text-stone-700 hover:bg-stone-100"
+            }`}
+          >
+            <span>सहायक Sign: {includeSahayakSig() ? "ON" : "OFF"}</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={includeBdoSig()}
+            data-ui="regform-toggle-bdo-sig"
+            onClick={() => setIncludeBdoSig((v) => !v)}
+            class={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold transition ${
+              includeBdoSig()
+                ? "border-indigo-700 bg-indigo-700 text-white shadow-xs"
+                : "border-stone-300 bg-stone-50 text-stone-700 hover:bg-stone-100"
+            }`}
+          >
+            <span>BDO Sign: {includeBdoSig() ? "ON" : "OFF"}</span>
+          </button>
+          <span class="text-[11px] font-medium text-stone-500">
+            (OFF रहने पर केवल सहायक का नाम दिखेगा — जब चाहें ON/OFF करें)
+          </span>
+        </div>
+
         <div class="mt-3">
           <label for={searchInputId} class="sr-only">
             लाभुक का नाम, Ben ID, पिता/पति या पंचायत खोजें
@@ -204,37 +260,88 @@ export function RegistrationFormView(): JSX.Element {
       >
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <div class="min-w-0 space-y-2 rounded-2xl border border-stone-200 bg-white p-3 shadow-sm lg:col-span-5">
-            <div class="flex items-center justify-between px-1 text-xs font-extrabold text-stone-700">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-xs font-extrabold text-stone-700">
               <span>लाभुक चुनें</span>
-              <span class="tabular-metrics text-stone-500">प्रदर्शित: {activeList().length}</span>
+              <span class="tabular-metrics text-stone-500">
+                प्रदर्शित: {activeList().length} • चयनित: {selectedBatchInView().length}
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 px-1">
+              <button
+                type="button"
+                onClick={() => setBatchSelectedIds(activeList().map((r) => r.id))}
+                class="min-h-8 cursor-pointer rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 text-[11px] font-extrabold text-emerald-900 hover:bg-emerald-100"
+              >
+                सभी चुनें
+              </button>
+              <Show when={selectedBatchInView().length > 0}>
+                <button
+                  type="button"
+                  onClick={() => setBatchSelectedIds([])}
+                  class="min-h-8 cursor-pointer rounded-lg border border-stone-300 bg-stone-50 px-2.5 text-[11px] font-extrabold text-stone-700 hover:bg-stone-100"
+                >
+                  चयन हटाएं
+                </button>
+              </Show>
+              <button
+                type="button"
+                data-ui="regform-batch-download"
+                disabled={regPdfGenerating() || selectedBatchInView().length === 0}
+                onClick={() => void generateSeparateRegistrationPdfs(selectedBatchInView())}
+                class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-purple-800 px-3 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-purple-900 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
+              >
+                <Show
+                  when={regPdfGenerating() && regBatchProgress()}
+                  fallback={<FileDown size={13} class="shrink-0" aria-hidden="true" />}
+                >
+                  <LoaderCircle size={13} class="animate-spin shrink-0" aria-hidden="true" />
+                </Show>
+                <span class="tabular-metrics">
+                  {regPdfGenerating() && regBatchProgress()
+                    ? `PDF बन रहा (${regBatchProgress()?.current}/${regBatchProgress()?.total})...`
+                    : `चयनित अलग-अलग PDF (${selectedBatchInView().length})`}
+                </span>
+              </button>
             </div>
             <div class="max-h-[30rem] space-y-2 overflow-y-auto pr-1">
               <For each={activeList()}>
                 {(rec) => {
                   const isSel = () => selectedRecord()?.id === rec.id;
+                  const isChecked = () => batchSelectedIds().includes(rec.id);
                   return (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(rec.id)}
-                      class={`w-full min-w-0 cursor-pointer rounded-xl border-2 p-3 text-left transition ${
+                    <div
+                      class={`flex items-start gap-2.5 rounded-xl border-2 p-2.5 transition ${
                         isSel()
                           ? "border-purple-700 bg-purple-50/75 shadow-xs"
                           : "border-stone-200 bg-white hover:border-purple-300 hover:bg-stone-50"
                       }`}
                     >
-                      <div class="flex items-center justify-between gap-2">
-                        <span class="min-w-0 truncate text-xs font-extrabold text-stone-900">
-                          {rec.name || "(बिना नाम)"}
-                        </span>
-                        <span class="tabular-metrics shrink-0 font-mono text-[11px] font-bold text-purple-800">
-                          {rec.regNo || rec.id}
-                        </span>
-                      </div>
-                      <div class="mt-0.5 truncate text-[11px] font-semibold text-stone-600">
-                        पिता/पति: {rec.father || "-"} • {rec.panchayat}
-                        {rec.village ? ` (${rec.village})` : ""}
-                      </div>
-                    </button>
+                      <input
+                        type="checkbox"
+                        checked={isChecked()}
+                        onChange={() => toggleBatchId(rec.id)}
+                        aria-label={`${rec.name || rec.regNo || rec.id} को बैच PDF के लिए चुनें`}
+                        class="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-purple-700"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(rec.id)}
+                        class="min-w-0 flex-1 cursor-pointer text-left"
+                      >
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="min-w-0 truncate text-xs font-extrabold text-stone-900">
+                            {rec.name || "(बिना नाम)"}
+                          </span>
+                          <span class="tabular-metrics shrink-0 font-mono text-[11px] font-bold text-purple-800">
+                            {rec.regNo || rec.id}
+                          </span>
+                        </div>
+                        <div class="mt-0.5 truncate text-[11px] font-semibold text-stone-600">
+                          पिता/पति: {rec.father || "-"} • {rec.panchayat}
+                          {rec.village ? ` (${rec.village})` : ""}
+                        </div>
+                      </button>
+                    </div>
                   );
                 }}
               </For>

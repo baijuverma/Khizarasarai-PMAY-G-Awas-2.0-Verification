@@ -5,11 +5,13 @@ import {
   CirclePause,
   Compass,
   CreditCard,
+  FileDown,
   FilePenLine,
   FileText,
   Landmark,
   LoaderCircle,
   Lock,
+  PenTool,
   Phone,
   Send,
   SquareCheck,
@@ -49,8 +51,14 @@ import { BeneficiaryCard } from "./BeneficiaryCard";
 export interface BeneficiaryListsViewProps {
   pdfBusy?: boolean;
   regPdfBusy?: boolean;
+  regBatchProgress?: { current: number; total: number } | null;
+  regSahayakSigEnabled?: boolean;
+  regBdoSigEnabled?: boolean;
+  onToggleRegSahayakSig?: () => void;
+  onToggleRegBdoSig?: () => void;
   onPrintThreePageForm: (recId: string) => void;
   onPrintSanctionedRegForm?: (recId: string) => void;
+  onPrintBatchSanctionedRegForm?: (recIds: string[]) => void;
 }
 
 export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Element {
@@ -63,6 +71,11 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
   const holdList = () => portalMetrics().buckets.holdList;
   const drdaList = () => portalMetrics().buckets.drdaList;
   const sanctionedList = () => portalMetrics().buckets.sanctionedList;
+
+  const selectedSanctionedIdsInView = createMemo(() => {
+    const visibleIds = new Set(sanctionedList().map((r) => r.id));
+    return portalState.selectedSanctionedIds.filter((id) => visibleIds.has(id));
+  });
 
   const noKhataFiltered = createMemo(() =>
     filterNoKhataBySubfilter(noKhataList(), portalState.noKhataSubfilter, sanctionedList()),
@@ -815,26 +828,108 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
             <BeneficiarySearchBar />
           </div>
 
-          <Show when={isMaster()}>
-            <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-white px-4 py-2.5 text-xs">
+          <Show when={props.onPrintSanctionedRegForm}>
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-purple-200 bg-white px-4 py-2.5 text-xs">
               <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 font-extrabold text-purple-950">
+                  <PenTool size={14} class="shrink-0 text-purple-700" aria-hidden="true" />
+                  <span>3-पेज रजि. PDF डिजिटल Sign (Optional):</span>
+                </span>
                 <button
                   type="button"
-                  onClick={() =>
-                    setSelectionIds(
-                      "selectedSanctionedIds",
-                      sanctionedList().map((r) => r.id),
-                    )
-                  }
-                  class="cursor-pointer rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-extrabold text-emerald-900"
+                  aria-pressed={Boolean(props.regSahayakSigEnabled)}
+                  onClick={() => props.onToggleRegSahayakSig?.()}
+                  class={`inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1 text-[11px] font-extrabold transition ${
+                    props.regSahayakSigEnabled
+                      ? "border-emerald-700 bg-emerald-700 text-white shadow-2xs"
+                      : "border-stone-300 bg-stone-50 text-stone-700 hover:bg-stone-100"
+                  }`}
                 >
-                  सभी स्वीकृत चुनें
+                  <span
+                    aria-hidden="true"
+                    class={`h-1.5 w-1.5 rounded-full ${
+                      props.regSahayakSigEnabled ? "bg-emerald-200" : "bg-stone-400"
+                    }`}
+                  />
+                  <span>सहायक Sign: {props.regSahayakSigEnabled ? "ON" : "OFF"}</span>
                 </button>
                 <button
                   type="button"
+                  aria-pressed={Boolean(props.regBdoSigEnabled)}
+                  onClick={() => props.onToggleRegBdoSig?.()}
+                  class={`inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1 text-[11px] font-extrabold transition ${
+                    props.regBdoSigEnabled
+                      ? "border-indigo-700 bg-indigo-700 text-white shadow-2xs"
+                      : "border-stone-300 bg-stone-50 text-stone-700 hover:bg-stone-100"
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    class={`h-1.5 w-1.5 rounded-full ${
+                      props.regBdoSigEnabled ? "bg-indigo-200" : "bg-stone-400"
+                    }`}
+                  />
+                  <span>BDO Sign: {props.regBdoSigEnabled ? "ON" : "OFF"}</span>
+                </button>
+              </div>
+              <span class="text-[11px] font-semibold text-stone-500">
+                Sign OFF रहने पर सहायक का केवल नाम प्रिंट होगा — जब चाहें ON/OFF करें
+              </span>
+            </div>
+          </Show>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-white px-4 py-2.5 text-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectionIds(
+                    "selectedSanctionedIds",
+                    sanctionedList().map((r) => r.id),
+                  )
+                }
+                class="cursor-pointer rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-extrabold text-emerald-900 hover:bg-emerald-100"
+              >
+                सभी स्वीकृत चुनें
+              </button>
+              <Show when={selectedSanctionedIdsInView().length > 0}>
+                <button
+                  type="button"
+                  onClick={() => setSelectionIds("selectedSanctionedIds", [])}
+                  class="cursor-pointer rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 text-[11px] font-extrabold text-stone-700 hover:bg-stone-100"
+                >
+                  चयन हटाएं
+                </button>
+              </Show>
+              <Show when={props.onPrintBatchSanctionedRegForm}>
+                <button
+                  type="button"
+                  disabled={Boolean(props.regPdfBusy) || selectedSanctionedIdsInView().length === 0}
+                  onClick={() =>
+                    props.onPrintBatchSanctionedRegForm?.(selectedSanctionedIdsInView())
+                  }
+                  class="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-purple-800 px-3 py-1 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-purple-900 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
+                >
+                  <Show
+                    when={props.regPdfBusy && props.regBatchProgress}
+                    fallback={<FileDown size={13} class="shrink-0" aria-hidden="true" />}
+                  >
+                    <LoaderCircle size={13} class="animate-spin shrink-0" aria-hidden="true" />
+                  </Show>
+                  <span class="tabular-metrics">
+                    {props.regPdfBusy && props.regBatchProgress
+                      ? `PDF बन रहा (${props.regBatchProgress.current}/${props.regBatchProgress.total})...`
+                      : `चयनित अलग-अलग PDF (${selectedSanctionedIdsInView().length})`}
+                  </span>
+                </button>
+              </Show>
+              <Show when={isMaster()}>
+                <button
+                  type="button"
                   onClick={() => {
-                    if (portalState.selectedSanctionedIds.length > 0) {
-                      setDistrictSanctionFlag(portalState.selectedSanctionedIds, false);
+                    const targetIds = selectedSanctionedIdsInView();
+                    if (targetIds.length > 0) {
+                      setDistrictSanctionFlag(targetIds, false);
                       setSelectionIds("selectedSanctionedIds", []);
                     }
                   }}
@@ -843,12 +938,12 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                   <Undo2 size={12} class="shrink-0" aria-hidden="true" />
                   <span>चयनित की स्वीकृति हटाएं</span>
                 </button>
-              </div>
-              <span class="tabular-metrics font-extrabold text-emerald-900">
-                चयनित: {portalState.selectedSanctionedIds.length}
-              </span>
+              </Show>
             </div>
-          </Show>
+            <span class="tabular-metrics font-extrabold text-emerald-900">
+              चयनित: {selectedSanctionedIdsInView().length}
+            </span>
+          </div>
 
           <Show
             when={sanctionedPage().items.length > 0}
@@ -864,15 +959,13 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                   <article class="rounded-2xl border-2 border-emerald-400 border-l-[5px] border-l-emerald-600 bg-emerald-50/75 p-4 shadow-sm">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                       <div class="flex min-w-0 flex-wrap items-center gap-2">
-                        <Show when={isMaster()}>
-                          <input
-                            type="checkbox"
-                            checked={portalState.selectedSanctionedIds.includes(r.id)}
-                            onChange={() => toggleSelectionId("selectedSanctionedIds", r.id)}
-                            aria-label={`${r.name || r.regNo || r.id} चुनें`}
-                            class="h-4 w-4 accent-emerald-700"
-                          />
-                        </Show>
+                        <input
+                          type="checkbox"
+                          checked={portalState.selectedSanctionedIds.includes(r.id)}
+                          onChange={() => toggleSelectionId("selectedSanctionedIds", r.id)}
+                          aria-label={`${r.name || r.regNo || r.id} चुनें`}
+                          class="h-4 w-4 cursor-pointer accent-emerald-700"
+                        />
                         <span class="tabular-metrics rounded-lg bg-stone-800 px-2 py-0.5 text-[11px] font-extrabold text-white">
                           #{sanctionedPage().start + idx() + 1}
                         </span>

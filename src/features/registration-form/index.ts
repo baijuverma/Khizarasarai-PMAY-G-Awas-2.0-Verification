@@ -1,6 +1,17 @@
 export { RegistrationFormView } from "./RegistrationFormView";
-export { regPdfGenerating } from "./pdf-state";
-export { findBeneficiaryById, generateThreePageRegistrationPdf } from "./api";
+export {
+  includeBdoSig,
+  includeSahayakSig,
+  regBatchProgress,
+  regPdfGenerating,
+  type RegBatchProgress,
+} from "./pdf-state";
+export {
+  findBeneficiaryById,
+  generateSeparateRegistrationPdfs,
+  generateThreePageRegistrationPdf,
+  type GenerateRegistrationPdfOptions,
+} from "./api";
 export {
   buildRegistrationFormData,
   buildRegistrationPdfFilename,
