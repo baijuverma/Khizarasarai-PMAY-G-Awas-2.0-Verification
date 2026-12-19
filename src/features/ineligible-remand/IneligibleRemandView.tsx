@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal, createUniqueId, type JSX } from "solid-js";
 import {
   CalendarCheck,
+  Check,
   CircleX,
   FileDown,
   FileText,
@@ -13,17 +14,20 @@ import {
   UserCheck,
 } from "lucide-solid";
 import {
+  bulkSaveIneligibleReason,
   fbRecordsLoading,
   filteredRecords,
   idbHydrating,
   portalState,
   reloadFromFirebase,
+  saveRecordIneligibleReason,
   saveStateToLocal,
   scheduleFirebaseMetaPush,
   setPortalState,
 } from "@shared/db";
 import {
   getSahayakForPanchayat,
+  isReadOnlyUser,
   isSuperMasterUser,
   matchesSearchQuery,
   todayFormatted,
@@ -36,7 +40,12 @@ import {
   remandBatchProgress,
   remandPdfGenerating,
 } from "./api";
-import { buildIneligibleRemandData, buildRemandPdfFilename } from "./logic";
+import {
+  REMAND_INELIGIBLE_CRITERIA,
+  buildIneligibleRemandData,
+  buildRemandPdfFilename,
+  isPlaceholderOrEligibleRemark,
+} from "./logic";
 
 type RemandScope = "ineligible" | "today_ineligible" | "all";
 
@@ -57,11 +66,14 @@ export function IneligibleRemandView(): JSX.Element {
   const forwardDateInputId = createUniqueId();
   const ddcDateInputId = createUniqueId();
   const tolaInputId = createUniqueId();
+  const reasonSelectId = createUniqueId();
+  const customReasonInputId = createUniqueId();
 
   const [scopeMode, setScopeMode] = createSignal<RemandScope>("ineligible");
   const [query, setQuery] = createSignal("");
   const [selectedId, setSelectedId] = createSignal("");
   const [batchSelectedIds, setBatchSelectedIds] = createSignal<string[]>([]);
+  const [customReasonDraft, setCustomReasonDraft] = createSignal("");
 
   const [abhilekhNo, setAbhilekhNo] = createSignal("");
   const [actionDate, setActionDate] = createSignal("");
@@ -71,6 +83,8 @@ export function IneligibleRemandView(): JSX.Element {
   const [tolaOverride, setTolaOverride] = createSignal("");
 
   const isSuper = () => isSuperMasterUser(portalState.auth);
+  const isReadOnly = () => isReadOnlyUser(portalState.auth);
+  const showReasonEnabled = () => portalState.enableRemandReason !== false;
 
   const scopedRecords = createMemo(() => {
     const all = filteredRecords();
@@ -124,6 +138,12 @@ export function IneligibleRemandView(): JSX.Element {
     return activeList().find((r) => r.id === id) ?? activeList()[0];
   });
 
+  createEffect(() => {
+    const rec = selectedRecord();
+    const raw = rec ? rec.rejectionReason || rec.remarks : "";
+    setCustomReasonDraft(isPlaceholderOrEligibleRemark(raw) ? "" : raw);
+  });
+
   const optionalInputs = () => ({
     abhilekhNo: abhilekhNo(),
     actionDate: actionDate(),
@@ -131,6 +151,7 @@ export function IneligibleRemandView(): JSX.Element {
     forwardDate: forwardDate(),
     ddcDate: ddcDate(),
     tola: tolaOverride(),
+    showReason: showReasonEnabled(),
   });
 
   const selectedSahayak = createMemo(() => {
@@ -174,6 +195,11 @@ export function IneligibleRemandView(): JSX.Element {
   const persistMasterSigToggle = () => {
     saveStateToLocal();
     scheduleFirebaseMetaPush();
+  };
+
+  const toggleRemandReasonEnabled = () => {
+    setPortalState("enableRemandReason", portalState.enableRemandReason === false);
+    persistMasterSigToggle();
   };
 
   const isLoading = () =>
@@ -275,16 +301,33 @@ export function IneligibleRemandView(): JSX.Element {
             <Show
               when={isSuper()}
               fallback={
-                <span class="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-bold text-stone-600">
-                  <ShieldCheck size={12} class="shrink-0 text-emerald-700" aria-hidden="true" />
-                  <span>
-                    मास्टर: {portalState.enableDigitalSignatures ? "ON" : "OFF"} • सहायक:{" "}
-                    {portalState.enableSahayakSignature !== false ? "ON" : "OFF"} • पर्यवेक्षक:{" "}
-                    {portalState.enableSupervisorSignature !== false ? "ON" : "OFF"} • BDO:{" "}
-                    {portalState.enableBdoSignature !== false ? "ON" : "OFF"} • DDC:{" "}
-                    {portalState.enableDdcSignature !== false ? "ON" : "OFF"}
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-bold text-stone-600">
+                    <ShieldCheck size={12} class="shrink-0 text-emerald-700" aria-hidden="true" />
+                    <span>
+                      मास्टर: {portalState.enableDigitalSignatures ? "ON" : "OFF"} • सहायक:{" "}
+                      {portalState.enableSahayakSignature !== false ? "ON" : "OFF"} • पर्यवेक्षक:{" "}
+                      {portalState.enableSupervisorSignature !== false ? "ON" : "OFF"} • BDO:{" "}
+                      {portalState.enableBdoSignature !== false ? "ON" : "OFF"} • DDC:{" "}
+                      {portalState.enableDdcSignature !== false ? "ON" : "OFF"}
+                    </span>
                   </span>
-                </span>
+                  <Show when={!isReadOnly()}>
+                    <button
+                      type="button"
+                      data-ui="remand-toggle-reason"
+                      aria-pressed={showReasonEnabled()}
+                      onClick={toggleRemandReasonEnabled}
+                      class={`inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-extrabold transition ${
+                        showReasonEnabled()
+                          ? "border-rose-700 bg-rose-700 text-white"
+                          : "border-stone-300 bg-stone-50 text-stone-700"
+                      }`}
+                    >
+                      <span>अयोग्य कारण: {showReasonEnabled() ? "ON" : "OFF"}</span>
+                    </button>
+                  </Show>
+                </div>
               }
             >
               <button
@@ -322,32 +365,6 @@ export function IneligibleRemandView(): JSX.Element {
                   सहायक (सभी): {portalState.enableSahayakSignature !== false ? "ON" : "OFF"}
                 </span>
               </button>
-              <Show when={selectedSahayak()}>
-                {(sah) => (
-                  <button
-                    type="button"
-                    aria-pressed={sah().enableSignature !== false}
-                    onClick={() => {
-                      setPortalState(
-                        "sahayaks",
-                        (s) => s.id === sah().id,
-                        "enableSignature",
-                        sah().enableSignature === false,
-                      );
-                      persistMasterSigToggle();
-                    }}
-                    class={`inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-extrabold transition ${
-                      sah().enableSignature !== false
-                        ? "border-teal-700 bg-teal-700 text-white"
-                        : "border-stone-300 bg-stone-50 text-stone-700"
-                    }`}
-                  >
-                    <span class="max-w-[140px] truncate">
-                      {sah().name}: {sah().enableSignature !== false ? "ON" : "OFF"}
-                    </span>
-                  </button>
-                )}
-              </Show>
               <button
                 type="button"
                 aria-pressed={portalState.enableSupervisorSignature !== false}
@@ -395,6 +412,19 @@ export function IneligibleRemandView(): JSX.Element {
                 }`}
               >
                 <span>DDC (गया): {portalState.enableDdcSignature !== false ? "ON" : "OFF"}</span>
+              </button>
+              <button
+                type="button"
+                data-ui="remand-toggle-reason"
+                aria-pressed={showReasonEnabled()}
+                onClick={toggleRemandReasonEnabled}
+                class={`inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-extrabold transition ${
+                  showReasonEnabled()
+                    ? "border-rose-700 bg-rose-700 text-white"
+                    : "border-stone-300 bg-stone-50 text-stone-700"
+                }`}
+              >
+                <span>अयोग्य कारण: {showReasonEnabled() ? "ON" : "OFF"}</span>
               </button>
               <button
                 type="button"
@@ -624,9 +654,19 @@ export function IneligibleRemandView(): JSX.Element {
                           {rec.village ? ` (${rec.village})` : ""}
                         </div>
                         <Show when={rec.rejectionReason || rec.remarks}>
-                          <div class="mt-0.5 truncate text-[10px] font-bold text-rose-700">
-                            कारण: {rec.rejectionReason || rec.remarks}
-                          </div>
+                          {(reasonVal) => (
+                            <div
+                              class={`mt-0.5 truncate text-[10px] font-bold ${
+                                isPlaceholderOrEligibleRemark(reasonVal())
+                                  ? "text-amber-700"
+                                  : "text-rose-700"
+                              }`}
+                            >
+                              {isPlaceholderOrEligibleRemark(reasonVal())
+                                ? `टिप्पणी: "${reasonVal()}" (अयोग्य कारण चुनें)`
+                                : `कारण: ${reasonVal()}`}
+                            </div>
+                          )}
                         </Show>
                       </button>
                     </div>
@@ -696,7 +736,7 @@ export function IneligibleRemandView(): JSX.Element {
                         {pv().data.priorityNo ? ` • क्रम: ${pv().data.priorityNo}` : ""}
                       </div>
                     </div>
-                    <div class="min-w-0 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+                    <div class="min-w-0 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 sm:col-span-2">
                       <div class="text-[11px] font-bold text-emerald-800">
                         सहायक एवं पर्यवेक्षक
                       </div>
@@ -705,18 +745,144 @@ export function IneligibleRemandView(): JSX.Element {
                         {pv().data.supervisorName}
                       </div>
                     </div>
-                    <div class="min-w-0 rounded-xl border border-rose-200 bg-rose-50/60 p-3">
-                      <div class="text-[11px] font-bold text-rose-800">
-                        अयोग्यता कारण (रिकॉर्ड टिप्पणी)
+                    <div class="min-w-0 rounded-xl border border-rose-200 bg-rose-50/60 p-3 sm:col-span-2">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <label for={reasonSelectId} class="text-[11px] font-bold text-rose-800">
+                          अयोग्यता कारण (18 मापदंड ड्रॉपडाउन — PDF में टिक व प्रिंट हेतु)
+                        </label>
+                        <Show
+                          when={pv().data.showReason}
+                          fallback={
+                            <span class="rounded-md bg-stone-200 px-2 py-0.5 text-[10px] font-extrabold text-stone-700">
+                              PDF में अयोग्य कारण OFF है
+                            </span>
+                          }
+                        >
+                          <Show
+                            when={pv().data.matchedCriteria.length > 0}
+                            fallback={
+                              <Show
+                                when={pv().data.ineligibleReason}
+                                fallback={
+                                  <span class="rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                                    {isPlaceholderOrEligibleRemark(
+                                      pv().rec.rejectionReason || pv().rec.remarks,
+                                    ) && (pv().rec.rejectionReason || pv().rec.remarks)
+                                      ? `पुराना रिमार्क "${pv().rec.rejectionReason || pv().rec.remarks}" — नीचे से सही कारण चुनें`
+                                      : "अभी कोई कारण दर्ज नहीं — ड्रॉपडाउन से चुनें"}
+                                  </span>
+                                }
+                              >
+                                <span class="inline-flex items-center gap-1 rounded-md bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold text-sky-900">
+                                  <Check size={11} class="shrink-0" aria-hidden="true" />
+                                  <span>कस्टम कारण PDF में प्रिंट होगा</span>
+                                </span>
+                              </Show>
+                            }
+                          >
+                            <span class="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-900">
+                              <Check size={11} class="shrink-0" aria-hidden="true" />
+                              <span>
+                                मापदंड #{pv().data.matchedCriteria.join(", #")} PDF में टिक होगा
+                              </span>
+                            </span>
+                          </Show>
+                        </Show>
                       </div>
-                      <div class="mt-0.5 truncate font-extrabold text-rose-950">
-                        {pv().rec.rejectionReason || pv().rec.remarks || "—"}
+
+                      <div class="mt-2 space-y-2">
+                        <select
+                          id={reasonSelectId}
+                          data-ui="remand-reason-select"
+                          disabled={isReadOnly()}
+                          value={
+                            pv().data.matchedCriteria[0]
+                              ? String(pv().data.matchedCriteria[0])
+                              : ""
+                          }
+                          onChange={(e) => {
+                            const idxNum = Number(e.currentTarget.value);
+                            if (!idxNum) return;
+                            const chosen = REMAND_INELIGIBLE_CRITERIA[idxNum - 1];
+                            if (!chosen) return;
+                            setCustomReasonDraft(chosen);
+                            saveRecordIneligibleReason(pv().rec.id, chosen);
+                          }}
+                          class="min-h-10 w-full min-w-0 cursor-pointer rounded-xl border border-rose-300 bg-white px-3 text-xs font-bold text-stone-900 focus:border-rose-700 focus:outline-none disabled:cursor-not-allowed disabled:bg-stone-100"
+                        >
+                          <option value="" selected={!pv().data.matchedCriteria[0]}>
+                            -- 18 मापदंड में से अयोग्यता कारण चुनें --
+                          </option>
+                          <For each={REMAND_INELIGIBLE_CRITERIA}>
+                            {(criterion, idx) => (
+                              <option
+                                value={String(idx() + 1)}
+                                selected={pv().data.matchedCriteria[0] === idx() + 1}
+                              >
+                                {idx() + 1}. {criterion}
+                              </option>
+                            )}
+                          </For>
+                        </select>
+
+                        <Show when={!isReadOnly()}>
+                          <div class="flex flex-wrap items-center gap-1.5">
+                            <label for={customReasonInputId} class="sr-only">
+                              कस्टम अयोग्यता कारण लिखें या संपादित करें
+                            </label>
+                            <input
+                              id={customReasonInputId}
+                              data-ui="remand-reason-input"
+                              type="text"
+                              value={customReasonDraft()}
+                              onInput={(e) => setCustomReasonDraft(e.currentTarget.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  saveRecordIneligibleReason(pv().rec.id, customReasonDraft());
+                                }
+                              }}
+                              placeholder="या कस्टम कारण लिखें / सुधारें..."
+                              class="min-h-9 min-w-0 flex-1 basis-52 rounded-lg border border-stone-300 bg-white px-2.5 text-xs font-semibold text-stone-900 focus:border-rose-700 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              data-ui="remand-reason-save"
+                              onClick={() =>
+                                saveRecordIneligibleReason(pv().rec.id, customReasonDraft())
+                              }
+                              class="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg bg-rose-700 px-3 text-[11px] font-extrabold text-white transition hover:bg-rose-800"
+                            >
+                              <Check size={12} class="shrink-0" aria-hidden="true" />
+                              <span>कारण सेव</span>
+                            </button>
+                            <Show
+                              when={
+                                selectedBatchInView().length > 1 && customReasonDraft().trim()
+                              }
+                            >
+                              <button
+                                type="button"
+                                data-ui="remand-reason-bulk-apply"
+                                onClick={() =>
+                                  void bulkSaveIneligibleReason(
+                                    selectedBatchInView(),
+                                    customReasonDraft(),
+                                  )
+                                }
+                                class="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg border border-rose-400 bg-white px-2.5 text-[11px] font-extrabold text-rose-900 transition hover:bg-rose-100"
+                              >
+                                <span>चयनित ({selectedBatchInView().length}) पर लागू करें</span>
+                              </button>
+                            </Show>
+                          </div>
+                        </Show>
                       </div>
                     </div>
                   </div>
 
                   <div class="flex flex-wrap items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-[11px] font-bold text-stone-700">
-                    <span>सक्रिय डिजिटल Sign (PDF में):</span>
+                    <span>सक्रिय PDF नियंत्रण:</span>
                     <span
                       class={`rounded-md px-2 py-0.5 ${
                         pv().sigStatus.sahayakOn
@@ -752,6 +918,15 @@ export function IneligibleRemandView(): JSX.Element {
                       }`}
                     >
                       DDC: {pv().sigStatus.ddcOn ? "ON ✓" : "OFF"}
+                    </span>
+                    <span
+                      class={`rounded-md px-2 py-0.5 ${
+                        pv().data.showReason
+                          ? "bg-rose-100 text-rose-900"
+                          : "bg-stone-200 text-stone-600"
+                      }`}
+                    >
+                      अयोग्य कारण: {pv().data.showReason ? "ON ✓" : "OFF"}
                     </span>
                   </div>
                 </div>

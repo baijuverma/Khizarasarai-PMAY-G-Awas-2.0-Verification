@@ -675,6 +675,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
                   <button
                     type="button"
                     role="menuitem"
+                    title="चयनित लाभुकों की Awaas+ JSON Excel (.xlsx) फ़ाइल फ़ॉर्मूला सहित डाउनलोड करें"
                     onClick={() => runAction(() => props.onExportAwaasCsv(true))}
                     class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-sky-800 bg-sky-700 px-2 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-700"
                   >

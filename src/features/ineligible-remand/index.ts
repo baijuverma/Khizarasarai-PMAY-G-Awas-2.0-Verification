@@ -9,9 +9,13 @@ export {
 } from "./api";
 export {
   IneligibleRemandDataSchema,
+  REMAND_INELIGIBLE_CRITERIA,
   buildIneligibleRemandData,
   buildRemandPdfFilename,
   extractVillageAndTola,
+  isPlaceholderOrEligibleRemark,
+  resolveMatchedCriteriaIndices,
+  resolveSanitizedIneligibleReason,
   type BuildIneligibleRemandContext,
   type IneligibleRemandData,
 } from "./logic";

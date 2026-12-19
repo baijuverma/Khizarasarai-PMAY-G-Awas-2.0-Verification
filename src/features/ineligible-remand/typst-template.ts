@@ -33,6 +33,21 @@ export const INELIGIBLE_REMAND_TYPST = `
   }
 }
 
+// Pure vector ticked checkbox (zero Unicode dingbat font dependency)
+#let tickBox(checked: false) = box(
+  width: 8.5pt,
+  height: 8.5pt,
+  stroke: if checked { 0.85pt + black } else { 0.55pt + luma(130) },
+  fill: if checked { luma(232) } else { none },
+  radius: 1.2pt,
+  baseline: 1.4pt,
+)[
+  #if checked {
+    place(top + left)[#line(start: (1.6pt, 4.4pt), end: (3.4pt, 6.5pt), stroke: (paint: black, thickness: 1.25pt, cap: "round"))]
+    place(top + left)[#line(start: (3.4pt, 6.5pt), end: (7.0pt, 2.0pt), stroke: (paint: black, thickness: 1.25pt, cap: "round"))]
+  }
+]
+
 #let criteriaPoints = (
   "पक्की छत और / या पक्की दीवारों वाले मकान।",
   "दो या दो से अधिक कमरों के मकान।",
@@ -92,22 +107,81 @@ export const INELIGIBLE_REMAND_TYPST = `
   ]
 ]
 
+#let showReason = data.showReason == true
+#let reasonText = str(data.ineligibleReason).trim()
+#let hasReasonLine = showReason and reasonText != ""
+
 #let row1Col2Body = [
   #box(width: 100%)[#row1Intro]
   #v(4pt)
-  #pad(left: 22pt, right: 2pt)[
-    #set par(leading: 0.40em)
-    #for (idx, item) in criteriaPoints.enumerate() {
-      block(above: 0pt, below: 3.1pt)[
-        #grid(
-          columns: (17pt, 1fr),
-          gutter: 11pt,
-          align: (right + top, left + top),
-          [#text(size: 8.9pt)[#(str(idx + 1) + ".")]],
-          [#text(size: 8.9pt)[#item]],
-        )
+  #if showReason [
+    #pad(left: 10pt, right: 2pt)[
+      #set par(leading: 0.39em)
+      #for (idx, item) in criteriaPoints.enumerate() {
+        let criterionNo = idx + 1
+        let isTicked = criterionNo in data.matchedCriteria
+        block(above: 0pt, below: if hasReasonLine { 2.3pt } else { 2.8pt })[
+          #if isTicked [
+            #box(
+              width: 100%,
+              fill: luma(240),
+              inset: (x: 3pt, y: 1.4pt),
+              radius: 1.5pt,
+            )[
+              #grid(
+                columns: (10pt, 16pt, 1fr),
+                column-gutter: 5pt,
+                align: (center + top, right + top, left + top),
+                [#tickBox(checked: true)],
+                [#text(size: 8.9pt, weight: "bold")[#(str(criterionNo) + ".")]],
+                [#text(size: 8.9pt, weight: "bold")[#item]],
+              )
+            ]
+          ] else [
+            #box(width: 100%, inset: (x: 3pt, y: 0.2pt))[
+              #grid(
+                columns: (10pt, 16pt, 1fr),
+                column-gutter: 5pt,
+                align: (center + top, right + top, left + top),
+                [#tickBox(checked: false)],
+                [#text(size: 8.9pt)[#(str(criterionNo) + ".")]],
+                [#text(size: 8.9pt)[#item]],
+              )
+            ]
+          ]
+        ]
+      }
+    ]
+    #if hasReasonLine [
+      #v(2pt)
+      #box(
+        width: 100%,
+        fill: luma(245),
+        stroke: 0.6pt + luma(110),
+        inset: (x: 6pt, y: 3.2pt),
+        radius: 2pt,
+      )[
+        #set par(leading: 0.40em, justify: false)
+        #text(size: 8.7pt)[
+          #text(weight: "bold")[अयोग्यता का कारण :] #text(weight: "bold", fill: black)[#reasonText]
+        ]
       ]
-    }
+    ]
+  ] else [
+    #pad(left: 22pt, right: 2pt)[
+      #set par(leading: 0.40em)
+      #for (idx, item) in criteriaPoints.enumerate() {
+        block(above: 0pt, below: 3.1pt)[
+          #grid(
+            columns: (17pt, 1fr),
+            gutter: 11pt,
+            align: (right + top, left + top),
+            [#text(size: 8.9pt)[#(str(idx + 1) + ".")]],
+            [#text(size: 8.9pt)[#item]],
+          )
+        ]
+      }
+    ]
   ]
   #v(3pt)
   #box(width: 100%)[
@@ -116,7 +190,7 @@ export const INELIGIBLE_REMAND_TYPST = `
       अतएव प्राथमिकता सूची से नाम हटाने के लिए अग्रेतर अपेक्षित कार्रवाई की अनुशंसा की जाती है। प्राप्त जाँच प्रतिवेदन की छाया प्रति संलग्न।
     ]
   ]
-  #v(38pt)
+  #v(if hasReasonLine { 30pt } else { 38pt })
   #grid(
     columns: (1fr, 1.15fr, 1.25fr),
     gutter: 6pt,

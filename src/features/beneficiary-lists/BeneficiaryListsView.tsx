@@ -532,6 +532,24 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                 >
                   <span>DDC (गया): {portalState.enableDdcSignature !== false ? "ON" : "OFF"}</span>
                 </button>
+                <button
+                  type="button"
+                  aria-pressed={portalState.enableRemandReason !== false}
+                  onClick={() => {
+                    setPortalState("enableRemandReason", portalState.enableRemandReason === false);
+                    saveStateToLocal();
+                    scheduleFirebaseMetaPush();
+                  }}
+                  class={`inline-flex min-h-8 cursor-pointer items-center rounded-lg border px-2.5 text-[11px] font-extrabold transition ${
+                    portalState.enableRemandReason !== false
+                      ? "border-rose-700 bg-rose-700 text-white"
+                      : "border-stone-300 bg-stone-50 text-stone-700"
+                  }`}
+                >
+                  <span>
+                    अयोग्य कारण: {portalState.enableRemandReason !== false ? "ON" : "OFF"}
+                  </span>
+                </button>
               </div>
               <button
                 type="button"

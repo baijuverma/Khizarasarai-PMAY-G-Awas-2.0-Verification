@@ -31,3 +31,9 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# === FreeWeb Serverless v12 Guards ===
+package-lock.json
+yarn.lock
+.antigravity-upgrade-backup-*/
+tests/.auth/

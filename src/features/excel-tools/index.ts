@@ -5,6 +5,7 @@ export {
   exportExcelReport,
   exportRejectionProformaExcel,
   exportSanctionProformaExcel,
+  exportSelectedAwaasJsonExcel,
   handleExcelImportFile,
   handleJobCardDirectoryFile,
   handleJobCardIdExcelFile,

@@ -1,5 +1,9 @@
 import type { Range as XlsxRange } from "xlsx-js-style";
 import {
+  buildAwaasJsonWorkbookBytes,
+  type AwaasJsonWorkbookRow,
+} from "./awaas-json-workbook";
+import {
   filteredRecords,
   portalState,
   pushAllRecordsToFirebase,
@@ -49,6 +53,24 @@ function downloadCsvFile(filename: string, content: string): void {
   URL.revokeObjectURL(url);
 }
 
+function downloadXlsxBytes(filename: string, bytes: Uint8Array): void {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const blob = new Blob([copy.buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.rel = "noopener";
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 15000);
+}
+
 export async function exportExcelReport(): Promise<void> {
   const list = filteredRecords();
   if (list.length === 0) {
@@ -90,18 +112,48 @@ export async function exportExcelReport(): Promise<void> {
   showToast(`📊 ${list.length} लाभुकों की Excel रिपोर्ट डाउनलोड हो गई!`);
 }
 
+/** Exports selected beneficiaries into the 2-sheet Awaas+ JSON Excel (.xlsx) format with live formulas. */
+export async function exportSelectedAwaasJsonExcel(): Promise<void> {
+  const selS = new Set(portalState.selectedSanctionIds);
+  const selT = new Set(portalState.editingTableRows);
+  const baseList = filteredRecords().filter((r) => selS.has(r.id) || selT.has(r.id));
+  if (baseList.length === 0) {
+    showToast("कृपया पहले सत्यापित सूची में लाभुकों को टिक (☑) करें", "warn");
+    return;
+  }
+
+  const list = baseList.filter((r) => hasActualJobCard(r.jobCard));
+  if (list.length === 0) {
+    showToast("चयनित लाभुकों में से किसी का भी जॉब कार्ड नंबर अभी दर्ज नहीं है", "warn");
+    return;
+  }
+
+  const rows: AwaasJsonWorkbookRow[] = list.map((r) => {
+    const rawId = String(r.regNo || r.id || "").trim();
+    const cleanAwaasId = rawId.replace(/^BH[-_\s]*/i, "").trim() || rawId;
+    return {
+      awaasplusId: cleanAwaasId,
+      beneficiaryName: String(r.name || "").trim(),
+      jobCardNumber: String(r.jobCard || "").trim().toUpperCase(),
+    };
+  });
+
+  const XLSX = await loadXlsx();
+  const bytes = buildAwaasJsonWorkbookBytes(XLSX, rows);
+  downloadXlsxBytes(`AwaasPlus_JobCard_JSON_Selected_${todayFormatted()}.xlsx`, bytes);
+  showToast(
+    `📗 ${list.length} चयनित लाभुकों की Awaas+ JSON Excel (.xlsx) फ़ॉर्मूला सहित डाउनलोड हो गई!`,
+  );
+}
+
 export function exportAwaasJsonCsv(selectedOnly = false): void {
+  if (selectedOnly) {
+    void exportSelectedAwaasJsonExcel();
+    return;
+  }
   let baseList = filteredRecords();
 
-  if (selectedOnly) {
-    const selS = new Set(portalState.selectedSanctionIds);
-    const selT = new Set(portalState.editingTableRows);
-    baseList = baseList.filter((r) => selS.has(r.id) || selT.has(r.id));
-    if (baseList.length === 0) {
-      showToast("कृपया पहले सत्यापित सूची में लाभुकों को टिक (☑) करें", "warn");
-      return;
-    }
-  } else if (portalState.activeTab === "verified") {
+  if (portalState.activeTab === "verified") {
     baseList = baseList.filter((r) => r.status !== "pending");
     const sub = portalState.verifiedSubfilter;
     const todayStr = todayFormatted();
@@ -124,12 +176,7 @@ export function exportAwaasJsonCsv(selectedOnly = false): void {
 
   const list = baseList.filter((r) => hasActualJobCard(r.jobCard));
   if (list.length === 0) {
-    showToast(
-      selectedOnly
-        ? "चयनित लाभुकों में से किसी का भी जॉब कार्ड नंबर अभी दर्ज नहीं है"
-        : "वर्तमान टैब / फ़िल्टर में कोई अपडेटेड जॉब कार्ड रिकॉर्ड नहीं है",
-      "warn",
-    );
+    showToast("वर्तमान टैब / फ़िल्टर में कोई अपडेटेड जॉब कार्ड रिकॉर्ड नहीं है", "warn");
     return;
   }
 
@@ -170,9 +217,8 @@ export function exportAwaasJsonCsv(selectedOnly = false): void {
     );
   });
 
-  const tabSuffix = selectedOnly
-    ? "Selected_"
-    : portalState.activeTab === "verified"
+  const tabSuffix =
+    portalState.activeTab === "verified"
       ? "Verified_"
       : portalState.activeTab === "noKhata"
         ? "BinaKhataKhesra_"

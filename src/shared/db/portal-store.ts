@@ -113,6 +113,7 @@ interface PortalState {
   enableDdcSignature: boolean;
   enableSahayakSignature: boolean;
   enableDigitalSignatures: boolean;
+  enableRemandReason: boolean;
   masterPanchayats: PanchayatInfo[];
   villageJobCardPrefixes: Record<string, string>;
   learnedVillagePrefixes: Record<string, string>;
@@ -158,6 +159,7 @@ function createInitialState(): PortalState {
     enableDdcSignature: true,
     enableSahayakSignature: true,
     enableDigitalSignatures: true,
+    enableRemandReason: true,
     masterPanchayats: DEFAULT_PANCHAYATS.map((p) => ({ ...p })),
     villageJobCardPrefixes: { ...DEFAULT_VILLAGE_JC_PREFIXES },
     learnedVillagePrefixes: {},
@@ -656,6 +658,7 @@ export function saveConfigToLocal(): void {
       enableDdcSignature: portalState.enableDdcSignature !== false,
       enableSahayakSignature: portalState.enableSahayakSignature !== false,
       enableDigitalSignatures: Boolean(portalState.enableDigitalSignatures),
+      enableRemandReason: portalState.enableRemandReason !== false,
       masterPanchayats: unwrap(portalState.masterPanchayats),
       villageJobCardPrefixes: unwrap(portalState.villageJobCardPrefixes),
     };
@@ -746,6 +749,9 @@ export function loadStateFromLocal(
       }
       if (typeof parsed.enableDigitalSignatures === "boolean") {
         setPortalState("enableDigitalSignatures", parsed.enableDigitalSignatures);
+      }
+      if (typeof parsed.enableRemandReason === "boolean") {
+        setPortalState("enableRemandReason", parsed.enableRemandReason);
       }
       if (Array.isArray(parsed.sahayaks) && parsed.sahayaks.length > 0) {
         setPortalState(
@@ -1135,6 +1141,9 @@ export function initFirebaseFromUrl(rawUrl: string): void {
         }
         if (typeof meta.enableDigitalSignatures === "boolean") {
           setPortalState("enableDigitalSignatures", meta.enableDigitalSignatures);
+        }
+        if (typeof meta.enableRemandReason === "boolean") {
+          setPortalState("enableRemandReason", meta.enableRemandReason);
         }
         if (Array.isArray(meta.sahayaks) && meta.sahayaks.length > 0) {
           const nextSahayaks = (meta.sahayaks as SahayakConfig[]).map((s) => ({
@@ -1633,6 +1642,7 @@ export function scheduleFirebaseMetaPush(): void {
       enableDdcSignature: portalState.enableDdcSignature !== false,
       enableSahayakSignature: portalState.enableSahayakSignature !== false,
       enableDigitalSignatures: Boolean(portalState.enableDigitalSignatures),
+      enableRemandReason: portalState.enableRemandReason !== false,
       villageJobCardPrefixes: portalState.villageJobCardPrefixes,
       updatedAt: Date.now(),
     };
@@ -1870,6 +1880,101 @@ export function updateRecordStatus(
       "success",
       true,
     );
+  }
+}
+
+export function saveRecordIneligibleReason(
+  recId: string,
+  reasonText: string,
+): BeneficiaryRecord | null {
+  if (isReadOnlyUser(portalState.auth)) return null;
+  const cleaned = cleanRemarksText(reasonText);
+  const actor = getActorName(portalState.auth, portalState.sahayaks);
+  const dateStr = todayFormatted();
+  const timeStr = nowTimeFormatted();
+  const stamp = `${dateStr} ${timeStr}`;
+
+  const updated = mutateRecordById(recId, (rec) => {
+    const prevReason = cleanRemarksText(rec.rejectionReason || rec.remarks);
+    const next: BeneficiaryRecord =
+      prevReason !== cleaned
+        ? appendRecordActivity(rec, {
+            by: actor,
+            at: stamp,
+            action: cleaned ? `अयोग्यता कारण अपडेट: ${cleaned}` : "अयोग्यता कारण हटाया गया",
+          })
+        : { ...rec };
+
+    return {
+      ...next,
+      rejectionReason: cleaned,
+      remarks: cleaned,
+      editCount: (Number(next.editCount) || 0) + (prevReason !== cleaned ? 1 : 0),
+      updatedBy: actor,
+      updatedTime: timeStr,
+    };
+  });
+
+  if (updated) {
+    showToast(
+      cleaned
+        ? `✅ ${updated.name || updated.regNo} — अयोग्यता कारण सेव हो गया`
+        : `${updated.name || updated.regNo} — अयोग्यता कारण साफ़ किया गया`,
+      "success",
+      true,
+    );
+  }
+  return updated;
+}
+
+export async function bulkSaveIneligibleReason(
+  recIds: string[],
+  reasonText: string,
+): Promise<void> {
+  if (isReadOnlyUser(portalState.auth)) return;
+  const cleaned = cleanRemarksText(reasonText);
+  if (!cleaned) {
+    showToast("कृपया पहले अयोग्यता कारण चुनें या लिखें", "warn");
+    return;
+  }
+  const idSet = new Set(recIds);
+  if (idSet.size === 0) return;
+
+  const actor = getActorName(portalState.auth, portalState.sahayaks);
+  const timeStr = nowTimeFormatted();
+  const stamp = `${todayFormatted()} ${timeStr}`;
+  const changed: BeneficiaryRecord[] = [];
+
+  setPortalState(
+    "records",
+    (r) => idSet.has(r.id),
+    (r) => {
+      const prevReason = cleanRemarksText(r.rejectionReason || r.remarks);
+      const logged =
+        prevReason !== cleaned
+          ? appendRecordActivity(r, {
+              by: actor,
+              at: stamp,
+              action: `अयोग्यता कारण अपडेट: ${cleaned}`,
+            })
+          : { ...r };
+      const next: BeneficiaryRecord = {
+        ...logged,
+        rejectionReason: cleaned,
+        remarks: cleaned,
+        editCount: (Number(logged.editCount) || 0) + (prevReason !== cleaned ? 1 : 0),
+        updatedBy: actor,
+        updatedTime: timeStr,
+      };
+      changed.push(next);
+      return next;
+    },
+  );
+
+  if (changed.length > 0) {
+    saveStateToLocal();
+    await pushRecordsBatchToFirebase(changed);
+    showToast(`✅ ${changed.length} लाभुकों में अयोग्यता कारण सेव हो गया!`);
   }
 }
 

@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite --port 3000",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --port 4173"
+    "preview": "vite preview --port 4173",
+    "test:ui-audit": "node tests/run-audit.mjs diff",
+    "test:ui-audit:all": "node tests/run-audit.mjs all"
   },
   "dependencies": {
     "@myriaddreamin/typst-ts-web-compiler": "^0.7.0",

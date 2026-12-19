@@ -135,7 +135,9 @@ export default function HomePage(): JSX.Element {
             onPrintA4Report={runPrintA4}
             onExportFullExcel={() => void loadExcel().then((m) => m.exportExcelReport())}
             onExportAwaasCsv={(selOnly) =>
-              void loadExcel().then((m) => m.exportAwaasJsonCsv(Boolean(selOnly)))
+              void loadExcel().then((m) =>
+                selOnly ? m.exportSelectedAwaasJsonExcel() : m.exportAwaasJsonCsv(false),
+              )
             }
             onDownloadAwaasSample={() =>
               void loadExcel().then((m) => m.downloadAwaasJsonSampleCsv())
@@ -172,7 +174,9 @@ export default function HomePage(): JSX.Element {
               }
               onExportFullExcel={() => void loadExcel().then((m) => m.exportExcelReport())}
               onExportAwaasCsv={(selOnly) =>
-                void loadExcel().then((m) => m.exportAwaasJsonCsv(Boolean(selOnly)))
+                void loadExcel().then((m) =>
+                  selOnly ? m.exportSelectedAwaasJsonExcel() : m.exportAwaasJsonCsv(false),
+                )
               }
             />
 

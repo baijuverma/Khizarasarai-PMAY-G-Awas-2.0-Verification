@@ -44,6 +44,8 @@ export interface GenerateIneligibleRemandOptions {
   forwardDate?: string;
   ddcDate?: string;
   tola?: string;
+  showReason?: boolean;
+  reasonOverride?: string;
 }
 
 function resolveMasterSignatures(rec: BeneficiaryRecord): {
@@ -121,6 +123,8 @@ async function compileOneRemandPdf(
     forwardDate: opts?.forwardDate,
     ddcDate: opts?.ddcDate,
     tola: opts?.tola,
+    showReason: opts?.showReason ?? portalState.enableRemandReason !== false,
+    reasonOverride: opts?.reasonOverride,
     sahSigPath: sigs.sahSigPath,
     supSigPath: sigs.supSigPath,
     bdoSigPath: sigs.bdoSigPath,
