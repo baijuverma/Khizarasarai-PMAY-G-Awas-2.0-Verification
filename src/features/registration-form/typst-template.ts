@@ -272,7 +272,7 @@ export const REGISTRATION_FORM_TYPST = `
   [
     #v(2pt)
     #text(size: 11.4pt)[
-      प्रधानमंत्री आवास योजना (ग्रामीण) के आवास प्लस 2,0 2024 अन्तर्गत प्रस्तावित आवास #linebreak()
+      प्रधानमंत्री आवास योजना - ग्रामीण (Awas + 2.0) 2024 अन्तर्गत प्रस्तावित आवास #linebreak()
       स्थल का नजरी नक्शा एवं चौहद्दी प्रमाण-पत्र
     ]
     #v(10pt)
@@ -432,7 +432,7 @@ export const REGISTRATION_FORM_TYPST = `
   [
     #v(4pt)
     #text(size: 11.4pt)[
-      #underline(offset: 2pt, stroke: 0.65pt + black)[प्रधानमंत्री आवास योजना(ग्रामीण) के आवास प्लस 2.0 2024 सूची अन्तर्गत लाभ प्राप्त करने] #linebreak()
+      #underline(offset: 2pt, stroke: 0.65pt + black)[प्रधानमंत्री आवास योजना - ग्रामीण (Awas + 2.0) 2024 सूची अन्तर्गत लाभ प्राप्त करने] #linebreak()
       #underline(offset: 2pt, stroke: 0.65pt + black)[वाले लाभार्थी का शपथ-पत्र।]
     ]
   ],
