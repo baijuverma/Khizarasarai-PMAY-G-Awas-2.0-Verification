@@ -25,33 +25,29 @@ export const REGISTRATION_FORM_TYPST = `
   ]
 ]
 
-// Fixed-width fill slot with exact dot/dash leader so layout spacing NEVER shifts
-#let fillSlot(val, w, ch: ".", sz: 10pt, alignText: left) = context {
+// Inline filled text with zero extra dots; renders dotted/dashed pen line ONLY when empty
+#let fillSlot(val, w, ch: ".", sz: 10pt, maxW: none) = context {
   let clean = str(val).trim()
-  box(width: w, height: 11.5pt)[
-    #place(bottom + left, dy: 0.3pt)[
-      #box(width: 100%, clip: true)[
-        #text(size: 8.2pt, tracking: 0.45pt, fill: luma(45))[#repeat(ch)]
+  if clean != "" {
+    let limit = if maxW == none { w } else { maxW }
+    let t = text(weight: "bold", size: sz, fill: black)[#clean]
+    let m = measure(t)
+    let finalNode = if limit > 0pt and m.width > limit {
+      let ratio = calc.max(0.70, limit / m.width)
+      text(weight: "bold", size: sz * ratio, fill: black)[#clean]
+    } else {
+      t
+    }
+    [#h(3.5pt)#finalNode]
+  } else {
+    box(width: w, height: 10.5pt)[
+      #place(bottom + left, dy: 0.2pt)[
+        #box(width: 100%, clip: true)[
+          #text(size: 8.2pt, tracking: 0.45pt, fill: luma(45))[#repeat(ch)]
+        ]
       ]
     ]
-    #if clean != "" {
-      let t = text(weight: "bold", size: sz, fill: black)[#clean]
-      let m = measure(t)
-      let maxW = w - 4pt
-      let finalNode = if m.width > maxW and maxW > 0pt {
-        let ratio = calc.max(0.68, maxW / m.width)
-        text(weight: "bold", size: sz * ratio, fill: black)[#clean]
-      } else {
-        t
-      }
-      let badge = box(fill: white, inset: (x: 1.8pt, y: 0.4pt))[#finalNode]
-      if alignText == center {
-        place(bottom + center, dy: -1.4pt)[#badge]
-      } else {
-        place(bottom + left, dx: 2.5pt, dy: -1.4pt)[#badge]
-      }
-    }
-  ]
+  }
 }
 
 // ============================================================================
@@ -79,34 +75,38 @@ export const REGISTRATION_FORM_TYPST = `
 )
 #v(2pt)
 #align(center)[
-  #text(size: 8.8pt)[
-    पंचायत #fillSlot(data.panchayatDisplay, 118pt, sz: 9.6pt)
-    ग्राम #fillSlot(data.village, 90pt, sz: 9.6pt)
-    वार्ड नं0 #fillSlot(data.wardNo, 34pt, sz: 9.6pt, alignText: center)
-    #text(weight: "bold")[Session] #fillSlot(data.session, 58pt, sz: 9.8pt, alignText: center)
+  #text(size: 8.9pt)[
+    पंचायत #fillSlot(data.panchayatDisplay, 112pt, sz: 9.6pt, maxW: 135pt)
+    #h(10pt)
+    ग्राम #fillSlot(data.village, 86pt, sz: 9.6pt, maxW: 105pt)
+    #h(10pt)
+    वार्ड नं0 #fillSlot(data.wardNo, 34pt, sz: 9.6pt)
+    #h(10pt)
+    #text(weight: "bold")[Session] #fillSlot(data.session, 54pt, sz: 9.8pt)
   ]
 ]
-#v(2.5pt)
+#v(3pt)
 
-#box(width: 100%)[
-  #text(size: 9.1pt)[
-    Awaas+ ID #fillSlot(data.benId, 138pt, sz: 10.2pt)
-    Priority No. #fillSlot(data.priorityNo, 96pt, sz: 10.2pt, alignText: center)
-    कोटि #fillSlot(data.category, 106pt, sz: 10pt, alignText: center)
-  ]
-]
-#v(1pt)
+#grid(
+  columns: (1.5fr, 1fr, 1fr),
+  gutter: 10pt,
+  align: left + horizon,
+  [#text(size: 9.1pt)[Awaas+ ID #fillSlot(data.benId, 115pt, sz: 10.2pt)]],
+  [#text(size: 9.1pt)[Priority No. #fillSlot(data.priorityNo, 76pt, sz: 10.2pt)]],
+  [#text(size: 9.1pt)[कोटि #fillSlot(data.category, 86pt, sz: 10pt)]],
+)
+#v(2.5pt)
 
 #grid(
   columns: (1fr, 70pt),
   gutter: 10pt,
   align: (left + top, right + top),
   [
-    #v(1pt)
+    #v(2pt)
     #text(size: 9pt)[Beneficiary Name #fillSlot(data.beneficiaryName, 256pt, sz: 10.4pt)]
-    #v(3.5pt)
+    #v(5pt)
     #text(size: 9pt)[House Hold Name: #fillSlot(data.householdName, 250pt, sz: 10.4pt)]
-    #v(3.5pt)
+    #v(5pt)
     #text(size: 9pt)[Father/Husband Name: #fillSlot(data.fatherHusbandName, 272pt, sz: 10.4pt)]
   ],
   [
@@ -118,30 +118,33 @@ export const REGISTRATION_FORM_TYPST = `
     )
   ],
 )
-#v(1.5pt)
+#v(2pt)
 
 #text(size: 8.8pt)[
-  Gender #fillSlot("", 84pt)
-  Aadhar No. #fillSlot(data.aadhaarNo, 294pt, sz: 10.2pt)
+  Gender #fillSlot("", 92pt)
+  #h(16pt)
+  Aadhar No. #fillSlot(data.aadhaarNo, 240pt, sz: 10.2pt)
 ]
-#v(1.5pt)
+#v(2.5pt)
 
 #text(size: 8.8pt)[
   Job Card No. #fillSlot(data.jobCardNo, 274pt, sz: 10.2pt)
 ]
-#v(1.5pt)
+#v(2.5pt)
 
 #text(size: 8.8pt)[
   Person With Disability:-Yes/No #fillSlot("", 74pt)
   If yes #fillSlot("", 54pt)
   \%PH Types #fillSlot("", 148pt)
 ]
-#v(1.5pt)
+#v(2.5pt)
 
 #text(size: 8.8pt)[
-  Mobile No:- #fillSlot(data.mobileNo, 118pt, sz: 10pt)
-  Owner Types #fillSlot("", 96pt)
-  Mention Relation #fillSlot("", 106pt)
+  Mobile No:- #fillSlot(data.mobileNo, 96pt, sz: 10pt)
+  #h(14pt)
+  Owner Types #fillSlot("", 102pt)
+  #h(10pt)
+  Mention Relation #fillSlot("", 114pt)
 ]
 #v(1.5pt)
 
@@ -184,10 +187,13 @@ export const REGISTRATION_FORM_TYPST = `
 ]
 #v(1pt)
 
-#text(size: 8.6pt)[
-  Land No Encroachment Land Survey No. : #fillSlot(data.khataNo, 152pt, sz: 10pt)
-  Plot No. : #fillSlot(if data.khesraNo != "" { data.khesraNo } else { data.khataKhesra }, 118pt, ch: "-", sz: 10pt)
-]
+#grid(
+  columns: (1.3fr, 1fr),
+  gutter: 12pt,
+  align: left + horizon,
+  [#text(size: 8.6pt)[Land No Encroachment Land Survey No. : #fillSlot(data.khataNo, 96pt, sz: 10pt)]],
+  [#text(size: 8.6pt)[Plot No. : #fillSlot(if data.khesraNo != "" { data.khesraNo } else { data.khataKhesra }, 118pt, ch: "-", sz: 10pt)]],
+)
 #v(1pt)
 
 #text(size: 8.6pt)[
@@ -242,7 +248,7 @@ export const REGISTRATION_FORM_TYPST = `
     }
     #text(size: 9pt)[
       पूर्ण नाम-सह-हस्ताक्षर #linebreak()
-      ग्रामीण आवास सहायक,ग्राम पंचायत #h(6pt) #fillSlot(data.panchayatDisplay, 134pt, sz: 9.6pt)
+      ग्रामीण आवास सहायक, ग्राम पंचायत #fillSlot(data.panchayatDisplay, 128pt, sz: 9.6pt, maxW: 165pt)
     ]
   ],
   [
@@ -465,25 +471,40 @@ export const REGISTRATION_FORM_TYPST = `
 ]
 #v(4pt)
 
-#text(size: 9pt)[
-  #h(18pt) मैं #fillSlot(data.beneficiaryName, 146pt, sz: 10pt)
-  पिता/पति #fillSlot(data.fatherHusbandName, 146pt, sz: 10pt)
-  पति के पिता #fillSlot("", 82pt)
+#box(width: 100%)[
+  #text(size: 9pt)[
+    #h(18pt) मैं #fillSlot(data.beneficiaryName, 120pt, sz: 10pt, maxW: 155pt)
+    #h(1fr)
+    पिता/पति #fillSlot(data.fatherHusbandName, 120pt, sz: 10pt, maxW: 155pt)
+    #h(1fr)
+    पति के पिता #fillSlot("", 96pt)
+  ]
 ]
-#v(4pt)
-#text(size: 9pt)[
-  PMAY(G)Awaas+2.0 ID #fillSlot(data.benId, 106pt, sz: 9.8pt)
-  वित्तीय वर्ष #fillSlot(data.financialYear, 66pt, sz: 9.8pt, alignText: center)
-  कोटि #fillSlot(data.category, 52pt, sz: 9.6pt, alignText: center)
-  ग्राम/टोला #fillSlot(data.village, 68pt, sz: 9.6pt)
+#v(5pt)
+#box(width: 100%)[
+  #text(size: 9pt)[
+    PMAY(G)Awaas+2.0 ID #fillSlot(data.benId, 96pt, sz: 9.8pt)
+    #h(1fr)
+    वित्तीय वर्ष #fillSlot(data.financialYear, 60pt, sz: 9.8pt)
+    #h(1fr)
+    कोटि #fillSlot(data.category, 48pt, sz: 9.6pt)
+    #h(1fr)
+    ग्राम/टोला #fillSlot(data.village, 68pt, sz: 9.6pt, maxW: 95pt)
+  ]
 ]
-#v(4pt)
-#text(size: 9pt)[
-  वार्डसं० #fillSlot(data.wardNo, 56pt, sz: 9.6pt, alignText: center)
-  ग्राम पंचायत #fillSlot(data.panchayatDisplay, 112pt, sz: 9.4pt)
-  पोस्ट #fillSlot("", 58pt)
-  थाना #fillSlot("", 56pt)
-  प्रखण्ड-
+#v(5pt)
+#box(width: 100%)[
+  #text(size: 9pt)[
+    वार्डसं० #fillSlot(data.wardNo, 38pt, sz: 9.6pt)
+    #h(1fr)
+    ग्राम पंचायत #fillSlot(data.panchayatDisplay, 108pt, sz: 9.4pt, maxW: 145pt)
+    #h(1fr)
+    पोस्ट #fillSlot("", 64pt)
+    #h(1fr)
+    थाना #fillSlot("", 64pt)
+    #h(1fr)
+    प्रखण्ड-
+  ]
 ]
 #v(4pt)
 #text(size: 9pt)[
@@ -533,21 +554,31 @@ export const REGISTRATION_FORM_TYPST = `
 #v(6pt)
 
 #pad(left: 6pt)[
-  #text(size: 9.2pt)[
-    खाता संख्या #fillSlot(data.khataNo, 92pt, sz: 10pt, alignText: center)
-    खेसरा संख्या #fillSlot(data.khesraNo, 114pt, sz: 10pt, alignText: center)
-    रकवा #fillSlot("", 114pt)
+  #box(width: 100%)[
+    #text(size: 9.2pt)[
+      खाता संख्या #fillSlot(data.khataNo, 88pt, sz: 10pt)
+      #h(1fr)
+      खेसरा संख्या #fillSlot(data.khesraNo, 106pt, sz: 10pt)
+      #h(1fr)
+      रकवा #fillSlot("", 126pt)
+    ]
   ]
   #v(6pt)
-  #text(size: 9.2pt)[
-    चौहद्दी :-उत्तर #fillSlot(data.chauhaddiNorth, 152pt, sz: 10pt)
-    दक्षिण #fillSlot(data.chauhaddiSouth, 186pt, sz: 10pt)
-  ]
+  #grid(
+    columns: (1.08fr, 1fr),
+    gutter: 12pt,
+    align: left + horizon,
+    [#text(size: 9.2pt)[चौहद्दी :-उत्तर #fillSlot(data.chauhaddiNorth, 138pt, sz: 10pt, maxW: 185pt)]],
+    [#text(size: 9.2pt)[दक्षिण #fillSlot(data.chauhaddiSouth, 165pt, sz: 10pt, maxW: 195pt)]],
+  )
   #v(6pt)
-  #text(size: 9.2pt)[
-    पूरब #fillSlot(data.chauhaddiEast, 166pt, sz: 10pt)
-    पश्चिम #fillSlot(data.chauhaddiWest, 182pt, sz: 10pt)
-  ]
+  #grid(
+    columns: (1.08fr, 1fr),
+    gutter: 12pt,
+    align: left + horizon,
+    [#text(size: 9.2pt)[पूरब #fillSlot(data.chauhaddiEast, 165pt, sz: 10pt, maxW: 205pt)]],
+    [#text(size: 9.2pt)[पश्चिम #fillSlot(data.chauhaddiWest, 165pt, sz: 10pt, maxW: 195pt)]],
+  )
 ]
 #v(8pt)
 
