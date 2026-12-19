@@ -1,3 +1,4 @@
+import { A } from "@solidjs/router";
 import { For, Match, Show, Switch, createMemo, type JSX } from "solid-js";
 import {
   CalendarCheck,
@@ -56,9 +57,13 @@ export interface BeneficiaryListsViewProps {
   regBdoSigEnabled?: boolean;
   onToggleRegSahayakSig?: () => void;
   onToggleRegBdoSig?: () => void;
+  remandPdfBusy?: boolean;
+  remandBatchProgress?: { current: number; total: number } | null;
   onPrintThreePageForm: (recId: string) => void;
   onPrintSanctionedRegForm?: (recId: string) => void;
   onPrintBatchSanctionedRegForm?: (recIds: string[]) => void;
+  onDownloadIneligibleRemand?: (recId: string) => void;
+  onDownloadBatchIneligibleRemand?: (recIds: string[]) => void;
 }
 
 export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Element {
@@ -86,6 +91,15 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
   const verifiedFiltered = createMemo(() =>
     filterVerifiedBySubfilter(verifiedAll(), portalState.verifiedSubfilter),
   );
+
+  const selectedRejectionIdsInView = createMemo(() => {
+    const visibleIds = new Set(
+      verifiedFiltered()
+        .filter((r) => r.status === "ineligible")
+        .map((r) => r.id),
+    );
+    return portalState.selectedRejectionIds.filter((id) => visibleIds.has(id));
+  });
 
   const verifiedSubCounts = () => portalMetrics().verifiedSubCounts;
 
@@ -369,6 +383,35 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                 <CalendarCheck size={12} class="shrink-0" aria-hidden="true" />
                 <span>आज के अयोग्य चुनें</span>
               </button>
+              <Show when={props.onDownloadBatchIneligibleRemand}>
+                <button
+                  type="button"
+                  disabled={Boolean(props.remandPdfBusy) || selectedRejectionIdsInView().length === 0}
+                  onClick={() =>
+                    props.onDownloadBatchIneligibleRemand?.(selectedRejectionIdsInView())
+                  }
+                  class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-rose-800 px-3 py-1 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-rose-900 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-600"
+                >
+                  <Show
+                    when={props.remandPdfBusy && props.remandBatchProgress}
+                    fallback={<FileDown size={12} class="shrink-0" aria-hidden="true" />}
+                  >
+                    <LoaderCircle size={12} class="shrink-0 animate-spin" aria-hidden="true" />
+                  </Show>
+                  <span class="tabular-metrics">
+                    {props.remandPdfBusy && props.remandBatchProgress
+                      ? `Remand PDF (${props.remandBatchProgress.current}/${props.remandBatchProgress.total})...`
+                      : `चयनित अलग-अलग Remand PDF (${selectedRejectionIdsInView().length})`}
+                  </span>
+                </button>
+                <A
+                  href="/ineligible-remand"
+                  class="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-[11px] font-extrabold text-rose-900 transition hover:bg-rose-100"
+                >
+                  <FileText size={12} class="shrink-0" aria-hidden="true" />
+                  <span>Remand फ़ॉर्म पेज</span>
+                </A>
+              </Show>
               <button
                 type="button"
                 onClick={() => {
@@ -401,7 +444,9 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                     record={rec}
                     serialNo={verifiedPage().start + idx() + 1}
                     pdfBusy={props.pdfBusy}
+                    remandPdfBusy={props.remandPdfBusy}
                     onPrintThreePageForm={props.onPrintThreePageForm}
+                    onDownloadIneligibleRemand={props.onDownloadIneligibleRemand}
                   />
                 )}
               </For>

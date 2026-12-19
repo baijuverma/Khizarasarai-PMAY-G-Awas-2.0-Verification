@@ -42,10 +42,12 @@ import {
 
 export interface PortalFiltersProps {
   pdfBusy?: boolean;
+  remandPdfBusy?: boolean;
   onPrintSanctionProforma: (opts?: { onlyNew?: boolean; selectedOnly?: boolean }) => void;
   onExportSanctionExcel: (opts?: { onlyNew?: boolean; selectedOnly?: boolean }) => void;
   onPrintRejectionProforma: (opts?: { onlyNew?: boolean; selectedOnly?: boolean }) => void;
   onExportRejectionExcel: (opts?: { onlyNew?: boolean; selectedOnly?: boolean }) => void;
+  onDownloadBatchIneligibleRemand?: () => void;
   onExportFullExcel: () => void;
   onExportAwaasCsv: (selectedOnly?: boolean) => void;
 }
@@ -626,6 +628,22 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
                     <FileSpreadsheet size={12} class="shrink-0 text-rose-700" aria-hidden="true" />
                     <span class="truncate">संपूर्ण Excel</span>
                   </button>
+                  <Show when={props.onDownloadBatchIneligibleRemand}>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={Boolean(props.remandPdfBusy) || actionCounts().selRejection === 0}
+                      onClick={() => runAction(() => props.onDownloadBatchIneligibleRemand?.())}
+                      class="tabular-metrics col-span-2 inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-rose-950 bg-rose-900 px-2 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-rose-950 focus-visible:outline-2 focus-visible:outline-rose-700 disabled:cursor-not-allowed disabled:border-stone-300 disabled:bg-stone-200 disabled:text-stone-500"
+                    >
+                      <FileText size={12} class="shrink-0" aria-hidden="true" />
+                      <span class="truncate">
+                        {props.remandPdfBusy
+                          ? "Remand PDF बन रहा..."
+                          : `चयनित अलग-अलग Remand PDF (${actionCounts().selRejection})`}
+                      </span>
+                    </button>
+                  </Show>
                 </div>
               </div>
             </Show>

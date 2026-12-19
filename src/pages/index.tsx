@@ -5,6 +5,10 @@ import { DashboardNavCards, DashboardView, SyncStatusBanner } from "@features/da
 import { PortalFilters } from "@features/portal-filters";
 import { PortalHeader } from "@features/portal-header";
 import {
+  remandBatchProgress,
+  remandPdfGenerating,
+} from "@features/ineligible-remand/pdf-state";
+import {
   includeBdoSig,
   includeSahayakSig,
   regBatchProgress,
@@ -54,6 +58,7 @@ const LazySanctionDetailsModal = lazy(() =>
 
 const loadPrint = () => import("@features/sanction-proforma/print-generators");
 const loadRegForm = () => import("@features/registration-form/api");
+const loadRemandForm = () => import("@features/ineligible-remand/api");
 const loadExcel = () => import("@features/excel-tools/excel-operations");
 
 export default function HomePage(): JSX.Element {
@@ -99,6 +104,10 @@ export default function HomePage(): JSX.Element {
     void loadRegForm().then((m) => m.generateThreePageRegistrationPdf(recId));
   const runBatchSanctionedRegForm = (recIds: string[]) =>
     void loadRegForm().then((m) => m.generateSeparateRegistrationPdfs(recIds));
+  const runDownloadIneligibleRemand = (recId: string) =>
+    void loadRemandForm().then((m) => m.generateIneligibleRemandPdf(recId));
+  const runBatchIneligibleRemand = (recIds: string[]) =>
+    void loadRemandForm().then((m) => m.generateBatchIneligibleRemandPdfs(recIds));
 
   return (
     <>
@@ -141,6 +150,7 @@ export default function HomePage(): JSX.Element {
 
             <PortalFilters
               pdfBusy={pdfGenerating()}
+              remandPdfBusy={remandPdfGenerating()}
               onPrintSanctionProforma={(opts) =>
                 runPrintSanction(null, Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly))
               }
@@ -156,6 +166,9 @@ export default function HomePage(): JSX.Element {
                 void loadExcel().then((m) =>
                   m.exportRejectionProformaExcel(Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly)),
                 )
+              }
+              onDownloadBatchIneligibleRemand={() =>
+                runBatchIneligibleRemand(portalState.selectedRejectionIds)
               }
               onExportFullExcel={() => void loadExcel().then((m) => m.exportExcelReport())}
               onExportAwaasCsv={(selOnly) =>
@@ -188,9 +201,13 @@ export default function HomePage(): JSX.Element {
                   regBdoSigEnabled={includeBdoSig()}
                   onToggleRegSahayakSig={() => setIncludeSahayakSig((v) => !v)}
                   onToggleRegBdoSig={() => setIncludeBdoSig((v) => !v)}
+                  remandPdfBusy={remandPdfGenerating()}
+                  remandBatchProgress={remandBatchProgress()}
                   onPrintThreePageForm={runPrintThreePage}
                   onPrintSanctionedRegForm={runPrintSanctionedRegForm}
                   onPrintBatchSanctionedRegForm={runBatchSanctionedRegForm}
+                  onDownloadIneligibleRemand={runDownloadIneligibleRemand}
+                  onDownloadBatchIneligibleRemand={runBatchIneligibleRemand}
                 />
               </Suspense>
             </Show>

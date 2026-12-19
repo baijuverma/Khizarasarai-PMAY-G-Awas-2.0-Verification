@@ -104,7 +104,9 @@ export interface BeneficiaryCardProps {
   isDrdaContext?: boolean;
   isNoKhataContext?: boolean;
   pdfBusy?: boolean;
+  remandPdfBusy?: boolean;
   onPrintThreePageForm: (recId: string) => void;
+  onDownloadIneligibleRemand?: (recId: string) => void;
 }
 
 export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
@@ -431,6 +433,22 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                   <ClipboardList size={13} class="shrink-0" aria-hidden="true" />
                   <span>आधार / चौहद्दी विवरण</span>
                 </button>
+                <Show when={r().status === "ineligible" && props.onDownloadIneligibleRemand}>
+                  <button
+                    type="button"
+                    disabled={Boolean(props.remandPdfBusy)}
+                    onClick={() => props.onDownloadIneligibleRemand?.(r().id)}
+                    class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-rose-700 px-3.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-rose-800 disabled:cursor-wait disabled:opacity-65"
+                  >
+                    <Show
+                      when={props.remandPdfBusy}
+                      fallback={<FileText size={13} class="shrink-0" aria-hidden="true" />}
+                    >
+                      <LoaderCircle size={13} class="shrink-0 animate-spin" aria-hidden="true" />
+                    </Show>
+                    <span>{props.remandPdfBusy ? "PDF बन रहा..." : "अयोग्य Remand PDF"}</span>
+                  </button>
+                </Show>
                 <Show when={r().districtSanctioned}>
                   <span class="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-xs font-extrabold text-white shadow-2xs">
                     <Landmark size={13} class="shrink-0" aria-hidden="true" />

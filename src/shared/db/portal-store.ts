@@ -104,10 +104,13 @@ interface PortalState {
   publicPin: string;
   showSahayakActionTabs: boolean;
   sahayaks: SahayakConfig[];
+  supervisorName: string;
   supervisorSignature: string;
   bdoSignature: string;
+  ddcSignature: string;
   enableSupervisorSignature: boolean;
   enableBdoSignature: boolean;
+  enableDdcSignature: boolean;
   enableDigitalSignatures: boolean;
   masterPanchayats: PanchayatInfo[];
   villageJobCardPrefixes: Record<string, string>;
@@ -145,10 +148,13 @@ function createInitialState(): PortalState {
     publicPin: DEFAULT_PUBLIC_PIN,
     showSahayakActionTabs: false,
     sahayaks: DEFAULT_SAHAYAKS.map((s) => ({ ...s, panchayats: [...s.panchayats] })),
+    supervisorName: "पंकज कुमार",
     supervisorSignature: "",
     bdoSignature: "",
+    ddcSignature: "",
     enableSupervisorSignature: true,
     enableBdoSignature: true,
+    enableDdcSignature: true,
     enableDigitalSignatures: true,
     masterPanchayats: DEFAULT_PANCHAYATS.map((p) => ({ ...p })),
     villageJobCardPrefixes: { ...DEFAULT_VILLAGE_JC_PREFIXES },
@@ -639,10 +645,13 @@ export function saveConfigToLocal(): void {
       publicPin: portalState.publicPin || DEFAULT_PUBLIC_PIN,
       showSahayakActionTabs: Boolean(portalState.showSahayakActionTabs),
       sahayaks: unwrap(portalState.sahayaks),
+      supervisorName: portalState.supervisorName || "पंकज कुमार",
       supervisorSignature: portalState.supervisorSignature || "",
       bdoSignature: portalState.bdoSignature || "",
+      ddcSignature: portalState.ddcSignature || "",
       enableSupervisorSignature: portalState.enableSupervisorSignature !== false,
       enableBdoSignature: portalState.enableBdoSignature !== false,
+      enableDdcSignature: portalState.enableDdcSignature !== false,
       enableDigitalSignatures: Boolean(portalState.enableDigitalSignatures),
       masterPanchayats: unwrap(portalState.masterPanchayats),
       villageJobCardPrefixes: unwrap(portalState.villageJobCardPrefixes),
@@ -708,17 +717,26 @@ export function loadStateFromLocal(
       if (typeof parsed.showSahayakActionTabs === "boolean") {
         setPortalState("showSahayakActionTabs", parsed.showSahayakActionTabs);
       }
+      if (typeof parsed.supervisorName === "string" && parsed.supervisorName.trim()) {
+        setPortalState("supervisorName", parsed.supervisorName.trim());
+      }
       if (typeof parsed.supervisorSignature === "string") {
         setPortalState("supervisorSignature", parsed.supervisorSignature);
       }
       if (typeof parsed.bdoSignature === "string") {
         setPortalState("bdoSignature", parsed.bdoSignature);
       }
+      if (typeof parsed.ddcSignature === "string") {
+        setPortalState("ddcSignature", parsed.ddcSignature);
+      }
       if (typeof parsed.enableSupervisorSignature === "boolean") {
         setPortalState("enableSupervisorSignature", parsed.enableSupervisorSignature);
       }
       if (typeof parsed.enableBdoSignature === "boolean") {
         setPortalState("enableBdoSignature", parsed.enableBdoSignature);
+      }
+      if (typeof parsed.enableDdcSignature === "boolean") {
+        setPortalState("enableDdcSignature", parsed.enableDdcSignature);
       }
       if (typeof parsed.enableDigitalSignatures === "boolean") {
         setPortalState("enableDigitalSignatures", parsed.enableDigitalSignatures);
@@ -1085,17 +1103,26 @@ export function initFirebaseFromUrl(rawUrl: string): void {
         if (typeof meta.showSahayakActionTabs === "boolean") {
           setPortalState("showSahayakActionTabs", meta.showSahayakActionTabs);
         }
+        if (typeof meta.supervisorName === "string" && meta.supervisorName.trim()) {
+          setPortalState("supervisorName", meta.supervisorName.trim());
+        }
         if (typeof meta.supervisorSignature === "string") {
           setPortalState("supervisorSignature", meta.supervisorSignature);
         }
         if (typeof meta.bdoSignature === "string") {
           setPortalState("bdoSignature", meta.bdoSignature);
         }
+        if (typeof meta.ddcSignature === "string") {
+          setPortalState("ddcSignature", meta.ddcSignature);
+        }
         if (typeof meta.enableSupervisorSignature === "boolean") {
           setPortalState("enableSupervisorSignature", meta.enableSupervisorSignature);
         }
         if (typeof meta.enableBdoSignature === "boolean") {
           setPortalState("enableBdoSignature", meta.enableBdoSignature);
+        }
+        if (typeof meta.enableDdcSignature === "boolean") {
+          setPortalState("enableDdcSignature", meta.enableDdcSignature);
         }
         if (typeof meta.enableDigitalSignatures === "boolean") {
           setPortalState("enableDigitalSignatures", meta.enableDigitalSignatures);
@@ -1588,10 +1615,13 @@ export function scheduleFirebaseMetaPush(): void {
       publicPin: portalState.publicPin || DEFAULT_PUBLIC_PIN,
       showSahayakActionTabs: Boolean(portalState.showSahayakActionTabs),
       sahayaks: portalState.sahayaks,
+      supervisorName: portalState.supervisorName || "पंकज कुमार",
       supervisorSignature: portalState.supervisorSignature || "",
       bdoSignature: portalState.bdoSignature || "",
+      ddcSignature: portalState.ddcSignature || "",
       enableSupervisorSignature: portalState.enableSupervisorSignature !== false,
       enableBdoSignature: portalState.enableBdoSignature !== false,
+      enableDdcSignature: portalState.enableDdcSignature !== false,
       enableDigitalSignatures: Boolean(portalState.enableDigitalSignatures),
       villageJobCardPrefixes: portalState.villageJobCardPrefixes,
       updatedAt: Date.now(),

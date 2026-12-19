@@ -125,7 +125,7 @@ export function MasterSetupModal(): JSX.Element {
   };
 
   const handleUploadSig = (
-    target: "supervisor" | "bdo" | "sahayak",
+    target: "supervisor" | "bdo" | "ddc" | "sahayak",
     file: File | undefined,
     sid?: string,
   ) => {
@@ -135,6 +135,8 @@ export function MasterSetupModal(): JSX.Element {
         setPortalState("supervisorSignature", dataUrl);
       } else if (target === "bdo") {
         setPortalState("bdoSignature", dataUrl);
+      } else if (target === "ddc") {
+        setPortalState("ddcSignature", dataUrl);
       } else if (sid) {
         setPortalState("sahayaks", (s) => s.id === sid, "signature", dataUrl);
       }
@@ -435,7 +437,7 @@ export function MasterSetupModal(): JSX.Element {
                       </span>
                     </div>
                     <p class="mt-0.5 text-[11px] text-stone-600">
-                      नीचे पर्यवेक्षक, BDO और प्रत्येक सहायक के सामने अलग Sign ON/OFF बटन है
+                      नीचे पर्यवेक्षक, BDO, DDC (उप विकास आयुक्त) और प्रत्येक सहायक के सामने अलग Sign ON/OFF बटन है
                     </p>
                   </div>
                   <button
@@ -467,12 +469,12 @@ export function MasterSetupModal(): JSX.Element {
                   </button>
                 </div>
 
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
                   <div class="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4">
                     <div class="flex items-center justify-between gap-2">
-                      <div class="flex items-center gap-1.5 text-xs font-extrabold text-indigo-950">
+                      <div class="flex min-w-0 items-center gap-1.5 text-xs font-extrabold text-indigo-950">
                         <PenTool size={13} class="shrink-0 text-indigo-700" aria-hidden="true" />
-                        <span>ग्रामीण आवास पर्यवेक्षक, खिजरसराय</span>
+                        <span class="truncate">ग्रामीण आवास पर्यवेक्षक</span>
                       </div>
                       <button
                         type="button"
@@ -483,7 +485,7 @@ export function MasterSetupModal(): JSX.Element {
                           );
                           persistMeta();
                         }}
-                        class={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-extrabold text-white ${
+                        class={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-extrabold text-white ${
                           portalState.enableSupervisorSignature !== false
                             ? "bg-emerald-700"
                             : "bg-rose-700"
@@ -501,6 +503,24 @@ export function MasterSetupModal(): JSX.Element {
                           {portalState.enableSupervisorSignature !== false ? "Sign ON" : "Sign OFF"}
                         </span>
                       </button>
+                    </div>
+                    <div class="mt-2">
+                      <label class="mb-1 block text-[10px] font-bold text-indigo-900">
+                        पर्यवेक्षक का नाम (अभिलेख में)
+                      </label>
+                      <input
+                        type="text"
+                        value={portalState.supervisorName || "पंकज कुमार"}
+                        onChange={(e) => {
+                          setPortalState(
+                            "supervisorName",
+                            e.currentTarget.value.trim() || "पंकज कुमार",
+                          );
+                          persistMeta();
+                        }}
+                        placeholder="पंकज कुमार"
+                        class="min-h-8 w-full rounded-lg border border-indigo-200 bg-white px-2.5 text-xs font-bold text-stone-900 focus:border-indigo-700 focus:outline-none"
+                      />
                     </div>
                     <div class="mt-2.5 flex items-center gap-2">
                       <input
@@ -538,9 +558,9 @@ export function MasterSetupModal(): JSX.Element {
 
                   <div class="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
                     <div class="flex items-center justify-between gap-2">
-                      <div class="flex items-center gap-1.5 text-xs font-extrabold text-emerald-950">
+                      <div class="flex min-w-0 items-center gap-1.5 text-xs font-extrabold text-emerald-950">
                         <PenTool size={13} class="shrink-0 text-emerald-700" aria-hidden="true" />
-                        <span>प्रखंड विकास पदाधिकारी (BDO), खिजरसराय</span>
+                        <span class="truncate">प्रखंड विकास पदाधिकारी (BDO)</span>
                       </div>
                       <button
                         type="button"
@@ -551,7 +571,7 @@ export function MasterSetupModal(): JSX.Element {
                           );
                           persistMeta();
                         }}
-                        class={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-extrabold text-white ${
+                        class={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-extrabold text-white ${
                           portalState.enableBdoSignature !== false
                             ? "bg-emerald-700"
                             : "bg-rose-700"
@@ -568,6 +588,9 @@ export function MasterSetupModal(): JSX.Element {
                         <span>{portalState.enableBdoSignature !== false ? "Sign ON" : "Sign OFF"}</span>
                       </button>
                     </div>
+                    <p class="mt-2 text-[10px] font-semibold text-emerald-900">
+                      खिजरसराय (अभिलेख व अग्रसारण हस्ताक्षर)
+                    </p>
                     <div class="mt-2.5 flex items-center gap-2">
                       <input
                         type="file"
@@ -588,6 +611,71 @@ export function MasterSetupModal(): JSX.Element {
                           aria-label="BDO हस्ताक्षर हटाएं"
                           onClick={() => {
                             setPortalState("bdoSignature", "");
+                            persistMeta();
+                          }}
+                          class="inline-flex cursor-pointer items-center justify-center rounded bg-rose-100 p-1 text-rose-700 hover:bg-rose-200"
+                        >
+                          <X size={12} strokeWidth={2.5} aria-hidden="true" />
+                        </button>
+                      </Show>
+                    </div>
+                  </div>
+
+                  <div class="rounded-2xl border border-purple-200 bg-purple-50/50 p-4">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex min-w-0 items-center gap-1.5 text-xs font-extrabold text-purple-950">
+                        <PenTool size={13} class="shrink-0 text-purple-700" aria-hidden="true" />
+                        <span class="truncate">उप विकास आयुक्त (DDC), गया</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPortalState(
+                            "enableDdcSignature",
+                            portalState.enableDdcSignature === false,
+                          );
+                          persistMeta();
+                        }}
+                        class={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-extrabold text-white ${
+                          portalState.enableDdcSignature !== false
+                            ? "bg-emerald-700"
+                            : "bg-rose-700"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          class={`h-1.5 w-1.5 rounded-full ${
+                            portalState.enableDdcSignature !== false
+                              ? "bg-emerald-200"
+                              : "bg-rose-200"
+                          }`}
+                        />
+                        <span>{portalState.enableDdcSignature !== false ? "Sign ON" : "Sign OFF"}</span>
+                      </button>
+                    </div>
+                    <p class="mt-2 text-[10px] font-semibold text-purple-900">
+                      जिला अनुमोदन एवं वापसी कार्यवाही (Remand PDF)
+                    </p>
+                    <div class="mt-2.5 flex items-center gap-2">
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handleUploadSig("ddc", e.currentTarget.files?.[0])}
+                        class="w-full text-[11px] file:mr-2 file:cursor-pointer file:rounded-lg file:border-0 file:bg-purple-800 file:px-3 file:py-1.5 file:text-[11px] file:font-extrabold file:text-white"
+                      />
+                      <Show when={portalState.ddcSignature}>
+                        <img
+                          src={portalState.ddcSignature}
+                          alt="DDC Sign"
+                          class={`h-10 max-w-[90px] rounded border border-stone-300 bg-white object-contain px-1 ${
+                            portalState.enableDdcSignature === false ? "opacity-35 grayscale" : ""
+                          }`}
+                        />
+                        <button
+                          type="button"
+                          aria-label="DDC हस्ताक्षर हटाएं"
+                          onClick={() => {
+                            setPortalState("ddcSignature", "");
                             persistMeta();
                           }}
                           class="inline-flex cursor-pointer items-center justify-center rounded bg-rose-100 p-1 text-rose-700 hover:bg-rose-200"
