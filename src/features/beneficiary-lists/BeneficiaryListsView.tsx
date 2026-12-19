@@ -26,6 +26,8 @@ import {
   releaseSelectedFromHold,
   returnSelectedToPending,
   rollbackSelectedFromDrda,
+  saveStateToLocal,
+  scheduleFirebaseMetaPush,
   sendRecordsToDrda,
   setDistrictSanctionFlag,
   setPortalState,
@@ -428,6 +430,118 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
               {portalState.selectedRejectionIds.length})
             </span>
           </div>
+
+          <Show
+            when={
+              isSuper() &&
+              (portalState.verifiedSubfilter === "ineligible" ||
+                portalState.verifiedSubfilter === "today_ineligible")
+            }
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-white px-4 py-2 text-xs">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="inline-flex items-center gap-1.5 font-extrabold text-rose-950">
+                  <PenTool size={13} class="shrink-0 text-rose-700" aria-hidden="true" />
+                  <span>Remand PDF Sign नियंत्रण (मास्टर):</span>
+                </span>
+                <button
+                  type="button"
+                  aria-pressed={Boolean(portalState.enableDigitalSignatures)}
+                  onClick={() => {
+                    setPortalState("enableDigitalSignatures", !portalState.enableDigitalSignatures);
+                    saveStateToLocal();
+                    scheduleFirebaseMetaPush();
+                  }}
+                  class={`inline-flex min-h-8 cursor-pointer items-center rounded-lg border px-2.5 text-[11px] font-extrabold transition ${
+                    portalState.enableDigitalSignatures
+                      ? "border-indigo-700 bg-indigo-700 text-white"
+                      : "border-rose-300 bg-rose-50 text-rose-800"
+                  }`}
+                >
+                  <span>मास्टर: {portalState.enableDigitalSignatures ? "ON" : "OFF"}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={portalState.enableSahayakSignature !== false}
+                  onClick={() => {
+                    setPortalState(
+                      "enableSahayakSignature",
+                      portalState.enableSahayakSignature === false,
+                    );
+                    saveStateToLocal();
+                    scheduleFirebaseMetaPush();
+                  }}
+                  class={`inline-flex min-h-8 cursor-pointer items-center rounded-lg border px-2.5 text-[11px] font-extrabold transition ${
+                    portalState.enableSahayakSignature !== false
+                      ? "border-emerald-700 bg-emerald-700 text-white"
+                      : "border-stone-300 bg-stone-50 text-stone-700"
+                  }`}
+                >
+                  <span>सहायक: {portalState.enableSahayakSignature !== false ? "ON" : "OFF"}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={portalState.enableSupervisorSignature !== false}
+                  onClick={() => {
+                    setPortalState(
+                      "enableSupervisorSignature",
+                      portalState.enableSupervisorSignature === false,
+                    );
+                    saveStateToLocal();
+                    scheduleFirebaseMetaPush();
+                  }}
+                  class={`inline-flex min-h-8 cursor-pointer items-center rounded-lg border px-2.5 text-[11px] font-extrabold transition ${
+                    portalState.enableSupervisorSignature !== false
+                      ? "border-emerald-700 bg-emerald-700 text-white"
+                      : "border-stone-300 bg-stone-50 text-stone-700"
+                  }`}
+                >
+                  <span>
+                    पर्यवेक्षक: {portalState.enableSupervisorSignature !== false ? "ON" : "OFF"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={portalState.enableBdoSignature !== false}
+                  onClick={() => {
+                    setPortalState("enableBdoSignature", portalState.enableBdoSignature === false);
+                    saveStateToLocal();
+                    scheduleFirebaseMetaPush();
+                  }}
+                  class={`inline-flex min-h-8 cursor-pointer items-center rounded-lg border px-2.5 text-[11px] font-extrabold transition ${
+                    portalState.enableBdoSignature !== false
+                      ? "border-emerald-700 bg-emerald-700 text-white"
+                      : "border-stone-300 bg-stone-50 text-stone-700"
+                  }`}
+                >
+                  <span>BDO: {portalState.enableBdoSignature !== false ? "ON" : "OFF"}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={portalState.enableDdcSignature !== false}
+                  onClick={() => {
+                    setPortalState("enableDdcSignature", portalState.enableDdcSignature === false);
+                    saveStateToLocal();
+                    scheduleFirebaseMetaPush();
+                  }}
+                  class={`inline-flex min-h-8 cursor-pointer items-center rounded-lg border px-2.5 text-[11px] font-extrabold transition ${
+                    portalState.enableDdcSignature !== false
+                      ? "border-purple-700 bg-purple-700 text-white"
+                      : "border-stone-300 bg-stone-50 text-stone-700"
+                  }`}
+                >
+                  <span>DDC (गया): {portalState.enableDdcSignature !== false ? "ON" : "OFF"}</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPortalState("setupModalOpen", true)}
+                class="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 text-[11px] font-extrabold text-indigo-950 hover:bg-indigo-100"
+              >
+                <span>Sign अपलोड / व्यक्तिगत सहायक ON-OFF</span>
+              </button>
+            </div>
+          </Show>
 
           <Show
             when={verifiedPage().items.length > 0}

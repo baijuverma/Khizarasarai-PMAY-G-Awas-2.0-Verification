@@ -437,36 +437,66 @@ export function MasterSetupModal(): JSX.Element {
                       </span>
                     </div>
                     <p class="mt-0.5 text-[11px] text-stone-600">
-                      नीचे पर्यवेक्षक, BDO, DDC (उप विकास आयुक्त) और प्रत्येक सहायक के सामने अलग Sign ON/OFF बटन है
+                      नीचे सहायक (सभी), पर्यवेक्षक, BDO, DDC (उप विकास आयुक्त) और प्रत्येक सहायक के सामने अलग Sign ON/OFF बटन है
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPortalState(
-                        "enableDigitalSignatures",
-                        !portalState.enableDigitalSignatures,
-                      );
-                      persistMeta();
-                    }}
-                    class={`inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold text-white shadow-sm transition ${
-                      portalState.enableDigitalSignatures
-                        ? "bg-rose-700 hover:bg-rose-800"
-                        : "bg-indigo-800 hover:bg-indigo-900"
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      class={`h-2 w-2 shrink-0 rounded-full ${
-                        portalState.enableDigitalSignatures ? "bg-rose-200" : "bg-emerald-300"
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPortalState(
+                          "enableSahayakSignature",
+                          portalState.enableSahayakSignature === false,
+                        );
+                        persistMeta();
+                      }}
+                      class={`inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold text-white shadow-sm transition ${
+                        portalState.enableSahayakSignature !== false
+                          ? "bg-emerald-700 hover:bg-emerald-800"
+                          : "bg-rose-700 hover:bg-rose-800"
                       }`}
-                    />
-                    <span>
-                      {portalState.enableDigitalSignatures
-                        ? "सभी Sign एक साथ OFF करें"
-                        : "डिजिटल हस्ताक्षर ON करें"}
-                    </span>
-                  </button>
+                    >
+                      <span
+                        aria-hidden="true"
+                        class={`h-2 w-2 shrink-0 rounded-full ${
+                          portalState.enableSahayakSignature !== false
+                            ? "bg-emerald-200"
+                            : "bg-rose-200"
+                        }`}
+                      />
+                      <span>
+                        सहायक Sign (सभी):{" "}
+                        {portalState.enableSahayakSignature !== false ? "ON" : "OFF"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPortalState(
+                          "enableDigitalSignatures",
+                          !portalState.enableDigitalSignatures,
+                        );
+                        persistMeta();
+                      }}
+                      class={`inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold text-white shadow-sm transition ${
+                        portalState.enableDigitalSignatures
+                          ? "bg-rose-700 hover:bg-rose-800"
+                          : "bg-indigo-800 hover:bg-indigo-900"
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        class={`h-2 w-2 shrink-0 rounded-full ${
+                          portalState.enableDigitalSignatures ? "bg-rose-200" : "bg-emerald-300"
+                        }`}
+                      />
+                      <span>
+                        {portalState.enableDigitalSignatures
+                          ? "सभी Sign एक साथ OFF करें"
+                          : "डिजिटल हस्ताक्षर ON करें"}
+                      </span>
+                    </button>
+                  </div>
                 </div>
 
                 <div class="grid grid-cols-1 gap-3 md:grid-cols-3">

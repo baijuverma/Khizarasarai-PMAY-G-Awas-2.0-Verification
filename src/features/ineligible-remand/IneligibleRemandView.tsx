@@ -133,21 +133,31 @@ export function IneligibleRemandView(): JSX.Element {
     tola: tolaOverride(),
   });
 
-  const previewPayload = createMemo(() => {
+  const selectedSahayak = createMemo(() => {
     const rec = selectedRecord();
     if (!rec) return null;
-    const assignedSahayak = getSahayakForPanchayat(
+    return getSahayakForPanchayat(
       rec.panchayat,
       portalState.sahayaks,
       portalState.masterPanchayats,
     );
+  });
+
+  const previewPayload = createMemo(() => {
+    const rec = selectedRecord();
+    if (!rec) return null;
+    const assignedSahayak = selectedSahayak();
     const masterOn = Boolean(portalState.enableDigitalSignatures);
     return {
       rec,
       filename: buildRemandPdfFilename(rec),
       sigStatus: {
         masterOn,
-        sahayakOn: masterOn && assignedSahayak?.enableSignature !== false && Boolean(assignedSahayak?.signature),
+        sahayakOn:
+          masterOn &&
+          portalState.enableSahayakSignature !== false &&
+          assignedSahayak?.enableSignature !== false &&
+          Boolean(assignedSahayak?.signature),
         supOn: masterOn && portalState.enableSupervisorSignature !== false && Boolean(portalState.supervisorSignature),
         bdoOn: masterOn && portalState.enableBdoSignature !== false && Boolean(portalState.bdoSignature),
         ddcOn: masterOn && portalState.enableDdcSignature !== false && Boolean(portalState.ddcSignature),
@@ -268,7 +278,8 @@ export function IneligibleRemandView(): JSX.Element {
                 <span class="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-bold text-stone-600">
                   <ShieldCheck size={12} class="shrink-0 text-emerald-700" aria-hidden="true" />
                   <span>
-                    मास्टर: {portalState.enableDigitalSignatures ? "ON" : "OFF"} • पर्यवेक्षक:{" "}
+                    मास्टर: {portalState.enableDigitalSignatures ? "ON" : "OFF"} • सहायक:{" "}
+                    {portalState.enableSahayakSignature !== false ? "ON" : "OFF"} • पर्यवेक्षक:{" "}
                     {portalState.enableSupervisorSignature !== false ? "ON" : "OFF"} • BDO:{" "}
                     {portalState.enableBdoSignature !== false ? "ON" : "OFF"} • DDC:{" "}
                     {portalState.enableDdcSignature !== false ? "ON" : "OFF"}
@@ -291,6 +302,52 @@ export function IneligibleRemandView(): JSX.Element {
               >
                 <span>मास्टर Sign: {portalState.enableDigitalSignatures ? "ON" : "OFF"}</span>
               </button>
+              <button
+                type="button"
+                aria-pressed={portalState.enableSahayakSignature !== false}
+                onClick={() => {
+                  setPortalState(
+                    "enableSahayakSignature",
+                    portalState.enableSahayakSignature === false,
+                  );
+                  persistMasterSigToggle();
+                }}
+                class={`inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-extrabold transition ${
+                  portalState.enableSahayakSignature !== false
+                    ? "border-emerald-700 bg-emerald-700 text-white"
+                    : "border-stone-300 bg-stone-50 text-stone-700"
+                }`}
+              >
+                <span>
+                  सहायक (सभी): {portalState.enableSahayakSignature !== false ? "ON" : "OFF"}
+                </span>
+              </button>
+              <Show when={selectedSahayak()}>
+                {(sah) => (
+                  <button
+                    type="button"
+                    aria-pressed={sah().enableSignature !== false}
+                    onClick={() => {
+                      setPortalState(
+                        "sahayaks",
+                        (s) => s.id === sah().id,
+                        "enableSignature",
+                        sah().enableSignature === false,
+                      );
+                      persistMasterSigToggle();
+                    }}
+                    class={`inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-extrabold transition ${
+                      sah().enableSignature !== false
+                        ? "border-teal-700 bg-teal-700 text-white"
+                        : "border-stone-300 bg-stone-50 text-stone-700"
+                    }`}
+                  >
+                    <span class="max-w-[140px] truncate">
+                      {sah().name}: {sah().enableSignature !== false ? "ON" : "OFF"}
+                    </span>
+                  </button>
+                )}
+              </Show>
               <button
                 type="button"
                 aria-pressed={portalState.enableSupervisorSignature !== false}

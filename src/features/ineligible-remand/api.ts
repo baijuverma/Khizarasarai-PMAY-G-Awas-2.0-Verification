@@ -65,7 +65,10 @@ function resolveMasterSignatures(rec: BeneficiaryRecord): {
   );
 
   let sahSigPath = "";
-  if (assignedSahayak?.enableSignature !== false) {
+  if (
+    portalState.enableSahayakSignature !== false &&
+    assignedSahayak?.enableSignature !== false
+  ) {
     const decoded = decodeDataImage(assignedSahayak?.signature);
     if (decoded) {
       sahSigPath = `/sig_sah.${decoded.ext}`;

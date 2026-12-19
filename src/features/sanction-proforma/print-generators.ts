@@ -385,7 +385,9 @@ export async function printAwasSanctionProforma(
 
     const showSigs = Boolean(portalState.enableDigitalSignatures);
     const sahSigPath =
-      showSigs && assignedSahayak?.enableSignature !== false
+      showSigs &&
+      portalState.enableSahayakSignature !== false &&
+      assignedSahayak?.enableSignature !== false
         ? mapSignatureShadow(compiler, "sig_sah", assignedSahayak?.signature)
         : null;
     const supSigPath =
@@ -685,7 +687,9 @@ export async function printAwasRejectionProforma(
 
     const showSigs = Boolean(portalState.enableDigitalSignatures);
     const sahSigPath =
-      showSigs && assignedSahayak?.enableSignature !== false
+      showSigs &&
+      portalState.enableSahayakSignature !== false &&
+      assignedSahayak?.enableSignature !== false
         ? mapSignatureShadow(compiler, "sig_sah", assignedSahayak?.signature)
         : null;
     const supSigPath =

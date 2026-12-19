@@ -111,6 +111,7 @@ interface PortalState {
   enableSupervisorSignature: boolean;
   enableBdoSignature: boolean;
   enableDdcSignature: boolean;
+  enableSahayakSignature: boolean;
   enableDigitalSignatures: boolean;
   masterPanchayats: PanchayatInfo[];
   villageJobCardPrefixes: Record<string, string>;
@@ -155,6 +156,7 @@ function createInitialState(): PortalState {
     enableSupervisorSignature: true,
     enableBdoSignature: true,
     enableDdcSignature: true,
+    enableSahayakSignature: true,
     enableDigitalSignatures: true,
     masterPanchayats: DEFAULT_PANCHAYATS.map((p) => ({ ...p })),
     villageJobCardPrefixes: { ...DEFAULT_VILLAGE_JC_PREFIXES },
@@ -652,6 +654,7 @@ export function saveConfigToLocal(): void {
       enableSupervisorSignature: portalState.enableSupervisorSignature !== false,
       enableBdoSignature: portalState.enableBdoSignature !== false,
       enableDdcSignature: portalState.enableDdcSignature !== false,
+      enableSahayakSignature: portalState.enableSahayakSignature !== false,
       enableDigitalSignatures: Boolean(portalState.enableDigitalSignatures),
       masterPanchayats: unwrap(portalState.masterPanchayats),
       villageJobCardPrefixes: unwrap(portalState.villageJobCardPrefixes),
@@ -737,6 +740,9 @@ export function loadStateFromLocal(
       }
       if (typeof parsed.enableDdcSignature === "boolean") {
         setPortalState("enableDdcSignature", parsed.enableDdcSignature);
+      }
+      if (typeof parsed.enableSahayakSignature === "boolean") {
+        setPortalState("enableSahayakSignature", parsed.enableSahayakSignature);
       }
       if (typeof parsed.enableDigitalSignatures === "boolean") {
         setPortalState("enableDigitalSignatures", parsed.enableDigitalSignatures);
@@ -1123,6 +1129,9 @@ export function initFirebaseFromUrl(rawUrl: string): void {
         }
         if (typeof meta.enableDdcSignature === "boolean") {
           setPortalState("enableDdcSignature", meta.enableDdcSignature);
+        }
+        if (typeof meta.enableSahayakSignature === "boolean") {
+          setPortalState("enableSahayakSignature", meta.enableSahayakSignature);
         }
         if (typeof meta.enableDigitalSignatures === "boolean") {
           setPortalState("enableDigitalSignatures", meta.enableDigitalSignatures);
@@ -1622,6 +1631,7 @@ export function scheduleFirebaseMetaPush(): void {
       enableSupervisorSignature: portalState.enableSupervisorSignature !== false,
       enableBdoSignature: portalState.enableBdoSignature !== false,
       enableDdcSignature: portalState.enableDdcSignature !== false,
+      enableSahayakSignature: portalState.enableSahayakSignature !== false,
       enableDigitalSignatures: Boolean(portalState.enableDigitalSignatures),
       villageJobCardPrefixes: portalState.villageJobCardPrefixes,
       updatedAt: Date.now(),
