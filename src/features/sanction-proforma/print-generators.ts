@@ -7,6 +7,8 @@ import {
 } from "@shared/db";
 import {
   formatPanchayatDisplay,
+  getPanchayatCanonical,
+  getPanchayatInfo,
   getSahayakForPanchayat,
   getStatusHindi,
   normKey,
@@ -14,23 +16,10 @@ import {
   todayFormatted,
   type BeneficiaryRecord,
 } from "@shared/lib";
+import { getTypstCompiler } from "@shared/pdf";
 import { pdfGenerating, setPdfGenerating } from "./pdf-state";
 
 export { pdfGenerating };
-
-const BASE_PREFIX = (() => {
-  const raw = import.meta.env.BASE_URL || "/";
-  return raw.endsWith("/") ? raw : `${raw}/`;
-})();
-
-function resolveAssetUrl(relativePath: string): string {
-  const cleanRel = relativePath.replace(/^\/+/, "");
-  const joined = `${BASE_PREFIX}${cleanRel}`;
-  if (typeof window !== "undefined") {
-    return new URL(joined, window.location.href).href;
-  }
-  return joined;
-}
 
 const PMAYG_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="112" height="36" viewBox="0 0 112 36">
   <rect x="0.5" y="0.5" width="111" height="35" fill="#fffbeb" stroke="#d6d3d1" stroke-width="0.9"/>
@@ -48,8 +37,6 @@ const ARROW_DOWN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="10" heigh
 const ARROW_LEFT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 12 12"><path d="M10.5 6H2M2 6L5.5 2.5M2 6L5.5 9.5" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const ARROW_RIGHT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 12 12"><path d="M1.5 6H10M10 6L6.5 2.5M10 6L6.5 9.5" fill="none" stroke="black" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
-let warmCompilerPromise: Promise<TypstCompiler> | null = null;
-
 function yieldToUi(): Promise<void> {
   return new Promise((resolve) => {
     if (typeof requestAnimationFrame === "function") {
@@ -61,27 +48,7 @@ function yieldToUi(): Promise<void> {
 }
 
 export function preloadPdfEngine(): Promise<TypstCompiler> {
-  if (!warmCompilerPromise) {
-    warmCompilerPromise = (async () => {
-      const [{ createTypstCompiler, loadFonts }] = await Promise.all([
-        import("@myriaddreamin/typst.ts"),
-      ]);
-      const wasmUrl = resolveAssetUrl("typst_ts_web_compiler_bg.wasm");
-      const regFontUrl = resolveAssetUrl("fonts/NotoSansDevanagari-Regular.ttf");
-      const boldFontUrl = resolveAssetUrl("fonts/NotoSansDevanagari-Bold.ttf");
-
-      const compiler = createTypstCompiler();
-      await compiler.init({
-        getModule: () => wasmUrl,
-        beforeBuild: [loadFonts([regFontUrl, boldFontUrl], { assets: false })],
-      });
-      return compiler;
-    })().catch((err) => {
-      warmCompilerPromise = null;
-      throw err;
-    });
-  }
-  return warmCompilerPromise;
+  return getTypstCompiler();
 }
 
 function typStr(raw: unknown): string {
@@ -268,6 +235,70 @@ async function compileProformaWithSignatureGuard(
     throw new Error("Typst PDF export produced empty output");
   }
   return singlePassPdf;
+}
+
+function sanitizeFileToken(raw: unknown, fallback: string): string {
+  const cleaned = String(raw ?? "")
+    .trim()
+    .replace(/[^\p{L}\p{N}_-]+/gu, "_")
+    .replace(/^_+|_+$/g, "");
+  return cleaned || fallback;
+}
+
+function resolveSelectedGpLabel(list: BeneficiaryRecord[]): string {
+  if (portalState.filters.panchayat !== "ALL") {
+    const canon = getPanchayatCanonical(
+      portalState.filters.panchayat,
+      undefined,
+      portalState.masterPanchayats,
+    );
+    const info = getPanchayatInfo(canon, portalState.masterPanchayats);
+    return sanitizeFileToken(info.code || canon || portalState.filters.panchayat, "GP");
+  }
+
+  const uniqueGps = new Set<string>();
+  for (const rec of list) {
+    const canon = getPanchayatCanonical(rec.panchayat, rec.jobCard, portalState.masterPanchayats);
+    const info = getPanchayatInfo(canon, portalState.masterPanchayats);
+    uniqueGps.add(sanitizeFileToken(info.code || canon || rec.panchayat, "GP"));
+  }
+
+  const gpList = Array.from(uniqueGps);
+  if (gpList.length === 1) return gpList[0];
+  if (gpList.length > 1 && gpList.length <= 3) return gpList.sort().join("-");
+  return "All_GP";
+}
+
+function buildProformaPdfFileName(opts: {
+  kind: "Sanction" | "Rejection";
+  list: BeneficiaryRecord[];
+  onlyNew: boolean;
+  selectedOnly: boolean;
+  includeCategory?: boolean;
+}): string {
+  const datePart = todayFormatted();
+  if (opts.selectedOnly) {
+    const gpPart = resolveSelectedGpLabel(opts.list);
+    const catPart =
+      opts.includeCategory && portalState.filters.category !== "ALL"
+        ? `_${sanitizeFileToken(portalState.filters.category, "Cat")}`
+        : "";
+    return `AwasPlus2_${opts.kind}_Selected_${gpPart}_${opts.list.length}${catPart}_${datePart}.pdf`;
+  }
+
+  const safeGp = sanitizeFileToken(
+    portalState.filters.panchayat === "ALL" ? "All_GP" : portalState.filters.panchayat,
+    "All_GP",
+  );
+  const newPrefix = opts.onlyNew ? "New_" : "";
+  if (opts.includeCategory) {
+    const safeCat = sanitizeFileToken(
+      portalState.filters.category === "ALL" ? "All_Cat" : portalState.filters.category,
+      "All_Cat",
+    );
+    return `AwasPlus2_${opts.kind}_${newPrefix}${safeGp}_${safeCat}_${datePart}.pdf`;
+  }
+  return `AwasPlus2_${opts.kind}_${newPrefix}${safeGp}_${datePart}.pdf`;
 }
 
 function downloadPdfBytes(bytes: Uint8Array, fileName: string): void {
@@ -582,13 +613,13 @@ ${sigBlockTypst}
 
     const pdfBytes = await compileProformaWithSignatureGuard(compiler, buildSanctionTypst, list.length);
     void markSanctionExported(list);
-    const safeGp = String(
-      portalState.filters.panchayat === "ALL" ? "All_GP" : portalState.filters.panchayat,
-    ).replace(/[^A-Za-z0-9_-]/g, "_");
-    const safeCat = String(
-      portalState.filters.category === "ALL" ? "All_Cat" : portalState.filters.category,
-    ).replace(/[^A-Za-z0-9_-]/g, "_");
-    const fileName = `AwasPlus2_Sanction_${onlyNew ? "New_" : ""}${safeGp}_${safeCat}_${todayFormatted()}.pdf`;
+    const fileName = buildProformaPdfFileName({
+      kind: "Sanction",
+      list,
+      onlyNew,
+      selectedOnly,
+      includeCategory: true,
+    });
     downloadPdfBytes(pdfBytes, fileName);
     showToast(`✅ ${fileName} डाउनलोड हो गया!`);
   } catch (err) {
@@ -776,10 +807,12 @@ ${sigBlockTypst}
 
     const pdfBytes = await compileProformaWithSignatureGuard(compiler, buildRejectionTypst, list.length);
     void markRejectionExported(list);
-    const safeGp = String(
-      portalState.filters.panchayat === "ALL" ? "All_GP" : portalState.filters.panchayat,
-    ).replace(/[^A-Za-z0-9_-]/g, "_");
-    const fileName = `AwasPlus2_Rejection_${onlyNew ? "New_" : ""}${safeGp}_${todayFormatted()}.pdf`;
+    const fileName = buildProformaPdfFileName({
+      kind: "Rejection",
+      list,
+      onlyNew,
+      selectedOnly,
+    });
     downloadPdfBytes(pdfBytes, fileName);
     showToast(`✅ ${fileName} डाउनलोड हो गया!`);
   } catch (err) {

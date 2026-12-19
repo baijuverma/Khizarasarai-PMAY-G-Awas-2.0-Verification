@@ -4,6 +4,7 @@ import { AuthGate } from "@features/auth-gate";
 import { DashboardNavCards, DashboardView, SyncStatusBanner } from "@features/dashboard";
 import { PortalFilters } from "@features/portal-filters";
 import { PortalHeader } from "@features/portal-header";
+import { regPdfGenerating } from "@features/registration-form/pdf-state";
 import { pdfGenerating } from "@features/sanction-proforma/pdf-state";
 import {
   bootstrapPortal,
@@ -45,6 +46,7 @@ const LazySanctionDetailsModal = lazy(() =>
 );
 
 const loadPrint = () => import("@features/sanction-proforma/print-generators");
+const loadRegForm = () => import("@features/registration-form/api");
 const loadExcel = () => import("@features/excel-tools/excel-operations");
 
 export default function HomePage(): JSX.Element {
@@ -85,6 +87,9 @@ export default function HomePage(): JSX.Element {
 
   const runPrintThreePage = (recId: string) =>
     void loadPrint().then((m) => m.printThreePageDrdaForm(recId));
+
+  const runPrintSanctionedRegForm = (recId: string) =>
+    void loadRegForm().then((m) => m.generateThreePageRegistrationPdf(recId));
 
   return (
     <>
@@ -168,7 +173,9 @@ export default function HomePage(): JSX.Element {
               <Suspense>
                 <LazyBeneficiaryListsView
                   pdfBusy={pdfGenerating()}
+                  regPdfBusy={regPdfGenerating()}
                   onPrintThreePageForm={runPrintThreePage}
+                  onPrintSanctionedRegForm={runPrintSanctionedRegForm}
                 />
               </Suspense>
             </Show>

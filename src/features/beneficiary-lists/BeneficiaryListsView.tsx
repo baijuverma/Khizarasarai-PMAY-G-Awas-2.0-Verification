@@ -3,12 +3,18 @@ import {
   CalendarCheck,
   CircleCheck,
   CirclePause,
+  Compass,
+  CreditCard,
   FilePenLine,
+  FileText,
   Landmark,
+  LoaderCircle,
   Lock,
+  Phone,
   Send,
   SquareCheck,
   Undo2,
+  Wheat,
 } from "lucide-solid";
 import {
   holdSelectedFromDrda,
@@ -27,6 +33,7 @@ import {
   PAGE_SIZE_CARDS,
   filterNoKhataBySubfilter,
   filterVerifiedBySubfilter,
+  hasActualJobCard,
   hasKhataKhesraValue,
   isMasterUser,
   isSuperMasterUser,
@@ -41,7 +48,9 @@ import { BeneficiaryCard } from "./BeneficiaryCard";
 
 export interface BeneficiaryListsViewProps {
   pdfBusy?: boolean;
+  regPdfBusy?: boolean;
   onPrintThreePageForm: (recId: string) => void;
+  onPrintSanctionedRegForm?: (recId: string) => void;
 }
 
 export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Element {
@@ -888,24 +897,96 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                           </span>
                         </Show>
                       </div>
-                      <Show when={isMaster()}>
-                        <button
-                          type="button"
-                          onClick={() => setDistrictSanctionFlag([r.id], false)}
-                          class="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-emerald-800"
-                        >
-                          <CircleCheck size={13} class="shrink-0" aria-hidden="true" />
-                          <span>स्वीकृत</span>
-                          <span aria-hidden="true">•</span>
-                          <Undo2 size={12} class="shrink-0" aria-hidden="true" />
-                          <span>हटाएं</span>
-                        </button>
-                      </Show>
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <Show when={props.onPrintSanctionedRegForm}>
+                          <button
+                            type="button"
+                            disabled={Boolean(props.regPdfBusy)}
+                            onClick={() => props.onPrintSanctionedRegForm?.(r.id)}
+                            class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-purple-800 px-3.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-purple-900 disabled:cursor-wait disabled:opacity-65"
+                          >
+                            <Show
+                              when={props.regPdfBusy}
+                              fallback={<FileText size={13} class="shrink-0" aria-hidden="true" />}
+                            >
+                              <LoaderCircle size={13} class="shrink-0 animate-spin" aria-hidden="true" />
+                            </Show>
+                            <span>{props.regPdfBusy ? "PDF बन रहा..." : "3-पेज रजि. फॉर्म PDF"}</span>
+                          </button>
+                        </Show>
+                        <Show when={isMaster()}>
+                          <button
+                            type="button"
+                            onClick={() => setDistrictSanctionFlag([r.id], false)}
+                            class="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-emerald-800"
+                          >
+                            <CircleCheck size={13} class="shrink-0" aria-hidden="true" />
+                            <span>स्वीकृत</span>
+                            <span aria-hidden="true">•</span>
+                            <Undo2 size={12} class="shrink-0" aria-hidden="true" />
+                            <span>हटाएं</span>
+                          </button>
+                        </Show>
+                      </div>
                     </div>
                     <div class="mt-1 text-xs text-stone-600">
                       पिता/पति: <strong>{r.father || "-"}</strong> • {r.panchayat} (
                       {r.village || "-"}) • कोटि: {r.category || "-"}
+                      <Show when={r.mobile}>
+                        {" • "}
+                        <span class="inline-flex items-center gap-1 align-baseline">
+                          <Phone size={11} class="shrink-0 text-stone-500" aria-hidden="true" />
+                          <span>{r.mobile}</span>
+                        </span>
+                      </Show>
                     </div>
+                    <Show
+                      when={
+                        r.aadhaarNo ||
+                        hasKhataKhesraValue(r.khataKhesra) ||
+                        hasActualJobCard(r.jobCard) ||
+                        r.chauhaddiNorth ||
+                        r.chauhaddiSouth ||
+                        r.chauhaddiEast ||
+                        r.chauhaddiWest
+                      }
+                    >
+                      <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-stone-700">
+                        <Show when={r.aadhaarNo}>
+                          <span class="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-white px-2 py-0.5 font-mono text-emerald-900">
+                            <CreditCard size={11} class="shrink-0" aria-hidden="true" />
+                            <span>आधार: {r.aadhaarNo}</span>
+                          </span>
+                        </Show>
+                        <Show when={hasKhataKhesraValue(r.khataKhesra)}>
+                          <span class="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-white px-2 py-0.5 text-sky-900">
+                            <Wheat size={11} class="shrink-0" aria-hidden="true" />
+                            <span>खाता/खेसरा: {r.khataKhesra}</span>
+                          </span>
+                        </Show>
+                        <Show when={hasActualJobCard(r.jobCard)}>
+                          <span class="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-white px-2 py-0.5 font-mono text-stone-800">
+                            <span>जॉब कार्ड: {r.jobCard}</span>
+                          </span>
+                        </Show>
+                        <Show
+                          when={
+                            r.chauhaddiNorth ||
+                            r.chauhaddiSouth ||
+                            r.chauhaddiEast ||
+                            r.chauhaddiWest
+                          }
+                        >
+                          <span class="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-950">
+                            <Compass size={11} class="shrink-0" aria-hidden="true" />
+                            <span>
+                              चौहद्दी: उ-{r.chauhaddiNorth || "-"} / द-{r.chauhaddiSouth || "-"} /
+                              पू-{r.chauhaddiEast || "-"} / प-{r.chauhaddiWest || "-"}
+                            </span>
+                          </span>
+                        </Show>
+                      </div>
+                    </Show>
                     <ActivityHistoryBox record={r} />
                   </article>
                 )}
