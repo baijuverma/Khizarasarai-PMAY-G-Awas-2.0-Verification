@@ -59,25 +59,25 @@ export const REGISTRATION_FORM_TYPST = `
 // ============================================================================
 #grid(
   columns: (78pt, 1fr),
-  gutter: 4pt,
+  gutter: 6pt,
   align: (left + top, center + top),
   [#pmaygLogo()],
   [
-    #v(0pt)
-    #text(size: 14.2pt, fill: black)[
-      #underline(offset: 2.2pt, stroke: 0.8pt + black)[कार्यालय, प्रखण्ड विकास पदाधिकारी, खिजरसराय, गया।]
-    ]
     #v(1pt)
-    #text(size: 9.5pt)[
-      प्रधानमंत्री आवास योजना—ग्रामीण आवास प्लस 2.0 #text(weight: "bold")[(2.0, 2024)] Registration Form
+    #text(size: 16pt, weight: "bold", fill: black)[
+      #underline(offset: 2.8pt, stroke: 1.05pt + black)[कार्यालय, प्रखण्ड विकास पदाधिकारी, खिजरसराय, गया।]
     ]
-    #v(0.5pt)
-    #text(size: 9.5pt)[
+    #v(5pt)
+    #text(size: 9.8pt, fill: black)[
+      प्रधानमंत्री आवास योजना - ग्रामीण (Awas + 2.0) 2024 Registration Form
+    ]
+    #v(2.5pt)
+    #text(size: 9.5pt, fill: black)[
       ग्राम सभा के द्वारा पारित योग्य लाभार्थियों का आवास +2.0 योजना का निबंधन फार्म
     ]
   ],
 )
-#v(0.5pt)
+#v(2pt)
 #align(center)[
   #text(size: 8.8pt)[
     पंचायत #fillSlot(data.panchayatDisplay, 118pt, sz: 9.6pt)
