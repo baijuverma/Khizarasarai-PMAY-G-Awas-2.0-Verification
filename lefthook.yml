@@ -1,0 +1,167 @@
+# FreeWeb Serverless v14 Automated Ultra-Fast Quality & Boundary Guards
+# Architecture: Domain-Driven Modular Monorepo + Autonomous Vertical-Slice FSD (Zero Micro-Frontends, 1-2s Pre-Commit, 8 GB RAM Safe)
+pre-commit:
+  parallel: true
+  commands:
+    secret-leak-guard:
+      run: |
+        if command -v gitleaks >/dev/null 2>&1; then
+          gitleaks protect --staged
+        else
+          STAGED=$(git diff --cached --name-only)
+          if printf '%s\n' "$STAGED" | grep -Eq '(^\.env\.local$|^\.dev\.vars$|serviceAccount.*\.json$|\.pem$|\.key$)'; then
+            echo "ERROR: Secret/local env file staged! Remove from staging immediately."
+            exit 1
+          fi
+          if git diff --cached | grep -En '^\+.*(BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AIza[0-9A-Za-z_-]{35}|ghp_[0-9A-Za-z]{36})' >/dev/null; then
+            echo "ERROR: Potential hardcoded secret/private key detected in staged diff!"
+            exit 1
+          fi
+        fi
+
+    forbid-npm-yarn-lockfiles:
+      run: |
+        if git diff --cached --name-only | grep -Eq '(^|/)(package-lock\.json|yarn\.lock)$'; then
+          echo "ERROR: Strictly pnpm only! Delete package-lock.json / yarn.lock and use pnpm."
+          exit 1
+        fi
+
+    forbid-banned-packages:
+      glob: "{package.json,apps/*/package.json,packages/*/package.json,packages/domains/*/package.json}"
+      run: |
+        BANNED='^(react|react-dom|next|vue|nuxt|svelte|@sveltejs/.*|angular|@angular/.*|jquery|bootstrap|axios|lodash|moment|framer-motion|@emotion/.*|styled-components|pdf-lib|@pdf-lib/fontkit|jspdf|jspdf-autotable|pdfmake|html2canvas|electron-pos-printer|qrcode|qrcode\.react|react-qr-code|qr-code-styling|jsbarcode|bwip-js|html5-qrcode|pg|pg-pool|postgres|mysql|mysql2|mongodb|mongoose|redis|ioredis|@supabase/supabase-js|prisma|@prisma/client|jsonwebtoken|jwt-decode|jose|meilisearch|@meilisearch/.*|@elastic/elasticsearch|algoliasearch|typesense|react-google-recaptcha|vue-recaptcha|@marsidev/react-turnstile|solid-turnstile|fingerprintjs|steiger|uuid|shortid)$'
+        BAD=0
+        for pkgfile in {staged_files}; do
+          [ -f "$pkgfile" ] || continue
+          PKGS=$(tr -d '\r' < "$pkgfile" | awk '
+            /"(dependencies|devDependencies|peerDependencies|optionalDependencies)"[[:space:]]*:[[:space:]]*\{/ {
+              if ($0 !~ /\}/) in_dep=1
+              next
+            }
+            in_dep && /^[[:space:]]*\}/ { in_dep=0; next }
+            in_dep && /"[^"]+"[[:space:]]*:/ {
+              line=$0; sub(/^[[:space:]]*"/, "", line); sub(/".*/, "", line); print line
+            }
+          ')
+          for pkg in $PKGS; do
+            if printf '%s\n' "$pkg" | grep -Eq "$BANNED"; then
+              echo "ERROR: Permanently forbidden package in $pkgfile -> $pkg (See GEMINI.md Section 4)"
+              BAD=1
+            fi
+          done
+        done
+        [ "$BAD" -eq 0 ]
+
+    forbid-tailwind-v3-config:
+      run: |
+        if git diff --cached --name-only | grep -Eq '(^|/)tailwind\.config\.(js|cjs|mjs|ts)$'; then
+          echo "ERROR: Legacy Tailwind v3 config detected! Use Tailwind CSS v4 CSS-first @theme in app.css."
+          exit 1
+        fi
+
+    forbid-external-cdn:
+      glob: "{index.html,apps/*/index.html,src/**/*.{ts,tsx,js,jsx,css,html},apps/*/src/**/*.{ts,tsx,js,jsx,css,html},packages/*/src/**/*.{ts,tsx,js,jsx,css,html},packages/domains/*/src/**/*.{ts,tsx,js,jsx,css,html}}"
+      run: |
+        if grep -nE '<(script|link)[^>]+https?://|@import[^;]+https?://' {staged_files} 2>/dev/null; then
+          echo "ERROR: External CDN script/link/@import tags are prohibited! Bundle locally or load from public/ via BASE_URL."
+          exit 1
+        fi
+
+    forbid-localstorage-tokens:
+      glob: "{src,apps/*/src,packages/*/src,packages/domains/*/src}/**/*.{ts,tsx,js,jsx}"
+      run: |
+        if grep -inE 'localStorage\.(setItem|getItem)\([^\)]*(token|jwt|paseto|auth|session)' {staged_files} 2>/dev/null; then
+          echo "ERROR: Storing auth tokens in localStorage is banned! Use Firebase Auth or HttpOnly cookies."
+          exit 1
+        fi
+
+    forbid-bad-pdf-fonts-and-print-fallback:
+      run: |
+        BAD=0
+        if [ -d "public/fonts" ]; then
+          if find "public/fonts" -type f \( -iname '*.woff2' -o -iname '*VariableFont*' \) | grep -q .; then
+            echo "ERROR: Strictly static .ttf fonts ONLY in public/fonts (no .woff2 or VariableFont for Typst WASM)!"
+            BAD=1
+          fi
+        fi
+        for pdir in src/shared/pdf packages/pdf-typst/src; do
+          if [ -d "$pdir" ]; then
+            if grep -rnE 'window\.print\(' "$pdir" 2>/dev/null; then
+              echo "ERROR: window.print() fallback is banned in $pdir! Use Typst WASM (@myriaddreamin/typst.ts) only."
+              BAD=1
+            fi
+          fi
+        done
+        [ "$BAD" -eq 0 ]
+
+    forbid-d1-sql-antipatterns:
+      glob: "{migrations/**/*.sql,functions/**/*.{ts,js}}"
+      run: |
+        BAD=0
+        for f in {staged_files}; do
+          case "$f" in
+            *.sql)
+              if tr -d '\r' < "$f" | sed 's/--.*$//' | grep -inE "(\bOFFSET\b|LIKE[[:space:]]+'%|(SELECT([[:space:]]+DISTINCT)?|RETURNING)([^;]*,[[:space:]]*\*|[[:space:]]+)(\*|[a-zA-Z0-9_]+\.\*)([[:space:],;]|$))" >/dev/null; then
+                echo "ERROR: SQL OFFSET, SELECT *, or LIKE '%...' found in $f! Use explicit columns & Keyset Pagination."
+                BAD=1
+              fi
+              ;;
+            *.ts|*.js)
+              if tr -d '\r' < "$f" | grep -En '\.prepare\([[:space:]]*`[^`]*\$\{' >/dev/null; then
+                echo "ERROR: Unsafe SQL string interpolation in env.DB.prepare(...) in $f! Use parameterized .bind(...)."
+                BAD=1
+              fi
+              ;;
+          esac
+        done
+        [ "$BAD" -eq 0 ]
+
+    forbid-uuid-antipatterns:
+      glob: "{migrations/**/*.sql,src/**/*.{ts,tsx,js,jsx},apps/*/src/**/*.{ts,tsx,js,jsx},packages/*/src/**/*.{ts,tsx,js,jsx},packages/domains/*/src/**/*.{ts,tsx,js,jsx},functions/**/*.{ts,js}}"
+      run: |
+        BAD=0
+        for f in {staged_files}; do
+          case "$f" in
+            *.sql)
+              if tr -d '\r' < "$f" | sed 's/--.*$//' | grep -inE '\bAUTOINCREMENT\b' >/dev/null; then
+                echo "ERROR: SQL AUTOINCREMENT found in $f! Use TEXT PRIMARY KEY with RFC 9562 UUIDv7."
+                BAD=1
+              fi
+              ;;
+            *.ts|*.tsx|*.js|*.jsx)
+              if tr -d '\r' < "$f" | grep -En 'crypto\.randomUUID\(' >/dev/null; then
+                echo "ERROR: crypto.randomUUID() (UUIDv4) found in $f! Use zero-dep RFC 9562 uuidv7() from @repo/contracts or @shared/lib/uuidv7."
+                BAD=1
+              fi
+              ;;
+          esac
+        done
+        [ "$BAD" -eq 0 ]
+
+    forbid-open-firestore-rules:
+      glob: "firestore.rules"
+      run: |
+        if tr -d '\r' < firestore.rules | grep -inE 'allow[[:space:]]+(read,[[:space:]]*write|write)[[:space:]]*:[[:space:]]*if[[:space:]]+true' >/dev/null; then
+          echo "ERROR: Open public write rule (if true) detected in firestore.rules! Lock with request.auth & ownership checks."
+          exit 1
+        fi
+
+    frontend-fast-format-and-lint:
+      glob: "{apps,packages,src,functions}/**/*.{ts,tsx,js,jsx}"
+      run: pnpm exec oxfmt --check {staged_files} && pnpm exec oxlint --deny-warnings {staged_files}
+
+    enforce-domain-fsd-boundaries:
+      glob: "{apps,packages,src,functions}/**/*.{ts,tsx,js,jsx}"
+      run: node scripts/check-fsd-boundaries.mjs --staged && pnpm exec eslint {staged_files}
+
+    frontend-affected-typecheck-and-arch:
+      glob: "{apps,packages,src}/**/*.{ts,tsx}"
+      run: node scripts/run-turbo-affected.mjs pre-commit
+
+    staged-diff-summary:
+      run: git diff --cached --stat
+
+pre-push:
+  commands:
+    frontend-final-push-gate:
+      run: node scripts/run-turbo-affected.mjs pre-push

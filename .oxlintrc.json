@@ -1,0 +1,29 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "rules": {
+    "no-unused-vars": "warn",
+    "eqeqeq": "error",
+    "no-debugger": "error",
+    "no-eval": "error"
+  },
+  "ignorePatterns": [
+    "dist/**",
+    "apps/*/dist/**",
+    "packages/*/dist/**",
+    "packages/domains/*/dist/**",
+    "dist-types/**",
+    "apps/*/dist-types/**",
+    "packages/*/dist-types/**",
+    "packages/domains/*/dist-types/**",
+    "node_modules/**",
+    ".turbo/**",
+    ".wrangler/**",
+    "playwright-report/**",
+    "test-results/**"
+  ]
+}

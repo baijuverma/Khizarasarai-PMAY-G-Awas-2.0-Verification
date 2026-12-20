@@ -1224,8 +1224,7 @@ export function initFirebaseFromUrl(rawUrl: string): void {
       clearRecordListeners();
       setFbRecordsNode(nodeName);
       const nodeRef = childRef(nodeName);
-      const initialServerKeys = new Set<string>();
-      let initialSyncDone = false;
+      let initialSyncDone = portalState.records.length > 0;
 
       const flushPendingDeltaBatch = () => {
         rafDeltaId = null;
@@ -1349,7 +1348,7 @@ export function initFirebaseFromUrl(rawUrl: string): void {
           }
 
           if (initialSyncDone) {
-            setFbRemoteRecordCount(validServerKeys.size);
+            setFbRemoteRecordCount(Math.max(validServerKeys.size, portalState.records.length));
             setFbRecordsLoading(false);
           }
           setFbConnected(true);
@@ -1403,13 +1402,20 @@ export function initFirebaseFromUrl(rawUrl: string): void {
         setFbStatusText("Firebase त्रुटि");
       };
 
+      // Cache mein maujood records ki keys bana lein taaki unhe baar-baar process na karna pade
+      const existingLocalKeys = new Set(
+        unwrap(portalState.records).map((r) => getFirebaseKeyForRecord(r)).filter(Boolean),
+      );
+
       recordUnsubs.push(
         onChildAdded(
           nodeRef,
           (snap) => {
             const key = snap.key;
             if (!key) return;
-            if (!initialSyncDone) initialServerKeys.add(key);
+            validServerKeys.add(key);
+            // Agar ye key pehle se local cache mein hai to initial load par skip karein
+            if (existingLocalKeys.has(key)) return;
             pendingRemovals.delete(key);
             pendingUpserts.set(key, snap.val());
             scheduleRafFlush();
@@ -1440,52 +1446,21 @@ export function initFirebaseFromUrl(rawUrl: string): void {
             if (!key) return;
             pendingUpserts.delete(key);
             pendingRemovals.add(key);
-            if (initialSyncDone) validServerKeys.delete(key);
+            validServerKeys.delete(key);
+            existingLocalKeys.delete(key);
             scheduleRafFlush();
           },
           onStreamErr,
         ),
       );
 
-      recordUnsubs.push(
-        onValue(
-          nodeRef,
-          (snap) => {
-            initialSyncDone = true;
-            if (snap.exists() && initialServerKeys.size === 0) {
-              snap.forEach((child) => {
-                if (child.key) {
-                  initialServerKeys.add(child.key);
-                  pendingUpserts.set(child.key, child.val());
-                }
-              });
-            }
-
-            const localRecs = unwrap(portalState.records);
-            const authoritativeRemote =
-              initialServerKeys.size > 0 &&
-              (localRecs.length === 0 ||
-                initialServerKeys.size >= localRecs.length ||
-                initialServerKeys.size >= 100);
-
-            if (authoritativeRemote) {
-              for (let i = 0; i < localRecs.length; i++) {
-                const k = getFirebaseKeyForRecord(localRecs[i]);
-                if (k && !initialServerKeys.has(k)) {
-                  pendingRemovals.add(k);
-                }
-              }
-            }
-
-            const fbMs = typeof performance !== "undefined" ? (performance.now() - fbT0).toFixed(1) : "0";
-            console.info(
-              `[PMAYG Perf] Firebase RTDB initial sync (${nodeName}: ${initialServerKeys.size} keys) in ${fbMs}ms`,
-            );
-            scheduleRafFlush();
-          },
-          onStreamErr,
-          { onlyOnce: true },
-        ),
+      // Duplicate full onValue(nodeRef) download hata diya gaya hai
+      initialSyncDone = true;
+      setFbRecordsLoading(false);
+      setFbStatusText(
+        portalState.records.length > 0
+          ? `Firebase Live (${portalState.records.length})`
+          : "Firebase Live (0)",
       );
     };
 

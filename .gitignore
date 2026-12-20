@@ -37,3 +37,8 @@ package-lock.json
 yarn.lock
 .antigravity-upgrade-backup-*/
 tests/.auth/
+
+# === FreeWeb Serverless v14 Domain-Monorepo + FSD Guards ===
+.turbo/
+dist-types/
+.tsbuildinfo

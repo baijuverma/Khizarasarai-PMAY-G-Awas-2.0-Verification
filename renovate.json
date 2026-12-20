@@ -1,0 +1,32 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":pinAllExceptPeerDependencies"
+  ],
+  "schedule": [
+    "before 6am on the first day of the month"
+  ],
+  "minimumReleaseAge": "7 days",
+  "prConcurrentLimit": 3,
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "minimumReleaseAge": "0 days",
+    "labels": ["security-urgent"]
+  },
+  "packageRules": [
+    {
+      "groupName": "Tailwind CSS v4 Ecosystem",
+      "matchPackageNames": ["tailwindcss", "@tailwindcss/vite"]
+    },
+    {
+      "groupName": "SolidJS & TanStack",
+      "matchPackageNames": ["solid-js", "@solidjs/router", "@tanstack/solid-table", "@tanstack/solid-virtual"]
+    },
+    {
+      "matchUpdateTypes": ["major"],
+      "labels": ["major-upgrade-manual-review"],
+      "minimumReleaseAge": "30 days"
+    }
+  ]
+}

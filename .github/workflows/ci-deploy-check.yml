@@ -1,0 +1,134 @@
+name: Auto Cloud Deploy-Check (v14 Domain-Monorepo & Dynamic Auto-Sharded Audit)
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  schedule:
+    - cron: "0 20 * * *" # Nightly 1:30 AM IST full sweep
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "ci-deploy-check-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  deploy-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NODE_OPTIONS: "--max-old-space-size=4096"
+    outputs:
+      route_count: ${{ steps.route_plan.outputs.route_count }}
+      shard_total: ${{ steps.route_plan.outputs.shard_total }}
+      run_sharded: ${{ steps.route_plan.outputs.run_sharded }}
+      shard_matrix: ${{ steps.route_plan.outputs.shard_matrix }}
+      dist_dir: ${{ steps.build_spa.outputs.dist_dir }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Static Hosting, Lockfile & Security Guard
+        run: |
+          test ! -f package-lock.json && test ! -f yarn.lock
+          if [ -f firestore.rules ]; then
+            if grep -inE 'allow[[:space:]]+(read,[[:space:]]*write|write)[[:space:]]*:[[:space:]]*if[[:space:]]+true' firestore.rules; then
+              echo "ERROR: Open public write rule detected in firestore.rules"
+              exit 1
+            fi
+          fi
+          if [ -d public/fonts ]; then
+            if find public/fonts -type f \( -name "*.woff2" -o -name "*VariableFont*" \) | grep -q .; then
+              echo "ERROR: Invalid Typst font (.woff2 or VariableFont) found in public/fonts"
+              exit 1
+            fi
+          fi
+      - name: Incremental Typecheck, FSD Arch, Fast Oxlint, ESLint, Format & Build
+        id: build_spa
+        run: |
+          pnpm run typecheck
+          pnpm run lint:arch
+          pnpm run lint:fast
+          pnpm run lint
+          pnpm run format:check
+          pnpm run build
+          if [ -d apps/web/dist ]; then
+            echo "dist_dir=apps/web/dist" >> "$GITHUB_OUTPUT"
+          else
+            echo "dist_dir=dist" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Compute Automatic Playwright Shard Plan (1 / 2 / 4 / 8 Shards)
+        id: route_plan
+        run: |
+          if [ -f tests/ui-audit.spec.ts ] && [ -f tests/audit-routes.mjs ]; then
+            node tests/audit-routes.mjs --shard-plan --github-output
+          else
+            {
+              echo "route_count=0"
+              echo "shard_total=1"
+              echo "run_sharded=false"
+              echo "shard_matrix=[1]"
+            } >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install Playwright Chromium (Inline Mode <= 400 Routes - Zero Extra VM)
+        if: hashFiles('tests/ui-audit.spec.ts') != '' && steps.route_plan.outputs.run_sharded == 'false'
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Run Tier-2 Full Route Audit Inline (<= 400 Routes)
+        if: hashFiles('tests/ui-audit.spec.ts') != '' && steps.route_plan.outputs.run_sharded == 'false'
+        run: pnpm run test:ui-audit:all
+      - name: Upload Built Dist for Parallel Audit Shards (> 400 Routes)
+        if: hashFiles('tests/ui-audit.spec.ts') != '' && steps.route_plan.outputs.run_sharded == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-built-dist
+          path: ${{ steps.build_spa.outputs.dist_dir }}
+          retention-days: 1
+
+  ui-audit-sharded:
+    needs: deploy-check
+    if: ${{ needs.deploy-check.outputs.run_sharded == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.deploy-check.outputs.shard_matrix) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Download Pre-Built Dist
+        uses: actions/download-artifact@v4
+        with:
+          name: ci-built-dist
+          path: ${{ needs.deploy-check.outputs.dist_dir }}
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Run Sharded Tier-2 UI Audit (${{ matrix.shard }}/${{ needs.deploy-check.outputs.shard_total }})
+        env:
+          PLAYWRIGHT_SHARD: "${{ matrix.shard }}/${{ needs.deploy-check.outputs.shard_total }}"
+        run: pnpm run test:ui-audit:all
