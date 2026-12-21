@@ -1211,11 +1211,11 @@ export async function pushRecordsBatchToFirebase(recordsList: BeneficiaryRecord[
     .catch((err) => console.warn("Batch upsert warning:", err));
 }
 
-export async function pushAllRecordsToFirebase(): Promise<void> {
+export async function pushAllRecordsToFirebase(): Promise<boolean> {
   const total = portalState.records.length;
   if (total === 0) {
     showToast("सिंक करने के लिए कोई रिकॉर्ड नहीं है", "warn");
-    return;
+    return false;
   }
 
   setPortalState("syncOverlay", {
@@ -1245,9 +1245,11 @@ export async function pushAllRecordsToFirebase(): Promise<void> {
     setFbRemoteRecordCount(total);
     setFbStatusText(`D1 Live (${total})`);
     showToast(`☁️ सभी ${result.upserted} रिकॉर्ड Cloudflare D1 पर सुरक्षित सेव हो गए!`);
+    return true;
   } catch (err) {
     console.error("Bulk D1 sync error:", err);
     showToast("Cloudflare D1 सिंक में त्रुटि आई — कृपया इंटरनेट चेक करें", "error");
+    return false;
   } finally {
     setPortalState("syncOverlay", { open: false, title: "", sub: "", percent: 0 });
   }

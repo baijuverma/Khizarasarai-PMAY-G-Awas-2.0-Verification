@@ -1069,25 +1069,36 @@ export function serializeRecordForFirebase(
   return clean;
 }
 
-export function extractRecordsFromAnyNode(
+const JSON_COLLECTION_KEYS = ["recordsMap", "beneficiaries", "records", "data", "items"] as const;
+
+const JSON_IGNORED_META_KEYS = new Set([
+  "meta",
+  "sahayaks",
+  "masterPanchayats",
+  "panchayatJobCardCodes",
+  "panchayatVbgramgUrls",
+  "villageJobCardCodes",
+  "villageJobCardPrefixes",
+  "learnedVillagePrefixes",
+  "jcDirectory",
+  "sharedBatches",
+  "activityLog",
+  "Activity_Log",
+]);
+
+function extractFromCollection(
   val: unknown,
-  masterPanchayats: PanchayatInfo[] = DEFAULT_PANCHAYATS,
+  masterPanchayats: PanchayatInfo[],
+  resolveGp: (rawGp: unknown, jcHint?: unknown) => string,
 ): BeneficiaryRecord[] {
   if (!val || typeof val !== "object") return [];
   const out: BeneficiaryRecord[] = [];
-  const resolveGp = createPanchayatResolver(masterPanchayats);
   if (Array.isArray(val)) {
     for (let idx = 0; idx < val.length; idx++) {
       const item = val[idx];
-      if (item && typeof item === "object") {
-        const rec = normalizeRecord(
-          { ...(item as Record<string, unknown>), _fbKey: String(idx) },
-          idx,
-          masterPanchayats,
-          resolveGp,
-        );
-        if (rec) out.push(rec);
-      }
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const rec = normalizeRecord(item, idx, masterPanchayats, resolveGp);
+      if (rec) out.push(rec);
     }
   } else {
     const mapVal = val as Record<string, unknown>;
@@ -1095,9 +1106,13 @@ export function extractRecordsFromAnyNode(
     for (let i = 0; i < keys.length; i++) {
       const k = keys[i];
       const item = mapVal[k];
-      if (!item || typeof item !== "object") continue;
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const rawObj = item as Record<string, unknown>;
+      const existingFbKey = typeof rawObj._fbKey === "string" ? rawObj._fbKey.trim() : "";
+      const hasExplicitId = rawObj.id != null && String(rawObj.id).trim() !== "";
+      const fbKey = existingFbKey || (!hasExplicitId && /^\d+$/.test(k) ? "" : k);
       const rec = normalizeRecord(
-        { ...(item as Record<string, unknown>), _fbKey: k },
+        fbKey ? { ...rawObj, _fbKey: fbKey } : rawObj,
         i,
         masterPanchayats,
         resolveGp,
@@ -1106,6 +1121,81 @@ export function extractRecordsFromAnyNode(
     }
   }
   return out;
+}
+
+export function extractRecordsFromAnyNode(
+  val: unknown,
+  masterPanchayats: PanchayatInfo[] = DEFAULT_PANCHAYATS,
+): BeneficiaryRecord[] {
+  if (!val || typeof val !== "object") return [];
+  const resolveGp = createPanchayatResolver(masterPanchayats);
+  return extractFromCollection(val, masterPanchayats, resolveGp);
+}
+
+function findBeneficiariesInNode(
+  node: unknown,
+  masterPanchayats: PanchayatInfo[],
+  resolveGp: (rawGp: unknown, jcHint?: unknown) => string,
+  depth: number,
+): BeneficiaryRecord[] {
+  if (!node || typeof node !== "object") return [];
+
+  if (Array.isArray(node)) {
+    return extractFromCollection(node, masterPanchayats, resolveGp);
+  }
+
+  const obj = node as Record<string, unknown>;
+
+  // 1) Prefer known collection containers (array or RTDB map)
+  for (const key of JSON_COLLECTION_KEYS) {
+    const candidate = obj[key];
+    if (!candidate || typeof candidate !== "object") continue;
+    const found = findBeneficiariesInNode(candidate, masterPanchayats, resolveGp, depth + 1);
+    if (found.length > 0) return found;
+  }
+
+  // 2) Direct flat map { id1: {...}, id2: {...} }
+  const directMap = extractFromCollection(obj, masterPanchayats, resolveGp);
+  if (directMap.length > 0) return directMap;
+
+  // 3) Nested Firebase RTDB root wrapper(s), e.g. { khizarsarai_pmayg_portal: { meta, recordsMap } }
+  if (depth < 4) {
+    let best: BeneficiaryRecord[] = [];
+    for (const key of Object.keys(obj)) {
+      if (JSON_IGNORED_META_KEYS.has(key)) continue;
+      const child = obj[key];
+      if (!child || typeof child !== "object") continue;
+      const found = findBeneficiariesInNode(child, masterPanchayats, resolveGp, depth + 1);
+      if (found.length > best.length) best = found;
+    }
+    if (best.length > 0) return best;
+  }
+
+  return [];
+}
+
+/**
+ * Automatically extracts and normalizes beneficiary records from any supported JSON upload:
+ * - Direct array: `[ { ... }, { ... } ]`
+ * - Wrapped collections (array or map): `{ beneficiaries: ... }`, `{ recordsMap: ... }`, `{ records: ... }`, `{ data: ... }`, `{ items: ... }`
+ * - Nested Firebase RTDB export: `{ khizarsarai_pmayg_portal: { meta: {...}, recordsMap: { ... } } }`
+ * - Flat RTDB map: `{ id1: { ... }, id2: { ... } }`
+ * - Single beneficiary object fallback
+ */
+export function extractBeneficiariesFromJson(
+  parsed: unknown,
+  masterPanchayats: PanchayatInfo[] = DEFAULT_PANCHAYATS,
+): BeneficiaryRecord[] {
+  if (!parsed || typeof parsed !== "object") return [];
+  const resolveGp = createPanchayatResolver(masterPanchayats);
+  const found = findBeneficiariesInNode(parsed, masterPanchayats, resolveGp, 0);
+  if (found.length > 0) return found;
+
+  if (!Array.isArray(parsed)) {
+    const single = normalizeRecord(parsed, 0, masterPanchayats, resolveGp);
+    if (single) return [single];
+  }
+  return [];
 }
 
 export function mergeRecordsPreservingUpdates(

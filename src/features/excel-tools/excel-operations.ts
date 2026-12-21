@@ -19,6 +19,7 @@ async function loadXlsx() {
 }
 import {
   appendRecordActivity,
+  extractBeneficiariesFromJson,
   extractFirstField,
   filterNoKhataBySubfilter,
   formatPanchayatDisplay,
@@ -635,18 +636,9 @@ export async function handleExcelImportFile(file: File | undefined): Promise<voi
     let incoming: BeneficiaryRecord[] = [];
 
     if (lower.endsWith(".json")) {
-      const text = await file.text();
-      const parsed = JSON.parse(text) as Record<string, unknown>;
-      const rawArr = Array.isArray(parsed)
-        ? parsed
-        : Array.isArray(parsed.records)
-          ? parsed.records
-          : Object.values(
-              (parsed.recordsMap || parsed.records || parsed || {}) as Record<string, unknown>,
-            );
-      incoming = rawArr
-        .map((r, i) => normalizeRecord(r, i, portalState.masterPanchayats))
-        .filter((r): r is BeneficiaryRecord => r !== null);
+      const text = (await file.text()).replace(/^\uFEFF/, "");
+      const parsed = JSON.parse(text) as unknown;
+      incoming = extractBeneficiariesFromJson(parsed, portalState.masterPanchayats);
     } else {
       const XLSX = await loadXlsx();
       const buf = await file.arrayBuffer();
@@ -686,8 +678,10 @@ export async function handleExcelImportFile(file: File | undefined): Promise<voi
     setPortalState("records", merged);
     refreshLearnedVillagePrefixes();
     saveStateToLocal();
-    await pushAllRecordsToFirebase();
-    showToast(`✅ ${incoming.length} लाभुक मर्ज हो गए (कुल: ${merged.length})`);
+    const synced = await pushAllRecordsToFirebase();
+    if (synced) {
+      showToast(`✅ ${incoming.length} लाभुक मर्ज हो गए (कुल: ${merged.length})`);
+    }
   } catch (err) {
     console.error("Import failed:", err);
     showToast("फ़ाइल पढ़ने में त्रुटि आई — सही Excel/CSV/JSON चुनें", "error");
