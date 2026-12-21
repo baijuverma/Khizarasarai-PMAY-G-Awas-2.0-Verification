@@ -5,8 +5,7 @@ import { defineConfig } from "@playwright/test";
 
 const cwd = process.cwd();
 const hasWranglerCfg =
-  fs.existsSync(path.join(cwd, "wrangler.jsonc")) ||
-  fs.existsSync(path.join(cwd, "wrangler.toml"));
+  fs.existsSync(path.join(cwd, "wrangler.jsonc")) || fs.existsSync(path.join(cwd, "wrangler.toml"));
 const hasFunctionsDir = fs.existsSync(path.join(cwd, "functions"));
 
 function detectWranglerCmd(): string | null {

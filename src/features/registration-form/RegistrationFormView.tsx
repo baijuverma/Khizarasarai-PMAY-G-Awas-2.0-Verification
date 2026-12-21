@@ -1,4 +1,12 @@
-import { For, Show, createEffect, createMemo, createSignal, createUniqueId, type JSX } from "solid-js";
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  type JSX,
+} from "solid-js";
 import {
   CheckCircle2,
   Compass,
@@ -13,7 +21,13 @@ import {
   UserCheck,
   Wheat,
 } from "lucide-solid";
-import { fbRecordsLoading, filteredRecords, idbHydrating, portalState, reloadFromFirebase } from "@shared/db";
+import {
+  fbRecordsLoading,
+  filteredRecords,
+  idbHydrating,
+  portalState,
+  reloadFromFirebase,
+} from "@shared/db";
 import { matchesSearchQuery, type BeneficiaryRecord } from "@shared/lib";
 import { DataStateView } from "@shared/ui";
 import {
@@ -117,7 +131,8 @@ export function RegistrationFormView(): JSX.Element {
               <span class="truncate">3-पेज रजिस्ट्रेशन फॉर्म PDF (A4 वेक्टर प्रिंट)</span>
             </h2>
             <p class="mt-0.5 text-xs font-medium text-stone-600">
-              Page 1: निबंधन फार्म • Page 2: नजरी नक्शा एवं चौहद्दी • Page 3: शपथ-पत्र — सभी विवरण स्वतः फ़ेच होते हैं
+              Page 1: निबंधन फार्म • Page 2: नजरी नक्शा एवं चौहद्दी • Page 3: शपथ-पत्र — सभी विवरण स्वतः फ़ेच
+              होते हैं
             </p>
           </div>
 
@@ -387,9 +402,7 @@ export function RegistrationFormView(): JSX.Element {
                         <LoaderCircle size={15} class="shrink-0 animate-spin" aria-hidden="true" />
                       </Show>
                       <span>
-                        {regPdfGenerating()
-                          ? "3-पेज PDF बन रहा..."
-                          : "3-पेज रजि. फॉर्म PDF डाउनलोड"}
+                        {regPdfGenerating() ? "3-पेज PDF बन रहा..." : "3-पेज रजि. फॉर्म PDF डाउनलोड"}
                       </span>
                     </button>
                   </div>

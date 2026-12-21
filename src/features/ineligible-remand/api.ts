@@ -67,10 +67,7 @@ function resolveMasterSignatures(rec: BeneficiaryRecord): {
   );
 
   let sahSigPath = "";
-  if (
-    portalState.enableSahayakSignature !== false &&
-    assignedSahayak?.enableSignature !== false
-  ) {
+  if (portalState.enableSahayakSignature !== false && assignedSahayak?.enableSignature !== false) {
     const decoded = decodeDataImage(assignedSahayak?.signature);
     if (decoded) {
       sahSigPath = `/sig_sah.${decoded.ext}`;
@@ -243,10 +240,7 @@ export async function generateBatchIneligibleRemandPdfs(
     if (successCount === targets.length) {
       showToast(`✅ सभी ${successCount} लाभुकों के अलग-अलग Remand PDF डाउनलोड हो गए!`);
     } else if (successCount > 0) {
-      showToast(
-        `⚠️ ${targets.length} में से ${successCount} लाभुकों के Remand PDF डाउनलोड हुए`,
-        "warn",
-      );
+      showToast(`⚠️ ${targets.length} में से ${successCount} लाभुकों के Remand PDF डाउनलोड हुए`, "warn");
     } else {
       showToast("चयनित लाभुकों के Remand PDF बनाने में त्रुटि आई", "error");
     }

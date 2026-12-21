@@ -7,9 +7,17 @@
   },
   "rules": {
     "no-unused-vars": "warn",
-    "eqeqeq": "error",
+    "eqeqeq": ["error", "smart"],
     "no-debugger": "error",
-    "no-eval": "error"
+    "no-eval": "error",
+    "no-unassigned-vars": "off",
+    "no-underscore-dangle": "off",
+    "no-control-regex": "off",
+    "no-misleading-character-class": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    "unicorn/prefer-add-event-listener": "off"
   },
   "ignorePatterns": [
     "dist/**",

@@ -11,11 +11,7 @@ import {
   type SahayakConfig,
 } from "@shared/lib";
 
-export {
-  REMAND_INELIGIBLE_CRITERIA,
-  isPlaceholderOrEligibleRemark,
-  resolveMatchedCriteriaIndices,
-};
+export { REMAND_INELIGIBLE_CRITERIA, isPlaceholderOrEligibleRemark, resolveMatchedCriteriaIndices };
 
 export const IneligibleRemandDataSchema = v.object({
   abhilekhNo: v.string(),

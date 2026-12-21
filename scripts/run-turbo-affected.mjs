@@ -5,7 +5,10 @@ import path from "node:path";
 
 const CWD = process.cwd();
 const mode = (process.argv[2] || "pre-commit").toLowerCase();
-const isMonorepo = fs.existsSync(path.join(CWD, "pnpm-workspace.yaml")) && fs.existsSync(path.join(CWD, "turbo.json"));
+const isMonorepo =
+  fs.existsSync(path.join(CWD, "pnpm-workspace.yaml")) &&
+  fs.existsSync(path.join(CWD, "turbo.json")) &&
+  fs.existsSync(path.join(CWD, "apps/web"));
 
 // Cross-platform 8 GB RAM safety cap (works identically on Windows CMD, PowerShell, Git Bash & Linux CI)
 const existingNodeOpts = process.env.NODE_OPTIONS || "";

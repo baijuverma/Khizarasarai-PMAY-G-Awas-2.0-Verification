@@ -10,7 +10,8 @@ export function WelcomeCard(): JSX.Element {
         FreeWeb Vertical-Slice FSD Starter
       </h1>
       <p class="mt-2 text-sm text-pretty text-neutral-600">
-        Clean 4-layer architecture ready for Firebase or Cloudflare D1, deployed on Cloudflare Pages or GitHub Pages.
+        Clean 4-layer architecture ready for Firebase or Cloudflare D1, deployed on Cloudflare Pages
+        or GitHub Pages.
       </p>
     </section>
   );

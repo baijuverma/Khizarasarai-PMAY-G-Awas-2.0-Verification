@@ -1,4 +1,12 @@
-import { For, Show, createEffect, createMemo, createSignal, createUniqueId, type JSX } from "solid-js";
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  type JSX,
+} from "solid-js";
 import { CircleCheck, Share2, Smartphone, X } from "lucide-solid";
 import {
   fbDatabaseUrl,
@@ -45,7 +53,9 @@ export function ShareMobileModal(): JSX.Element {
       return;
     }
 
-    await saveSharedMobileBatch(digits, label().trim() || digits, [...portalState.selectedShareIds]);
+    await saveSharedMobileBatch(digits, label().trim() || digits, [
+      ...portalState.selectedShareIds,
+    ]);
     const urlObj = new URL(window.location.href);
     urlObj.searchParams.set("fb", fbDatabaseUrl());
     urlObj.searchParams.set("shareMobile", digits);
@@ -71,8 +81,7 @@ export function ShareMobileModal(): JSX.Element {
                 <span>मोबाइल नंबर से चुने हुए लाभुक शेयर करें</span>
               </h3>
               <p class="text-xs text-sky-100">
-                सामने वाला व्यक्ति केवल अपना 10 अंकों का मोबाइल नंबर डालकर यही चुने हुए लाभुक देख
-                पाएगा
+                सामने वाला व्यक्ति केवल अपना 10 अंकों का मोबाइल नंबर डालकर यही चुने हुए लाभुक देख पाएगा
               </p>
             </div>
             <button
@@ -159,9 +168,7 @@ export function ShareMobileModal(): JSX.Element {
                     return (
                       <label
                         class={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
-                          checked()
-                            ? "border-sky-400 bg-sky-50"
-                            : "border-stone-200 bg-white"
+                          checked() ? "border-sky-400 bg-sky-50" : "border-stone-200 bg-white"
                         }`}
                       >
                         <div class="flex min-w-0 items-center gap-2.5">
@@ -177,7 +184,8 @@ export function ShareMobileModal(): JSX.Element {
                               ({r.regNo || r.id})
                             </span>
                             <div class="text-[11px] text-stone-600">
-                              पिता/पति: {r.father || "-"} • {r.panchayat} • कोटि: {r.category || "-"}
+                              पिता/पति: {r.father || "-"} • {r.panchayat} • कोटि:{" "}
+                              {r.category || "-"}
                             </div>
                           </div>
                         </div>

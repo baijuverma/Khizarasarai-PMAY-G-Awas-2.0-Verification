@@ -1,4 +1,12 @@
-import { For, Show, createEffect, createMemo, createSignal, createUniqueId, type JSX } from "solid-js";
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  type JSX,
+} from "solid-js";
 import {
   CalendarCheck,
   Check,
@@ -179,9 +187,14 @@ export function IneligibleRemandView(): JSX.Element {
           portalState.enableSahayakSignature !== false &&
           assignedSahayak?.enableSignature !== false &&
           Boolean(assignedSahayak?.signature),
-        supOn: masterOn && portalState.enableSupervisorSignature !== false && Boolean(portalState.supervisorSignature),
-        bdoOn: masterOn && portalState.enableBdoSignature !== false && Boolean(portalState.bdoSignature),
-        ddcOn: masterOn && portalState.enableDdcSignature !== false && Boolean(portalState.ddcSignature),
+        supOn:
+          masterOn &&
+          portalState.enableSupervisorSignature !== false &&
+          Boolean(portalState.supervisorSignature),
+        bdoOn:
+          masterOn && portalState.enableBdoSignature !== false && Boolean(portalState.bdoSignature),
+        ddcOn:
+          masterOn && portalState.enableDdcSignature !== false && Boolean(portalState.ddcSignature),
       },
       data: buildIneligibleRemandData(rec, {
         masterPanchayats: portalState.masterPanchayats,
@@ -235,7 +248,9 @@ export function IneligibleRemandView(): JSX.Element {
               <span
                 title={scopedRecords().ineligible.length.toLocaleString("en-IN")}
                 class={`tabular-nums shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
-                  scopeMode() === "ineligible" ? "bg-white/20 text-white" : "bg-rose-100 text-rose-900"
+                  scopeMode() === "ineligible"
+                    ? "bg-white/20 text-white"
+                    : "bg-rose-100 text-rose-900"
                 }`}
               >
                 {formatCompactBadge(scopedRecords().ineligible.length)}
@@ -381,7 +396,9 @@ export function IneligibleRemandView(): JSX.Element {
                     : "border-stone-300 bg-stone-50 text-stone-700"
                 }`}
               >
-                <span>पर्यवेक्षक: {portalState.enableSupervisorSignature !== false ? "ON" : "OFF"}</span>
+                <span>
+                  पर्यवेक्षक: {portalState.enableSupervisorSignature !== false ? "ON" : "OFF"}
+                </span>
               </button>
               <button
                 type="button"
@@ -441,7 +458,10 @@ export function IneligibleRemandView(): JSX.Element {
         {/* Optional Document Fields (blank by default -> preserves exact image dot blanks) */}
         <div class="mt-3 grid grid-cols-2 gap-2 border-t border-stone-100 pt-3 sm:grid-cols-3 lg:grid-cols-6">
           <div class="min-w-0">
-            <label for={abhilekhInputId} class="mb-0.5 block truncate text-[10px] font-bold text-stone-500">
+            <label
+              for={abhilekhInputId}
+              class="mb-0.5 block truncate text-[10px] font-bold text-stone-500"
+            >
               अभिलेख संख्या (Opt.)
             </label>
             <input
@@ -454,7 +474,10 @@ export function IneligibleRemandView(): JSX.Element {
             />
           </div>
           <div class="min-w-0">
-            <label for={actionDateInputId} class="mb-0.5 block truncate text-[10px] font-bold text-stone-500">
+            <label
+              for={actionDateInputId}
+              class="mb-0.5 block truncate text-[10px] font-bold text-stone-500"
+            >
               प्रखंड तिथि दिनांक (Opt.)
             </label>
             <input
@@ -467,7 +490,10 @@ export function IneligibleRemandView(): JSX.Element {
             />
           </div>
           <div class="min-w-0">
-            <label for={gramSabhaDateInputId} class="mb-0.5 block truncate text-[10px] font-bold text-stone-500">
+            <label
+              for={gramSabhaDateInputId}
+              class="mb-0.5 block truncate text-[10px] font-bold text-stone-500"
+            >
               ग्राम सभा दिनांक (Opt.)
             </label>
             <input
@@ -480,7 +506,10 @@ export function IneligibleRemandView(): JSX.Element {
             />
           </div>
           <div class="min-w-0">
-            <label for={forwardDateInputId} class="mb-0.5 block truncate text-[10px] font-bold text-stone-500">
+            <label
+              for={forwardDateInputId}
+              class="mb-0.5 block truncate text-[10px] font-bold text-stone-500"
+            >
               BDO अग्रसारण दिनांक (Opt.)
             </label>
             <input
@@ -493,7 +522,10 @@ export function IneligibleRemandView(): JSX.Element {
             />
           </div>
           <div class="min-w-0">
-            <label for={ddcDateInputId} class="mb-0.5 block truncate text-[10px] font-bold text-stone-500">
+            <label
+              for={ddcDateInputId}
+              class="mb-0.5 block truncate text-[10px] font-bold text-stone-500"
+            >
               DDC तिथि दिनांक (Opt.)
             </label>
             <input
@@ -506,7 +538,10 @@ export function IneligibleRemandView(): JSX.Element {
             />
           </div>
           <div class="min-w-0">
-            <label for={tolaInputId} class="mb-0.5 block truncate text-[10px] font-bold text-stone-500">
+            <label
+              for={tolaInputId}
+              class="mb-0.5 block truncate text-[10px] font-bold text-stone-500"
+            >
               टोला (Opt.)
             </label>
             <input
@@ -737,12 +772,9 @@ export function IneligibleRemandView(): JSX.Element {
                       </div>
                     </div>
                     <div class="min-w-0 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 sm:col-span-2">
-                      <div class="text-[11px] font-bold text-emerald-800">
-                        सहायक एवं पर्यवेक्षक
-                      </div>
+                      <div class="text-[11px] font-bold text-emerald-800">सहायक एवं पर्यवेक्षक</div>
                       <div class="mt-0.5 truncate font-extrabold text-stone-900">
-                        सहायक: {pv().data.sahayakName || "—"} • पर्यवेक्षक:{" "}
-                        {pv().data.supervisorName}
+                        सहायक: {pv().data.sahayakName || "—"} • पर्यवेक्षक: {pv().data.supervisorName}
                       </div>
                     </div>
                     <div class="min-w-0 rounded-xl border border-rose-200 bg-rose-50/60 p-3 sm:col-span-2">
@@ -767,7 +799,8 @@ export function IneligibleRemandView(): JSX.Element {
                                   <span class="rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
                                     {isPlaceholderOrEligibleRemark(
                                       pv().rec.rejectionReason || pv().rec.remarks,
-                                    ) && (pv().rec.rejectionReason || pv().rec.remarks)
+                                    ) &&
+                                    (pv().rec.rejectionReason || pv().rec.remarks)
                                       ? `पुराना रिमार्क "${pv().rec.rejectionReason || pv().rec.remarks}" — नीचे से सही कारण चुनें`
                                       : "अभी कोई कारण दर्ज नहीं — ड्रॉपडाउन से चुनें"}
                                   </span>
@@ -796,9 +829,7 @@ export function IneligibleRemandView(): JSX.Element {
                           data-ui="remand-reason-select"
                           disabled={isReadOnly()}
                           value={
-                            pv().data.matchedCriteria[0]
-                              ? String(pv().data.matchedCriteria[0])
-                              : ""
+                            pv().data.matchedCriteria[0] ? String(pv().data.matchedCriteria[0]) : ""
                           }
                           onChange={(e) => {
                             const idxNum = Number(e.currentTarget.value);
@@ -857,9 +888,7 @@ export function IneligibleRemandView(): JSX.Element {
                               <span>कारण सेव</span>
                             </button>
                             <Show
-                              when={
-                                selectedBatchInView().length > 1 && customReasonDraft().trim()
-                              }
+                              when={selectedBatchInView().length > 1 && customReasonDraft().trim()}
                             >
                               <button
                                 type="button"

@@ -122,7 +122,7 @@ export function JobCardTableView(props: JobCardTableViewProps): JSX.Element {
       const rec = portalState.records.find((x) => x.id === recId);
       return {
         recId,
-        value: rec ? getDraftOrInitial(rec) : draftValues()[recId] ?? "",
+        value: rec ? getDraftOrInitial(rec) : (draftValues()[recId] ?? ""),
       };
     });
     await bulkSaveJobCardMap(entries);
@@ -139,13 +139,11 @@ export function JobCardTableView(props: JobCardTableViewProps): JSX.Element {
                 <span>Update Job Card Number for New Survey (जॉब कार्ड टेबल)</span>
               </h2>
               <p class="mt-1 text-[11px] font-bold text-emerald-700">
-                यदि कोई लाभुक सूची में नहीं दिख रहा हो, तो नीचे खोज बॉक्स में Awaas+ ID या नाम दर्ज
-                करें।
+                यदि कोई लाभुक सूची में नहीं दिख रहा हो, तो नीचे खोज बॉक्स में Awaas+ ID या नाम दर्ज करें।
               </p>
               <p class="mt-0.5 text-[11px] font-bold text-rose-600">
-                नोट: जॉब कार्ड एडिट करने के लिए "Select to Edit/Enter" बॉक्स में टिक (☑) करें, फिर
-                जॉब कार्ड चुनें/दर्ज करें और Submit दबाएं (या एक साथ कई पंक्तियों में टिक करके ऊपर से
-                Bulk Submit करें)।
+                नोट: जॉब कार्ड एडिट करने के लिए "Select to Edit/Enter" बॉक्स में टिक (☑) करें, फिर जॉब कार्ड
+                चुनें/दर्ज करें और Submit दबाएं (या एक साथ कई पंक्तियों में टिक करके ऊपर से Bulk Submit करें)।
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
@@ -402,8 +400,8 @@ export function JobCardTableView(props: JobCardTableViewProps): JSX.Element {
                                       when={suggestions().length > 0}
                                       fallback={
                                         <div class="px-3 py-3 text-[11px] font-medium text-stone-500">
-                                          इस नाम या नंबर से कोई जॉब कार्ड नहीं मिला — ऊपर बॉक्स में
-                                          सीधे नंबर टाइप करें।
+                                          इस नाम या नंबर से कोई जॉब कार्ड नहीं मिला — ऊपर बॉक्स में सीधे नंबर
+                                          टाइप करें।
                                         </div>
                                       }
                                     >
@@ -453,13 +451,23 @@ export function JobCardTableView(props: JobCardTableViewProps): JSX.Element {
                             <div class="flex flex-wrap items-center gap-1.5">
                               <Show when={r.status === "eligible"}>
                                 <span class="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800">
-                                  <Check size={10} strokeWidth={2.7} class="shrink-0" aria-hidden="true" />
+                                  <Check
+                                    size={10}
+                                    strokeWidth={2.7}
+                                    class="shrink-0"
+                                    aria-hidden="true"
+                                  />
                                   <span>योग्य</span>
                                 </span>
                               </Show>
                               <Show when={r.status === "ineligible"}>
                                 <span class="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-extrabold text-rose-800">
-                                  <X size={10} strokeWidth={2.7} class="shrink-0" aria-hidden="true" />
+                                  <X
+                                    size={10}
+                                    strokeWidth={2.7}
+                                    class="shrink-0"
+                                    aria-hidden="true"
+                                  />
                                   <span>अयोग्य</span>
                                 </span>
                               </Show>
@@ -485,9 +493,7 @@ export function JobCardTableView(props: JobCardTableViewProps): JSX.Element {
                                 hasJc() ? "text-emerald-700" : "text-stone-500"
                               }`}
                             >
-                              {hasJc()
-                                ? "Job Card Updated"
-                                : "Job card has not been updated yet."}
+                              {hasJc() ? "Job Card Updated" : "Job card has not been updated yet."}
                             </div>
                           </div>
                         </td>

@@ -8,7 +8,8 @@
   }
 
   body {
-    font-family: "Noto Sans Devanagari", "Nirmala UI", "Mangal", "Inter", system-ui, -apple-system, sans-serif;
+    font-family:
+      "Noto Sans Devanagari", "Nirmala UI", "Mangal", "Inter", system-ui, -apple-system, sans-serif;
     background-color: #f6f7f5;
     color: #1c1917;
     overscroll-behavior-y: none;

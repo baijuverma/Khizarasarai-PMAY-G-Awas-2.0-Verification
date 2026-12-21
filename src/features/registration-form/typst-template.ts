@@ -135,7 +135,7 @@ export const REGISTRATION_FORM_TYPST = `
 #text(size: 8.8pt)[
   Person With Disability:-Yes/No #fillSlot("", 74pt)
   If yes #fillSlot("", 54pt)
-  \%PH Types #fillSlot("", 148pt)
+  %PH Types #fillSlot("", 148pt)
 ]
 #v(2.5pt)
 

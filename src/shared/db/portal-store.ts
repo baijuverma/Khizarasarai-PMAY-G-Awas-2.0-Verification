@@ -40,7 +40,6 @@ import {
   get8PointIssuesForRecord,
   getActorName,
   getLoggedInSahayak,
-  getPanchayatCanonical,
   getPanchayatVbgramgUrl,
   getScopeRecords,
   hasActualJobCard,
@@ -49,7 +48,6 @@ import {
   isReadOnlyUser,
   isSuperMasterUser,
   learnVillageJobCardPrefixesFromRecords,
-  mergeRecordsPreservingUpdates,
   normKey,
   normVillageKey,
   normalizeRecord,
@@ -206,7 +204,9 @@ function createInitialState(): PortalState {
 }
 
 const [recordsSignal, setRecordsSignal] = createSignal<BeneficiaryRecord[]>([], { equals: false });
-const [jcDirectorySignal, setJcDirectorySignal] = createSignal<JobCardDirectoryEntry[]>([], { equals: false });
+const [jcDirectorySignal, setJcDirectorySignal] = createSignal<JobCardDirectoryEntry[]>([], {
+  equals: false,
+});
 const [rawPortalState, rawSetPortalState] = createStore<PortalState>(createInitialState());
 
 export const portalState: PortalState = new Proxy(rawPortalState, {
@@ -293,7 +293,9 @@ export interface WarmSummaryCache {
 export const [fbConnected, setFbConnected] = createSignal(false);
 export const [fbStatusText, setFbStatusText] = createSignal("कनेक्ट हो रहा है...");
 export const [fbRecordsLoading, setFbRecordsLoading] = createSignal(false);
-export const [fbRecordsNode, setFbRecordsNode] = createSignal<"recordsMap" | "records">("recordsMap");
+export const [fbRecordsNode, setFbRecordsNode] = createSignal<"recordsMap" | "records">(
+  "recordsMap",
+);
 export const [fbRemoteRecordCount, setFbRemoteRecordCount] = createSignal(0);
 export const [fbDatabaseUrl, setFbDatabaseUrl] = createSignal(
   normalizeFirebaseUrl(import.meta.env.VITE_FIREBASE_DATABASE_URL ?? "") ||
@@ -603,7 +605,11 @@ async function loadRecordsCacheFromIdb(expectedDbUrl: string): Promise<void> {
       if (cached.recordsNode === "recordsMap" || cached.recordsNode === "records") {
         setFbRecordsNode(cached.recordsNode);
       }
-      if (typeof cached.remoteRecordCount === "number" && cached.remoteRecordCount > 0 && fbRemoteRecordCount() === 0) {
+      if (
+        typeof cached.remoteRecordCount === "number" &&
+        cached.remoteRecordCount > 0 &&
+        fbRemoteRecordCount() === 0
+      ) {
         setFbRemoteRecordCount(cached.remoteRecordCount);
       }
       if (
@@ -616,7 +622,11 @@ async function loadRecordsCacheFromIdb(expectedDbUrl: string): Promise<void> {
       if (portalState.jcDirectory.length === 0 && Array.isArray(cached.jcDirectory)) {
         setPortalState("jcDirectory", cached.jcDirectory);
       }
-      if (portalState.records.length === 0 && Array.isArray(cached.records) && cached.records.length > 0) {
+      if (
+        portalState.records.length === 0 &&
+        Array.isArray(cached.records) &&
+        cached.records.length > 0
+      ) {
         setPortalState("records", cached.records);
         refreshLearnedVillagePrefixes();
       }
@@ -861,7 +871,12 @@ export function logoutPortal(): void {
     setPortalState("firebaseModalOpen", false);
     setPortalState("dedupeModalOpen", false);
     setPortalState("shareMobileModalOpen", false);
-    setPortalState("sanctionModal", { open: false, recId: "", markEligible: false, draftRemarks: "" });
+    setPortalState("sanctionModal", {
+      open: false,
+      recId: "",
+      markEligible: false,
+      draftRemarks: "",
+    });
     setPortalState("filters", {
       sahayak: "ALL",
       panchayat: "ALL",
@@ -1069,7 +1084,6 @@ export function initFirebaseFromUrl(rawUrl: string): void {
   ensurePreconnect(url);
   clearFbListeners();
   setFbDatabaseUrl(url);
-  const fbT0 = typeof performance !== "undefined" ? performance.now() : 0;
 
   try {
     const defaultUrl =
@@ -1386,7 +1400,11 @@ export function initFirebaseFromUrl(rawUrl: string): void {
 
       const scheduleRafFlush = () => {
         if (rafDeltaId !== null) return;
-        if (typeof requestAnimationFrame === "function" && typeof document !== "undefined" && !document.hidden) {
+        if (
+          typeof requestAnimationFrame === "function" &&
+          typeof document !== "undefined" &&
+          !document.hidden
+        ) {
           rafIsTimeout = false;
           rafDeltaId = requestAnimationFrame(flushPendingDeltaBatch);
         } else {
@@ -1404,7 +1422,9 @@ export function initFirebaseFromUrl(rawUrl: string): void {
 
       // Cache mein maujood records ki keys bana lein taaki unhe baar-baar process na karna pade
       const existingLocalKeys = new Set(
-        unwrap(portalState.records).map((r) => getFirebaseKeyForRecord(r)).filter(Boolean),
+        unwrap(portalState.records)
+          .map((r) => getFirebaseKeyForRecord(r))
+          .filter(Boolean),
       );
 
       recordUnsubs.push(
@@ -1475,7 +1495,7 @@ export function initFirebaseFromUrl(rawUrl: string): void {
           const recLen = recKeys?.length ?? 0;
           const chosen: "recordsMap" | "records" =
             mapLen >= recLen && mapLen > 0 ? "recordsMap" : recLen > 0 ? "records" : "recordsMap";
-          const chosenKeys = chosen === "recordsMap" ? mapKeys ?? [] : recKeys ?? [];
+          const chosenKeys = chosen === "recordsMap" ? (mapKeys ?? []) : (recKeys ?? []);
           if (chosenKeys.length > 0) {
             setFbRemoteRecordCount(chosenKeys.length);
             // Early deletion reconciliation using shallow keys while full child values stream in
@@ -1521,7 +1541,9 @@ export function initFirebaseFromUrl(rawUrl: string): void {
       const collected: JobCardDirectoryEntry[] = [];
       const resolveGp = createPanchayatResolver(portalState.masterPanchayats);
       const pushEntry = (x: Record<string, unknown>, fallbackGp = "") => {
-        const jc = String(x.jobCard || x.jc || "").trim().toUpperCase();
+        const jc = String(x.jobCard || x.jc || "")
+          .trim()
+          .toUpperCase();
         if (!hasActualJobCard(jc)) return;
         collected.push({
           jobCard: jc,
@@ -1575,7 +1597,9 @@ export function initFirebaseFromUrl(rawUrl: string): void {
       }
     };
 
-    fbUnsubs.push(onValue(childRef(RTDB_PATHS.jobCardDirectory), (snap) => absorbDirectory(snap.val())));
+    fbUnsubs.push(
+      onValue(childRef(RTDB_PATHS.jobCardDirectory), (snap) => absorbDirectory(snap.val())),
+    );
     fbUnsubs.push(onValue(childRef(RTDB_PATHS.jcDirectory), (snap) => absorbDirectory(snap.val())));
 
     const batchUnsub = onValue(childRef(RTDB_PATHS.sharedBatches), (snap) => {
@@ -1661,9 +1685,7 @@ export async function pushRecordsBatchToFirebase(recordsList: BeneficiaryRecord[
     }
   }
   if (Object.keys(updates).length > 0) {
-    await update(childRef(node), updates).catch((err) =>
-      console.warn("Batch push warning:", err),
-    );
+    await update(childRef(node), updates).catch((err) => console.warn("Batch push warning:", err));
   }
 }
 
@@ -1784,7 +1806,12 @@ export function openSanctionModal(recId: string, markEligible = false, draftRema
 }
 
 export function closeSanctionModal(): void {
-  setPortalState("sanctionModal", { open: false, recId: "", markEligible: false, draftRemarks: "" });
+  setPortalState("sanctionModal", {
+    open: false,
+    recId: "",
+    markEligible: false,
+    draftRemarks: "",
+  });
 }
 
 export function updateRecordStatus(
@@ -2000,7 +2027,11 @@ export function saveSanctionModalDetails(input: {
 
     const nextPrio = input.priorityOrder.trim();
     const nextMobile =
-      input.mobile !== undefined ? (mobDigits.length === 10 ? mobDigits : "") : String(rec.mobile || "");
+      input.mobile !== undefined
+        ? mobDigits.length === 10
+          ? mobDigits
+          : ""
+        : String(rec.mobile || "");
     const nextKhata = input.khataKhesra.trim();
     const nextN = input.chauhaddiNorth.trim();
     const nextS = input.chauhaddiSouth.trim();
@@ -2034,7 +2065,12 @@ export function saveSanctionModalDetails(input: {
     const hasCoreFieldChange = filledLabels.length > 0 || updatedLabels.length > 0;
     const remarksChanged =
       finalRemarks !== prevRemarks &&
-      !(input.markEligible && prevStatus !== "eligible" && prevRemarks === "" && finalRemarks === "योग्य");
+      !(
+        input.markEligible &&
+        prevStatus !== "eligible" &&
+        prevRemarks === "" &&
+        finalRemarks === "योग्य"
+      );
 
     let detailPart = "";
     if (filledLabels.length > 0 && updatedLabels.length > 0) {
@@ -2055,12 +2091,7 @@ export function saveSanctionModalDetails(input: {
       : detailPart;
 
     const hasCoreDetails = Boolean(
-      formattedAadhaar ||
-        nextN ||
-        nextS ||
-        nextE ||
-        nextW ||
-        nextKhata,
+      formattedAadhaar || nextN || nextS || nextE || nextW || nextKhata,
     );
     const mobileAddedOrChanged = Boolean(mobDigits && mobDigits !== prevMobile);
 
@@ -2137,11 +2168,7 @@ export function saveRecordKhataKhesra(recId: string, rawVal: string): boolean {
     };
   });
   if (updated) {
-    showToast(
-      `✅ ${updated.name || updated.regNo} — खाता/खेसरा सेव हो गया: ${val}`,
-      "success",
-      true,
-    );
+    showToast(`✅ ${updated.name || updated.regNo} — खाता/खेसरा सेव हो गया: ${val}`, "success", true);
     return true;
   }
   return false;
@@ -2177,7 +2204,8 @@ export async function sendRecordsToDrda(recordsToSend: BeneficiaryRecord[]): Pro
       const logged = appendRecordActivity(r, {
         by: actor,
         at: stamp,
-        action: r.status === "pending" ? "योग्य मार्क व Sent to DRDA भेजा गया" : "Sent to DRDA भेजा गया",
+        action:
+          r.status === "pending" ? "योग्य मार्क व Sent to DRDA भेजा गया" : "Sent to DRDA भेजा गया",
       });
       const next: BeneficiaryRecord = {
         ...logged,
@@ -2497,7 +2525,9 @@ export function saveRecordJobCard(recId: string, rawVal: string): boolean {
   const timeStr = nowTimeFormatted();
   const stamp = `${todayFormatted()} ${timeStr}`;
   const updated = mutateRecordById(recId, (rec) => {
-    const prevJc = String(rec.jobCard || "").trim().toUpperCase();
+    const prevJc = String(rec.jobCard || "")
+      .trim()
+      .toUpperCase();
     const next =
       prevJc !== val
         ? appendRecordActivity(
@@ -2557,7 +2587,9 @@ export function clearRecordJobCard(recId: string): void {
   }
 }
 
-export async function bulkSaveJobCardMap(entries: Array<{ recId: string; value: string }>): Promise<void> {
+export async function bulkSaveJobCardMap(
+  entries: Array<{ recId: string; value: string }>,
+): Promise<void> {
   if (isReadOnlyUser(portalState.auth)) return;
   const validMap = new Map<string, string>();
   let skipped = 0;
@@ -2586,7 +2618,9 @@ export async function bulkSaveJobCardMap(entries: Array<{ recId: string; value: 
     (r) => validMap.has(r.id),
     (r) => {
       const val = validMap.get(r.id)!;
-      const prevJc = String(r.jobCard || "").trim().toUpperCase();
+      const prevJc = String(r.jobCard || "")
+        .trim()
+        .toUpperCase();
       const logged =
         prevJc !== val
           ? appendRecordActivity(
@@ -2782,16 +2816,16 @@ export async function saveSharedMobileBatch(
   label: string,
   ids: string[],
 ): Promise<void> {
-  const batch: SharedBatch = {
+  const sharedBatch: SharedBatch = {
     mobile,
     label,
     ids,
     updatedAt: Date.now(),
     updatedBy: getActorName(portalState.auth, portalState.sahayaks),
   };
-  setPortalState("sharedBatches", mobile, batch);
+  setPortalState("sharedBatches", mobile, sharedBatch);
   if (activeDbRef) {
-    await set(childRef(`${RTDB_PATHS.sharedBatches}/${mobile}`), batch);
+    await set(childRef(`${RTDB_PATHS.sharedBatches}/${mobile}`), sharedBatch);
   }
 }
 
@@ -2825,9 +2859,7 @@ export function toggleSelectionId(
     | "editingTableRows",
   id: string,
 ): void {
-  setPortalState(key, (prev) =>
-    prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-  );
+  setPortalState(key, (prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 }
 
 export function setSelectionIds(

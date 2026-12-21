@@ -4,8 +4,7 @@ import type { ActivityLogEntry, BeneficiaryRecord } from "./pmayg-types";
 
 const MAX_ACTIVITY_LOG_ENTRIES = 50;
 
-const DATA_FILL_ACTION_RE =
-  /डेटा फिल|डेटा अपडेट|खाता\/खेसरा|जॉब कार्ड|Excel से डेटा अपडेट|पूर्व अपडेट/;
+const DATA_FILL_ACTION_RE = /डेटा फिल|डेटा अपडेट|खाता\/खेसरा|जॉब कार्ड|Excel से डेटा अपडेट|पूर्व अपडेट/;
 
 export function formatDateAndTimeStamp(dateStr?: string, timeStr?: string): string {
   const d = String(dateStr ?? "").trim();
@@ -40,9 +39,7 @@ export interface LegacyActivityBuildResult {
 export function buildLegacyActivityLogs(rec: BeneficiaryRecord): LegacyActivityBuildResult {
   const existing = Array.isArray(rec.activityLog) ? rec.activityLog : [];
   const hasDataFillLog = existing.some((l) => DATA_FILL_ACTION_RE.test(l.action));
-  const hasVerifyStatusLog = existing.some((l) =>
-    /योग्य|अयोग्य|पलायन|लंबित|सत्यापित/.test(l.action),
-  );
+  const hasVerifyStatusLog = existing.some((l) => /योग्य|अयोग्य|पलायन|लंबित|सत्यापित/.test(l.action));
   const hasDrdaLog = existing.some((l) => /DRDA/i.test(l.action));
   const hasHoldLog = existing.some((l) => /Hold/i.test(l.action));
   const sanctionLog = existing.find((l) => /जिला स्वीकृत|जिला स्वीकृति/.test(l.action));
@@ -53,25 +50,22 @@ export function buildLegacyActivityLogs(rec: BeneficiaryRecord): LegacyActivityB
 
   const overwrittenBySanction = Boolean(
     sanctionLog &&
-      (!rec.updatedBy ||
-        (rec.updatedBy === sanctionLog.by &&
-          (!rec.updatedTime || rec.updatedTime === sanctionTime))),
+    (!rec.updatedBy ||
+      (rec.updatedBy === sanctionLog.by && (!rec.updatedTime || rec.updatedTime === sanctionTime))),
   );
 
   const filledLabels = getFilledDataLabels(rec);
   const hasUserFilledFields = Boolean(
     rec.detailsFilled ||
-      String(rec.aadhaarNo || "").trim() ||
-      hasKhataKhesraValue(rec.khataKhesra) ||
-      String(rec.chauhaddiNorth || "").trim() ||
-      String(rec.chauhaddiSouth || "").trim() ||
-      String(rec.chauhaddiEast || "").trim() ||
-      String(rec.chauhaddiWest || "").trim(),
+    String(rec.aadhaarNo || "").trim() ||
+    hasKhataKhesraValue(rec.khataKhesra) ||
+    String(rec.chauhaddiNorth || "").trim() ||
+    String(rec.chauhaddiSouth || "").trim() ||
+    String(rec.chauhaddiEast || "").trim() ||
+    String(rec.chauhaddiWest || "").trim(),
   );
 
-  const hasLegacyTimestampOrActor = Boolean(
-    rec.updatedBy || rec.verifiedDate || rec.updatedTime,
-  );
+  const hasLegacyTimestampOrActor = Boolean(rec.updatedBy || rec.verifiedDate || rec.updatedTime);
 
   const entries: ActivityLogEntry[] = [];
   let inferredFilledBy: string | undefined;
@@ -120,9 +114,7 @@ export function buildLegacyActivityLogs(rec: BeneficiaryRecord): LegacyActivityB
         by,
         at,
         action:
-          filledLabels.length > 0
-            ? `डेटा फिल (${filledLabels.join(", ")})`
-            : "सत्यापन / डेटा अपडेट",
+          filledLabels.length > 0 ? `डेटा फिल (${filledLabels.join(", ")})` : "सत्यापन / डेटा अपडेट",
       });
       inferredFilledBy = by;
       inferredFilledAt = at;
@@ -133,9 +125,7 @@ export function buildLegacyActivityLogs(rec: BeneficiaryRecord): LegacyActivityB
     entries.push({
       by: rec.updatedBy && !overwrittenBySanction ? rec.updatedBy : "पोर्टल रिकॉर्ड",
       at: rec.holdDate,
-      action: rec.holdReason
-        ? `Hold सूची में रखा गया (${rec.holdReason})`
-        : "Hold सूची में रखा गया",
+      action: rec.holdReason ? `Hold सूची में रखा गया (${rec.holdReason})` : "Hold सूची में रखा गया",
     });
   }
 

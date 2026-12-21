@@ -1,12 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended",
-    ":pinAllExceptPeerDependencies"
-  ],
-  "schedule": [
-    "before 6am on the first day of the month"
-  ],
+  "extends": ["config:recommended", ":pinAllExceptPeerDependencies"],
+  "schedule": ["before 6am on the first day of the month"],
   "minimumReleaseAge": "7 days",
   "prConcurrentLimit": 3,
   "vulnerabilityAlerts": {
@@ -21,7 +16,12 @@
     },
     {
       "groupName": "SolidJS & TanStack",
-      "matchPackageNames": ["solid-js", "@solidjs/router", "@tanstack/solid-table", "@tanstack/solid-virtual"]
+      "matchPackageNames": [
+        "solid-js",
+        "@solidjs/router",
+        "@tanstack/solid-table",
+        "@tanstack/solid-virtual"
+      ]
     },
     {
       "matchUpdateTypes": ["major"],

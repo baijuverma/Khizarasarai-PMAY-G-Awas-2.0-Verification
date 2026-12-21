@@ -18,7 +18,10 @@ export const RTDB_PATHS = {
 } as const;
 
 export function normalizeFirebaseUrl(rawUrl: string): string {
-  let normalized = rawUrl.trim().replace(/^http:\/\//i, "https://").replace(/\/+$/, "");
+  let normalized = rawUrl
+    .trim()
+    .replace(/^http:\/\//i, "https://")
+    .replace(/\/+$/, "");
   if (normalized && !/^https:\/\//i.test(normalized) && normalized.includes("firebase")) {
     normalized = `https://${normalized}`;
   }
@@ -42,8 +45,7 @@ const firebaseConfig = {
 
 const existingApp = getApps().find((app) => app.name === APP_NAME);
 
-export const firebaseApp: FirebaseApp =
-  existingApp ?? initializeApp(firebaseConfig, APP_NAME);
+export const firebaseApp: FirebaseApp = existingApp ?? initializeApp(firebaseConfig, APP_NAME);
 
 export const rtdb: Database = getDatabase(firebaseApp);
 

@@ -69,17 +69,30 @@ test.describe(`UI Hygiene & Multi-Screen Audit [${mode} | ${stack} | ${routes.le
             .filter((img) => img.offsetParent !== null && (!img.complete || img.naturalWidth === 0))
             .map((img) => img.getAttribute("src") ?? img.outerHTML.slice(0, 80));
 
-          const overflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
+          const overflow =
+            document.documentElement.scrollWidth > document.documentElement.clientWidth;
           return { missingAria, duplicateIds, brokenImgs, overflow };
         });
 
-        expect(audit.missingAria, `[${vp.name}] ${route}: Icon-only buttons missing aria-label`).toEqual([]);
-        expect(audit.duplicateIds, `[${vp.name}] ${route}: Duplicate DOM id attributes found`).toEqual([]);
-        expect(audit.brokenImgs, `[${vp.name}] ${route}: Broken images (naturalWidth === 0)`).toEqual([]);
+        expect(
+          audit.missingAria,
+          `[${vp.name}] ${route}: Icon-only buttons missing aria-label`,
+        ).toEqual([]);
+        expect(
+          audit.duplicateIds,
+          `[${vp.name}] ${route}: Duplicate DOM id attributes found`,
+        ).toEqual([]);
+        expect(
+          audit.brokenImgs,
+          `[${vp.name}] ${route}: Broken images (naturalWidth === 0)`,
+        ).toEqual([]);
         expect(audit.overflow, `[${vp.name}] ${route}: Horizontal overflow detected`).toBe(false);
       }
 
-      expect(apiServerErrors, `${route}: Cloudflare Pages Function / D1 5xx error detected`).toEqual([]);
+      expect(
+        apiServerErrors,
+        `${route}: Cloudflare Pages Function / D1 5xx error detected`,
+      ).toEqual([]);
       expect(consoleErrors, `${route}: Browser console errors detected`).toEqual([]);
       expect(pageErrors, `${route}: Uncaught page errors detected`).toEqual([]);
     });

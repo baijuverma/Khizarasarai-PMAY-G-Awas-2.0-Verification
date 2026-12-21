@@ -97,7 +97,8 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
 
   const renderRoleIcon = (): JSX.Element => {
     if (isSuper()) return <Crown size={14} class="shrink-0 text-amber-600" aria-hidden="true" />;
-    if (isMaster()) return <ShieldCheck size={14} class="shrink-0 text-emerald-700" aria-hidden="true" />;
+    if (isMaster())
+      return <ShieldCheck size={14} class="shrink-0 text-emerald-700" aria-hidden="true" />;
     if (portalState.auth?.role === "shared_mobile") {
       return <Smartphone size={14} class="shrink-0 text-sky-700" aria-hidden="true" />;
     }
@@ -160,11 +161,7 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
               fbConnected()
                 ? "border-emerald-300 bg-emerald-50/70 text-emerald-950"
                 : "border-amber-300 bg-amber-50/70 text-amber-950"
-            } ${
-              isSuper()
-                ? "cursor-pointer hover:brightness-95"
-                : "cursor-default"
-            }`}
+            } ${isSuper() ? "cursor-pointer hover:brightness-95" : "cursor-default"}`}
           >
             <span
               aria-hidden="true"
@@ -247,7 +244,11 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
                     onClick={() => runMenuAction(() => props.onExportSanctionExcel())}
                     class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold text-emerald-950 transition hover:bg-emerald-50 focus-visible:bg-emerald-50 focus-visible:outline-none"
                   >
-                    <FileSpreadsheet size={14} class="shrink-0 text-emerald-700" aria-hidden="true" />
+                    <FileSpreadsheet
+                      size={14}
+                      class="shrink-0 text-emerald-700"
+                      aria-hidden="true"
+                    />
                     <span>स्वीकृति प्रपत्र Excel (FORMATE.xlsx)</span>
                   </button>
                   <button
@@ -339,7 +340,11 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
                       onClick={() => runMenuAction(props.onDownloadSampleCsv)}
                       class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-bold text-stone-700 transition hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none"
                     >
-                      <FileSpreadsheet size={14} class="shrink-0 text-stone-500" aria-hidden="true" />
+                      <FileSpreadsheet
+                        size={14}
+                        class="shrink-0 text-stone-500"
+                        aria-hidden="true"
+                      />
                       <span>Sample Format CSV</span>
                     </button>
                   </Show>

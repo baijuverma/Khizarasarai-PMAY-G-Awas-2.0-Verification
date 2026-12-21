@@ -35,13 +35,12 @@ function cleanText(raw: unknown): string {
 export function isPlaceholderOrEligibleRemark(raw: unknown): boolean {
   const s = cleanText(raw);
   if (!s) return true;
-  const norm = s.replace(/[।.]+$/g, "").trim().toLowerCase();
+  const norm = s
+    .replace(/[।.]+$/g, "")
+    .trim()
+    .toLowerCase();
   return (
-    norm === "योग्य" ||
-    norm === "पात्र" ||
-    norm === "eligible" ||
-    norm === "yes" ||
-    norm === "y"
+    norm === "योग्य" || norm === "पात्र" || norm === "eligible" || norm === "yes" || norm === "y"
   );
 }
 
@@ -67,8 +66,8 @@ const CRITERIA_KEYWORD_RULES: ReadonlyArray<{ index: number; test: (norm: string
     index: 3,
     test: (n) =>
       (/मोटरयुक्त/.test(n) && /वाहन/.test(n)) ||
-      ((/तिपहिया|चौपहिया/.test(n) && /वाहन/.test(n)) ||
-        (/मोटरसाइकिल|बाइक|ऑटो|टेम्पो|चार पहिया/.test(n) && !/कृषि उपकरण/.test(n))),
+      (/तिपहिया|चौपहिया/.test(n) && /वाहन/.test(n)) ||
+      (/मोटरसाइकिल|बाइक|ऑटो|टेम्पो|चार पहिया/.test(n) && !/कृषि उपकरण/.test(n)),
   },
   {
     index: 4,

@@ -1,4 +1,14 @@
-import { For, Show, createEffect, createMemo, createSignal, createUniqueId, onCleanup, onMount, type JSX } from "solid-js";
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  onCleanup,
+  onMount,
+  type JSX,
+} from "solid-js";
 import {
   BadgeCheck,
   Check,
@@ -103,6 +113,16 @@ const CARD_TONE_CLASSES: Record<
   },
 };
 
+const applyCriterionToRemark = (currentRaw: string, criterionText: string): string => {
+  const current = currentRaw.trim();
+  if (!current || isPlaceholderOrEligibleRemark(current)) return criterionText;
+  if (resolveMatchedCriteriaIndices(current).length > 0) {
+    const noteMatch = current.match(/(\([^()]+\))\s*$/);
+    return noteMatch ? `${criterionText} ${noteMatch[1]}` : criterionText;
+  }
+  return `${criterionText} (${current})`;
+};
+
 export interface BeneficiaryCardProps {
   record: BeneficiaryRecord;
   serialNo: number;
@@ -148,7 +168,6 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
   const [khataInput, setKhataInput] = createSignal(r().khataKhesra || "");
   const khataQuickId = createUniqueId();
   const pendingIneligibleSelectId = createUniqueId();
-  const pendingIneligibleInputId = createUniqueId();
   const verifiedIneligibleSelectId = createUniqueId();
   const verifiedIneligibleInputId = createUniqueId();
   const [ineligiblePickerOpen, setIneligiblePickerOpen] = createSignal(false);
@@ -225,17 +244,10 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
     resolveMatchedCriteriaIndices(currentIneligibleText()),
   );
 
-  const pendingMatchedCriteria = createMemo(() =>
-    resolveMatchedCriteriaIndices(draftRemarks()),
-  );
+  const pendingMatchedCriteria = createMemo(() => resolveMatchedCriteriaIndices(draftRemarks()));
 
   const handleMarkIneligibleClick = () => {
     const current = draftRemarks().trim();
-    if (current && !isPlaceholderOrEligibleRemark(current) && pendingMatchedCriteria().length > 0) {
-      updateRecordStatus(r().id, "ineligible", current);
-      setIneligiblePickerOpen(false);
-      return;
-    }
     if (isPlaceholderOrEligibleRemark(current)) {
       setDraftRemarks("");
     }
@@ -325,9 +337,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                 Priority No.: {r().priorityOrder}
               </span>
             </Show>
-            <h3 class="text-sm font-extrabold text-stone-900">
-              {r().name || "(नाम उपलब्ध नहीं)"}
-            </h3>
+            <h3 class="text-sm font-extrabold text-stone-900">{r().name || "(नाम उपलब्ध नहीं)"}</h3>
             <span class="font-mono text-[11px] font-semibold text-stone-500">
               {r().regNo || r().id}
             </span>
@@ -437,10 +447,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
               </Show>
               <Show
                 when={
-                  r().chauhaddiNorth ||
-                  r().chauhaddiSouth ||
-                  r().chauhaddiEast ||
-                  r().chauhaddiWest
+                  r().chauhaddiNorth || r().chauhaddiSouth || r().chauhaddiEast || r().chauhaddiWest
                 }
               >
                 <span class="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-950">
@@ -624,7 +631,10 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
               </button>
               <button
                 type="button"
-                onClick={() => updateRecordStatus(r().id, "eligible", draftRemarks())}
+                onClick={() => {
+                  setIneligiblePickerOpen(false);
+                  updateRecordStatus(r().id, "eligible", draftRemarks());
+                }}
                 class="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-3 text-xs font-extrabold text-emerald-900 transition hover:bg-emerald-700 hover:text-white"
               >
                 <Check size={13} strokeWidth={2.6} class="shrink-0" aria-hidden="true" />
@@ -646,7 +656,10 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
               </button>
               <button
                 type="button"
-                onClick={() => updateRecordStatus(r().id, "migrated", draftRemarks())}
+                onClick={() => {
+                  setIneligiblePickerOpen(false);
+                  updateRecordStatus(r().id, "migrated", draftRemarks());
+                }}
                 class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-indigo-300 bg-indigo-50 px-3 text-xs font-extrabold text-indigo-900 transition hover:bg-indigo-700 hover:text-white"
               >
                 <PlaneTakeoff size={13} class="shrink-0" aria-hidden="true" />
@@ -814,9 +827,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                     >
                       <span class="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-900">
                         <Check size={11} class="shrink-0" aria-hidden="true" />
-                        <span>
-                          मापदंड #{verifiedMatchedCriteria().join(", #")} PDF में टिक होगा
-                        </span>
+                        <span>मापदंड #{verifiedMatchedCriteria().join(", #")} PDF में टिक होगा</span>
                       </span>
                     </Show>
                   </Show>
@@ -835,17 +846,19 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                         id={verifiedIneligibleSelectId}
                         data-ui="card-ineligible-reason-select"
                         value={
-                          verifiedMatchedCriteria()[0]
-                            ? String(verifiedMatchedCriteria()[0])
-                            : ""
+                          verifiedMatchedCriteria()[0] ? String(verifiedMatchedCriteria()[0]) : ""
                         }
                         onChange={(e) => {
                           const idxNum = Number(e.currentTarget.value);
                           if (!idxNum) return;
                           const chosen = REMAND_INELIGIBLE_CRITERIA[idxNum - 1];
                           if (!chosen) return;
-                          setIneligibleCustomDraft(chosen);
-                          saveRecordIneligibleReason(r().id, chosen);
+                          const nextReason = applyCriterionToRemark(
+                            currentIneligibleText(),
+                            chosen,
+                          );
+                          setIneligibleCustomDraft(nextReason);
+                          saveRecordIneligibleReason(r().id, nextReason);
                         }}
                         class={`min-h-9 min-w-0 flex-1 basis-64 cursor-pointer rounded-xl border bg-white px-2.5 text-xs font-bold text-stone-900 focus:border-rose-700 focus:outline-none ${
                           currentIneligibleText()
@@ -916,101 +929,16 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
             }
           >
             <div class="space-y-2">
-              <Show when={ineligiblePickerOpen()}>
-                <div class="space-y-2 rounded-xl border-2 border-rose-400 bg-rose-50/90 p-3 shadow-xs">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <label
-                      for={pendingIneligibleSelectId}
-                      class="inline-flex items-center gap-1.5 text-xs font-extrabold text-rose-950"
-                    >
-                      <FileX2 size={14} class="shrink-0 text-rose-700" aria-hidden="true" />
-                      <span>अयोग्य मार्क करें — 18 मापदंड में से कारण चुनें</span>
-                    </label>
-                    <div class="flex items-center gap-1.5">
-                      <Show when={pendingMatchedCriteria().length > 0}>
-                        <span class="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-900">
-                          <Check size={11} class="shrink-0" aria-hidden="true" />
-                          <span>मापदंड #{pendingMatchedCriteria().join(", #")} चयनित</span>
-                        </span>
-                      </Show>
-                      <button
-                        type="button"
-                        onClick={() => setIneligiblePickerOpen(false)}
-                        class="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg border border-stone-300 bg-white px-2 text-[11px] font-bold text-stone-700 hover:bg-stone-100"
-                      >
-                        <X size={12} class="shrink-0" aria-hidden="true" />
-                        <span>रद्द</span>
-                      </button>
-                    </div>
-                  </div>
-                  <select
-                    ref={pendingIneligibleSelectRef}
-                    id={pendingIneligibleSelectId}
-                    data-ui="pending-ineligible-reason-select"
-                    value={
-                      pendingMatchedCriteria()[0]
-                        ? String(pendingMatchedCriteria()[0])
-                        : ""
-                    }
-                    onChange={(e) => {
-                      const idxNum = Number(e.currentTarget.value);
-                      if (!idxNum) return;
-                      const chosen = REMAND_INELIGIBLE_CRITERIA[idxNum - 1];
-                      if (chosen) {
-                        setDraftRemarks(chosen);
-                      }
-                    }}
-                    class="min-h-10 w-full min-w-0 cursor-pointer rounded-xl border border-rose-300 bg-white px-2.5 text-xs font-bold text-stone-900 focus:border-rose-700 focus:outline-none"
-                  >
-                    <option value="" selected={!pendingMatchedCriteria()[0]}>
-                      -- 18 मापदंड में से अयोग्यता कारण चुनें --
-                    </option>
-                    <For each={REMAND_INELIGIBLE_CRITERIA}>
-                      {(criterion, idx) => (
-                        <option
-                          value={String(idx() + 1)}
-                          selected={pendingMatchedCriteria()[0] === idx() + 1}
-                        >
-                          {idx() + 1}. {criterion}
-                        </option>
-                      )}
-                    </For>
-                  </select>
-                  <div class="flex flex-wrap items-center gap-2">
-                    <label for={pendingIneligibleInputId} class="sr-only">
-                      चयनित या कस्टम अयोग्य कारण
-                    </label>
-                    <input
-                      id={pendingIneligibleInputId}
-                      type="text"
-                      value={draftRemarks()}
-                      onInput={(e) => setDraftRemarks(e.currentTarget.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          confirmPendingIneligible();
-                        }
-                      }}
-                      placeholder="या कस्टम अयोग्य कारण लिखें..."
-                      class="min-h-9 min-w-0 flex-1 basis-52 rounded-xl border border-rose-300 bg-white px-3 text-xs font-semibold text-stone-900 focus:border-rose-700 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      data-ui="confirm-ineligible-btn"
-                      onClick={confirmPendingIneligible}
-                      class="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-rose-700 px-3.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-rose-800"
-                    >
-                      <Check size={13} strokeWidth={2.6} class="shrink-0" aria-hidden="true" />
-                      <span>अयोग्य मार्क व सेव करें</span>
-                    </button>
-                  </div>
-                </div>
-              </Show>
-
               <input
                 type="text"
                 value={draftRemarks()}
                 onInput={(e) => setDraftRemarks(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && ineligiblePickerOpen()) {
+                    e.preventDefault();
+                    confirmPendingIneligible();
+                  }
+                }}
                 placeholder="सत्यापन कारण या टिप्पणी दर्ज करें..."
                 class="min-h-9 w-full rounded-xl border border-stone-300 bg-white px-3 text-xs font-medium text-stone-900 focus:border-emerald-700 focus:outline-none"
               />
@@ -1027,6 +955,79 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                   )}
                 </For>
               </div>
+              <Show when={ineligiblePickerOpen()}>
+                <div class="space-y-2 rounded-xl border-2 border-rose-400 bg-rose-50/90 p-3 shadow-xs">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      for={pendingIneligibleSelectId}
+                      class="inline-flex items-center gap-1.5 text-xs font-extrabold text-rose-950"
+                    >
+                      <FileX2 size={14} class="shrink-0 text-rose-700" aria-hidden="true" />
+                      <span>अयोग्यता कारण चुनें (18 मापदंड — PDF में टिक हेतु)</span>
+                    </label>
+                    <div class="flex items-center gap-1.5">
+                      <Show when={pendingMatchedCriteria().length > 0}>
+                        <span class="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-900">
+                          <Check size={11} class="shrink-0" aria-hidden="true" />
+                          <span>मापदंड #{pendingMatchedCriteria().join(", #")} PDF में टिक होगा</span>
+                        </span>
+                      </Show>
+                      <button
+                        type="button"
+                        onClick={() => setIneligiblePickerOpen(false)}
+                        class="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg border border-stone-300 bg-white px-2 text-[11px] font-bold text-stone-700 hover:bg-stone-100"
+                      >
+                        <X size={12} class="shrink-0" aria-hidden="true" />
+                        <span>रद्द</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <select
+                      ref={pendingIneligibleSelectRef}
+                      id={pendingIneligibleSelectId}
+                      data-ui="pending-ineligible-reason-select"
+                      value={pendingMatchedCriteria()[0] ? String(pendingMatchedCriteria()[0]) : ""}
+                      onChange={(e) => {
+                        const idxNum = Number(e.currentTarget.value);
+                        if (!idxNum) return;
+                        const chosen = REMAND_INELIGIBLE_CRITERIA[idxNum - 1];
+                        if (chosen) {
+                          setDraftRemarks((prev) => applyCriterionToRemark(prev, chosen));
+                        }
+                      }}
+                      class="min-h-10 min-w-0 flex-1 basis-64 cursor-pointer rounded-xl border border-rose-300 bg-white px-2.5 text-xs font-bold text-stone-900 focus:border-rose-700 focus:outline-none"
+                    >
+                      <option value="" selected={!pendingMatchedCriteria()[0]}>
+                        -- 18 मापदंड में से अयोग्यता कारण चुनें --
+                      </option>
+                      <For each={REMAND_INELIGIBLE_CRITERIA}>
+                        {(criterion, idx) => (
+                          <option
+                            value={String(idx() + 1)}
+                            selected={pendingMatchedCriteria()[0] === idx() + 1}
+                          >
+                            {idx() + 1}. {criterion}
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                    <button
+                      type="button"
+                      data-ui="confirm-ineligible-btn"
+                      title="अयोग्य मार्क व कारण सेव करें"
+                      onClick={confirmPendingIneligible}
+                      class="inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-rose-700 px-4 text-xs font-extrabold text-white shadow-xs transition hover:bg-rose-800"
+                    >
+                      <Check size={13} strokeWidth={2.6} class="shrink-0" aria-hidden="true" />
+                      <span>सेव करें</span>
+                    </button>
+                  </div>
+                  <p class="text-[11px] font-medium text-rose-900/80">
+                    अतिरिक्त टिप्पणी (जैसे डुप्लीकेट ID: BH146408569) ऊपर वाले कारण बॉक्स में लिख सकते हैं।
+                  </p>
+                </div>
+              </Show>
             </div>
           </Show>
         </Show>
@@ -1096,7 +1097,12 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="space-y-0.5">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <Show when={!r().districtSanctioned && (r().status === "eligible" || props.isNoKhataContext)}>
+                  <Show
+                    when={
+                      !r().districtSanctioned &&
+                      (r().status === "eligible" || props.isNoKhataContext)
+                    }
+                  >
                     <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-emerald-400 bg-white px-2 py-0.5 text-[10px] font-extrabold text-emerald-950 shadow-2xs">
                       <input
                         type="checkbox"
@@ -1147,9 +1153,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                   </Show>
                   <Show
                     when={r().aadhaarNo}
-                    fallback={
-                      <span class="font-bold text-rose-700"> • आधार दर्ज नहीं</span>
-                    }
+                    fallback={<span class="font-bold text-rose-700"> • आधार दर्ज नहीं</span>}
                   >
                     <span>
                       {" "}
@@ -1166,9 +1170,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                   </Show>
                   <Show
                     when={hasKhataKhesraValue(r().khataKhesra)}
-                    fallback={
-                      <span class="font-extrabold text-sky-800"> • खाता/खेसरा दर्ज नहीं</span>
-                    }
+                    fallback={<span class="font-extrabold text-sky-800"> • खाता/खेसरा दर्ज नहीं</span>}
                   >
                     <span>
                       {" "}
@@ -1183,9 +1185,7 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
                     r().chauhaddiEast ||
                     r().chauhaddiWest
                   }
-                  fallback={
-                    <div class="text-amber-800">चौहद्दी (उ०/द०/पू०/प०) अभी दर्ज नहीं</div>
-                  }
+                  fallback={<div class="text-amber-800">चौहद्दी (उ०/द०/पू०/प०) अभी दर्ज नहीं</div>}
                 >
                   <div class="text-stone-700">
                     <strong>चौहद्दी:</strong> उ०- {r().chauhaddiNorth || "-"} | द०-{" "}

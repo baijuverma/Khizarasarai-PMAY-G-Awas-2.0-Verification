@@ -130,7 +130,8 @@ export function SyncStatusBanner(props: SyncStatusBannerProps): JSX.Element {
               </span>
             </div>
             <div class="mt-0.5 text-[11px] text-rose-800">
-              आप पहले सभी अतिरिक्त/डुप्लिकेट रिकॉर्ड की सूची देख सकते हैं और फिर सुरक्षित मर्ज के साथ केवल उन्हें हटा सकते हैं।
+              आप पहले सभी अतिरिक्त/डुप्लिकेट रिकॉर्ड की सूची देख सकते हैं और फिर सुरक्षित मर्ज के साथ केवल उन्हें हटा
+              सकते हैं।
             </div>
           </div>
           <button
@@ -237,7 +238,11 @@ export function DashboardView(): JSX.Element {
     <section class="space-y-5">
       <Show when={fbRecordsLoading() && portalState.records.length === 0 && !warmSummaryCache()}>
         <div class="flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs font-extrabold text-emerald-900 shadow-xs">
-          <LoaderCircle size={15} class="shrink-0 animate-spin text-emerald-700" aria-hidden="true" />
+          <LoaderCircle
+            size={15}
+            class="shrink-0 animate-spin text-emerald-700"
+            aria-hidden="true"
+          />
           <span>Firebase Live से लाभुक सूची लोड हो रही है — कृपया 2–3 सेकंड प्रतीक्षा करें...</span>
         </div>
       </Show>
@@ -305,7 +310,8 @@ export function DashboardView(): JSX.Element {
                           </Show>
                         </div>
                         <div class="tabular-metrics mt-1 truncate text-[10px] font-bold text-emerald-800">
-                          ID: {rec.regNo || rec.id || "—"} {rec.jobCard ? `• JC: ${rec.jobCard}` : ""}
+                          ID: {rec.regNo || rec.id || "—"}{" "}
+                          {rec.jobCard ? `• JC: ${rec.jobCard}` : ""}
                         </div>
                       </button>
                     );

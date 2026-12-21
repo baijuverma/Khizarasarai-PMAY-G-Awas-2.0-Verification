@@ -5,7 +5,8 @@ import path from "node:path";
 
 const mode = (process.argv[2] || process.env.AUDIT_SCOPE || "diff").toLowerCase();
 const cwd = process.cwd();
-const isMonorepo = fs.existsSync(path.join(cwd, "pnpm-workspace.yaml"));
+const isMonorepo =
+  fs.existsSync(path.join(cwd, "pnpm-workspace.yaml")) && fs.existsSync(path.join(cwd, "apps/web"));
 const distPath = isMonorepo ? path.join(cwd, "apps/web/dist") : path.join(cwd, "dist");
 
 function detectWranglerCmd() {
@@ -42,8 +43,7 @@ if (!fs.existsSync(distPath)) {
 const hasFunctions = fs.existsSync(path.join(cwd, "functions"));
 const migrationsDir = path.join(cwd, "migrations");
 const hasSqlMigrations =
-  fs.existsSync(migrationsDir) &&
-  fs.readdirSync(migrationsDir).some((f) => f.endsWith(".sql"));
+  fs.existsSync(migrationsDir) && fs.readdirSync(migrationsDir).some((f) => f.endsWith(".sql"));
 
 const wranglerCmd = hasFunctions && hasSqlMigrations ? detectWranglerCmd() : null;
 if (wranglerCmd) {

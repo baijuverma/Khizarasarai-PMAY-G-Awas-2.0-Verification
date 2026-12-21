@@ -45,13 +45,9 @@ export function DataStateView(props: DataStateViewProps): JSX.Element {
 
         <Match when={props.isEmpty}>
           <div class="min-w-0 rounded-lg border border-dashed border-neutral-300 p-6 text-center">
-            <p class="min-w-0 truncate text-sm font-medium text-neutral-800">
-              {props.emptyTitle}
-            </p>
+            <p class="min-w-0 truncate text-sm font-medium text-neutral-800">{props.emptyTitle}</p>
             <Show when={props.emptyDescription}>
-              <p class="mt-1 line-clamp-2 text-xs text-neutral-600">
-                {props.emptyDescription}
-              </p>
+              <p class="mt-1 line-clamp-2 text-xs text-neutral-600">{props.emptyDescription}</p>
             </Show>
             <Show when={props.emptyAction}>
               <div class="mt-3 flex justify-center">{props.emptyAction}</div>

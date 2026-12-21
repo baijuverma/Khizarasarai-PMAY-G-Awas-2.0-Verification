@@ -17,7 +17,8 @@ export default defineConfig({
   plugins: [
     Pages({
       dirs: "src/pages",
-      extensions: ["tsx", "ts"],
+      extensions: ["tsx"],
+      exclude: ["**/_*/**", "**/_*", "**/*.test.*", "**/*.spec.*", "**/__tests__/**"],
       resolver: "solid",
     }),
     solidPlugin(),

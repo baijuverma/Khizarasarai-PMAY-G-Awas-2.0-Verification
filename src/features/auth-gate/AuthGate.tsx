@@ -1,13 +1,5 @@
 import { For, Show, createEffect, createSignal, createUniqueId, type JSX } from "solid-js";
-import {
-  ArrowRight,
-  CircleAlert,
-  Eye,
-  House,
-  LogIn,
-  ShieldCheck,
-  UserCheck,
-} from "lucide-solid";
+import { ArrowRight, CircleAlert, Eye, House, LogIn, ShieldCheck, UserCheck } from "lucide-solid";
 import {
   fbConnected,
   fbStatusText,
@@ -94,9 +86,7 @@ export function AuthGate(): JSX.Element {
         return;
       }
       if (enteredPin !== pubPin) {
-        setErrorMsg(
-          "गलत पब्लिक PIN या मोबाइल नंबर! कृपया सही PIN या 10 अंकों का मोबाइल नं. दर्ज करें।",
-        );
+        setErrorMsg("गलत पब्लिक PIN या मोबाइल नंबर! कृपया सही PIN या 10 अंकों का मोबाइल नं. दर्ज करें।");
         return;
       }
       saveAuthSession({ role: "public" });
@@ -215,9 +205,8 @@ export function AuthGate(): JSX.Element {
                 <span>पब्लिक व्यू / मोबाइल नंबर से शेयर सूची</span>
               </div>
               <p class="mt-0.5 text-[11px] leading-relaxed text-sky-800">
-                पब्लिक व्यू PIN दर्ज करके पूरी सूची देखें,{" "}
-                <strong>या अपना 10 अंकों का मोबाइल नंबर</strong> दर्ज करके केवल आपके साथ शेयर किए गए
-                लाभुकों की सूची देखें।
+                पब्लिक व्यू PIN दर्ज करके पूरी सूची देखें, <strong>या अपना 10 अंकों का मोबाइल नंबर</strong> दर्ज
+                करके केवल आपके साथ शेयर किए गए लाभुकों की सूची देखें।
               </p>
             </div>
           </Show>
@@ -237,9 +226,7 @@ export function AuthGate(): JSX.Element {
               autocomplete="off"
               value={pinInput()}
               onInput={(e) => setPinInput(e.currentTarget.value)}
-              placeholder={
-                portalState.authTab === "public" ? "PIN या 10 अंकों का मोबाइल नं." : "••••"
-              }
+              placeholder={portalState.authTab === "public" ? "PIN या 10 अंकों का मोबाइल नं." : "••••"}
               class="min-h-11 w-full rounded-xl border border-stone-300 bg-white px-4 text-center text-base font-extrabold tracking-widest text-stone-900 focus:border-emerald-700 focus:outline-none"
             />
           </div>

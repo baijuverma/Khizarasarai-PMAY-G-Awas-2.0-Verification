@@ -9,11 +9,7 @@ import {
   Save,
   X,
 } from "lucide-solid";
-import {
-  closeSanctionModal,
-  portalState,
-  saveSanctionModalDetails,
-} from "@shared/db";
+import { closeSanctionModal, portalState, saveSanctionModalDetails } from "@shared/db";
 import {
   computeTruePanchayatCategoryPriority,
   getNextPriorityOrderForRecord,
@@ -62,7 +58,11 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
       getNextPriorityOrderForRecord(rec, portalState.records, portalState.masterPanchayats),
     );
     setAadhaar(formatAadhaar4x4(rec.aadhaarNo || ""));
-    setMobile(String(rec.mobile || "").replace(/\D/g, "").slice(-10));
+    setMobile(
+      String(rec.mobile || "")
+        .replace(/\D/g, "")
+        .slice(-10),
+    );
     setKhata(rec.khataKhesra || "");
     setNorth(rec.chauhaddiNorth || "");
     setSouth(rec.chauhaddiSouth || "");
@@ -110,9 +110,7 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
     if (shouldMarkEligible) {
       showToast(`${saved.name || saved.regNo} — योग्य व स्वीकृति विवरण सेव हो गया!`);
     } else {
-      showToast(
-        `${saved.name || saved.regNo} — विवरण बिना स्टेटस बदले सेव हो गया!`,
-      );
+      showToast(`${saved.name || saved.regNo} — विवरण बिना स्टेटस बदले सेव हो गया!`);
     }
     if (andPrint) {
       props.onPrintSingleSanction(saved);
@@ -177,9 +175,7 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
                   <div class="text-xs font-extrabold text-stone-900">{rec().name || "-"}</div>
                 </div>
                 <div>
-                  <div class="text-[10px] font-bold text-stone-500">
-                    निबंधन संख्या / पंचायत / कोटि
-                  </div>
+                  <div class="text-[10px] font-bold text-stone-500">निबंधन संख्या / पंचायत / कोटि</div>
                   <div class="font-mono text-xs font-bold text-emerald-900">
                     {rec().regNo || rec().id} • {rec().panchayat || "-"} • कोटि:{" "}
                     {rec().category || "GEN"}
@@ -248,7 +244,9 @@ export function SanctionDetailsModal(props: SanctionDetailsModalProps): JSX.Elem
                     inputMode="numeric"
                     maxLength={10}
                     value={mobile()}
-                    onInput={(e) => setMobile(e.currentTarget.value.replace(/\D/g, "").slice(0, 10))}
+                    onInput={(e) =>
+                      setMobile(e.currentTarget.value.replace(/\D/g, "").slice(0, 10))
+                    }
                     placeholder="10 अंकों का नं..."
                     class="min-h-10 w-full rounded-xl border border-stone-300 bg-white px-3 font-mono text-xs font-bold text-stone-900 focus:border-emerald-700 focus:outline-none"
                   />

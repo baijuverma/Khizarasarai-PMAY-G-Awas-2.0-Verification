@@ -54,10 +54,7 @@ export interface PortalFiltersProps {
 
 type FilterTone = "indigo" | "sky" | "teal" | "emerald" | "amber";
 
-const FILTER_TONE_STYLES: Record<
-  FilterTone,
-  { label: string; idle: string; active: string }
-> = {
+const FILTER_TONE_STYLES: Record<FilterTone, { label: string; idle: string; active: string }> = {
   indigo: {
     label: "text-indigo-900",
     idle: "border-indigo-300 bg-indigo-50/45 text-indigo-950 hover:border-indigo-400 focus:border-indigo-700 focus:ring-indigo-600/15",
@@ -143,9 +140,7 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
     fn();
   };
 
-  const loggedSah = createMemo(() =>
-    getLoggedInSahayak(portalState.auth, portalState.sahayaks),
-  );
+  const loggedSah = createMemo(() => getLoggedInSahayak(portalState.auth, portalState.sahayaks));
   const isMaster = createMemo(() => isMasterUser(portalState.auth));
   const isSuper = createMemo(() => isSuperMasterUser(portalState.auth));
   const showActionTabs = createMemo(
@@ -290,7 +285,11 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
               when={fbRecordsLoading() && portalState.records.length === 0 && !warmSummaryCache()}
               fallback={`कुल प्रदर्शित: ${warm()?.tabCounts.total ?? filteredRecords().length}`}
             >
-              <LoaderCircle size={13} class="shrink-0 animate-spin text-indigo-700" aria-hidden="true" />
+              <LoaderCircle
+                size={13}
+                class="shrink-0 animate-spin text-indigo-700"
+                aria-hidden="true"
+              />
               <span>सूची लोड हो रही है...</span>
             </Show>
           </span>
@@ -319,7 +318,10 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
               disabled={Boolean(loggedSah())}
               value={loggedSah() ? loggedSah()!.id : portalState.filters.sahayak}
               onChange={(e) => updateFilter("sahayak", e.currentTarget.value)}
-              class={filterSelectClass("indigo", !loggedSah() && portalState.filters.sahayak !== "ALL")}
+              class={filterSelectClass(
+                "indigo",
+                !loggedSah() && portalState.filters.sahayak !== "ALL",
+              )}
             >
               <Show
                 when={!loggedSah()}
@@ -470,7 +472,8 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
               },
               label: "स्वीकृति प्रपत्र (Sanction)",
               meta: `चयनित: ${actionCounts().selSanction} · नया: ${actionCounts().newSanction}`,
-              idleCls: "border-emerald-300 bg-emerald-50/70 hover:border-emerald-400 hover:bg-emerald-50",
+              idleCls:
+                "border-emerald-300 bg-emerald-50/70 hover:border-emerald-400 hover:bg-emerald-50",
               openCls: "border-emerald-600 bg-emerald-100/80 ring-2 ring-emerald-500/20",
               iconCls: "text-emerald-800",
               titleCls: "text-emerald-950",
@@ -488,19 +491,25 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
                     type="button"
                     role="menuitem"
                     disabled={Boolean(props.pdfBusy)}
-                    onClick={() => runAction(() => props.onPrintSanctionProforma({ selectedOnly: true }))}
+                    onClick={() =>
+                      runAction(() => props.onPrintSanctionProforma({ selectedOnly: true }))
+                    }
                     class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-emerald-800 bg-emerald-700 px-2 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-emerald-700 disabled:cursor-wait disabled:opacity-65"
                   >
                     <FileText size={12} class="shrink-0" aria-hidden="true" />
                     <span class="truncate">
-                      {props.pdfBusy ? "PDF बन रहा..." : `चयनित PDF (${actionCounts().selSanction})`}
+                      {props.pdfBusy
+                        ? "PDF बन रहा..."
+                        : `चयनित PDF (${actionCounts().selSanction})`}
                     </span>
                   </button>
                   <button
                     type="button"
                     role="menuitem"
                     disabled={Boolean(props.pdfBusy)}
-                    onClick={() => runAction(() => props.onPrintSanctionProforma({ onlyNew: true }))}
+                    onClick={() =>
+                      runAction(() => props.onPrintSanctionProforma({ onlyNew: true }))
+                    }
                     class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-amber-700 bg-amber-600 px-2 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-amber-700 focus-visible:outline-2 focus-visible:outline-amber-600 disabled:cursor-wait disabled:opacity-65"
                   >
                     <FileText size={12} class="shrink-0" aria-hidden="true" />
@@ -519,10 +528,16 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => runAction(() => props.onExportSanctionExcel({ selectedOnly: true }))}
+                    onClick={() =>
+                      runAction(() => props.onExportSanctionExcel({ selectedOnly: true }))
+                    }
                     class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border-2 border-emerald-500 bg-white px-2 text-[11px] font-extrabold text-emerald-950 shadow-2xs transition hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-emerald-700"
                   >
-                    <FileSpreadsheet size={12} class="shrink-0 text-emerald-700" aria-hidden="true" />
+                    <FileSpreadsheet
+                      size={12}
+                      class="shrink-0 text-emerald-700"
+                      aria-hidden="true"
+                    />
                     <span class="truncate">चयनित Excel ({actionCounts().selSanction})</span>
                   </button>
                   <button
@@ -575,7 +590,9 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
                     type="button"
                     role="menuitem"
                     disabled={Boolean(props.pdfBusy)}
-                    onClick={() => runAction(() => props.onPrintRejectionProforma({ selectedOnly: true }))}
+                    onClick={() =>
+                      runAction(() => props.onPrintRejectionProforma({ selectedOnly: true }))
+                    }
                     class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-rose-900 bg-rose-800 px-2 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-rose-900 focus-visible:outline-2 focus-visible:outline-rose-700 disabled:cursor-wait disabled:opacity-65"
                   >
                     <FileX2 size={12} class="shrink-0" aria-hidden="true" />
@@ -585,7 +602,9 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
                     type="button"
                     role="menuitem"
                     disabled={Boolean(props.pdfBusy)}
-                    onClick={() => runAction(() => props.onPrintRejectionProforma({ onlyNew: true }))}
+                    onClick={() =>
+                      runAction(() => props.onPrintRejectionProforma({ onlyNew: true }))
+                    }
                     class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-pink-800 bg-pink-700 px-2 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-pink-800 focus-visible:outline-2 focus-visible:outline-pink-700 disabled:cursor-wait disabled:opacity-65"
                   >
                     <FileX2 size={12} class="shrink-0" aria-hidden="true" />
@@ -604,7 +623,9 @@ export function PortalFilters(props: PortalFiltersProps): JSX.Element {
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => runAction(() => props.onExportRejectionExcel({ selectedOnly: true }))}
+                    onClick={() =>
+                      runAction(() => props.onExportRejectionExcel({ selectedOnly: true }))
+                    }
                     class="tabular-metrics inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border-2 border-rose-400 bg-white px-2 text-[11px] font-extrabold text-rose-950 shadow-2xs transition hover:bg-rose-100 focus-visible:outline-2 focus-visible:outline-rose-600"
                   >
                     <FileSpreadsheet size={12} class="shrink-0 text-rose-700" aria-hidden="true" />

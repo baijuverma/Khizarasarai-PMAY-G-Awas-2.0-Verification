@@ -68,8 +68,12 @@ export function parseKhataKhesraParts(raw: unknown): KhataKhesraParts {
   const combined = cleanText(raw);
   if (!combined) return { khata: "", khesra: "", combined: "" };
 
-  const labeledKhata = combined.match(/(?:खाता|khata)(?:\s*(?:सं\.?|स\.?|no\.?)?)?\s*[:-]?\s*([^\s,;]+)/i);
-  const labeledKhesra = combined.match(/(?:खेसरा|खसरा|khesra|khasra|plot)(?:\s*(?:सं\.?|स\.?|no\.?)?)?\s*[:-]?\s*([^\s,;]+)/i);
+  const labeledKhata = combined.match(
+    /(?:खाता|khata)(?:\s*(?:सं\.?|स\.?|no\.?)?)?\s*[:-]?\s*([^\s,;]+)/i,
+  );
+  const labeledKhesra = combined.match(
+    /(?:खेसरा|खसरा|khesra|khasra|plot)(?:\s*(?:सं\.?|स\.?|no\.?)?)?\s*[:-]?\s*([^\s,;]+)/i,
+  );
   if (labeledKhata || labeledKhesra) {
     return {
       khata: cleanText(labeledKhata?.[1]?.replace(/[,;]+$/, "")),

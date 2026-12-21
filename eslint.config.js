@@ -11,19 +11,34 @@ const BANNED_PATHS = [
   { name: "axios", message: "Banned! Use native fetch()." },
   { name: "lodash", message: "Banned! Use native ES6 array/object helpers." },
   { name: "moment", message: "Banned! Use native Intl.DateTimeFormat / Date." },
-  { name: "uuid", message: "Banned! Use zero-dep RFC 9562 uuidv7() from @repo/contracts or @shared/lib/uuidv7." },
-  { name: "shortid", message: "Banned! Use zero-dep RFC 9562 uuidv7() from @repo/contracts or @shared/lib/uuidv7." },
-  { name: "steiger", message: "Banned! Use zero-dep scripts/check-fsd-boundaries.mjs (lint:arch)." },
+  {
+    name: "uuid",
+    message: "Banned! Use zero-dep RFC 9562 uuidv7() from @repo/contracts or @shared/lib/uuidv7.",
+  },
+  {
+    name: "shortid",
+    message: "Banned! Use zero-dep RFC 9562 uuidv7() from @repo/contracts or @shared/lib/uuidv7.",
+  },
+  {
+    name: "steiger",
+    message: "Banned! Use zero-dep scripts/check-fsd-boundaries.mjs (lint:arch).",
+  },
   { name: "bootstrap", message: "Banned! Use Tailwind CSS v4." },
   { name: "framer-motion", message: "Banned! Use CSS transitions." },
   // Banned Legacy & Raster PDF Libraries
-  { name: "pdf-lib", message: "Banned! Use Typst WASM (@myriaddreamin/typst.ts) with local static .ttf fonts." },
+  {
+    name: "pdf-lib",
+    message: "Banned! Use Typst WASM (@myriaddreamin/typst.ts) with local static .ttf fonts.",
+  },
   { name: "@pdf-lib/fontkit", message: "Banned! Use Typst WASM (@myriaddreamin/typst.ts)." },
   { name: "jspdf", message: "Banned! Use Typst WASM (@myriaddreamin/typst.ts)." },
   { name: "jspdf-autotable", message: "Banned! Use Typst WASM (@myriaddreamin/typst.ts)." },
   { name: "pdfmake", message: "Banned! Use Typst WASM (@myriaddreamin/typst.ts)." },
   { name: "html2canvas", message: "Banned! Never rasterize PDFs; use Typst WASM." },
-  { name: "electron-pos-printer", message: "Banned! Use client WebUSB/WebSerial raw ESC/POS bytes." },
+  {
+    name: "electron-pos-printer",
+    message: "Banned! Use client WebUSB/WebSerial raw ESC/POS bytes.",
+  },
   // Banned Heavy QR & Barcode Libraries
   { name: "qrcode", message: "Banned! Use zero-dep 'uqr' (~2 KB inline SVG)." },
   { name: "qrcode.react", message: "Banned! Use zero-dep 'uqr'." },
@@ -62,8 +77,14 @@ const BASE_BANNED_PATTERNS = [
     message: "Banned package family under FreeWeb Serverless rules (GEMINI.md Section 4).",
   },
   {
-    group: ["@repo/*/src/*", "@domain/*/src/*", "**/packages/*/src/*", "**/packages/domains/*/src/*"],
-    message: "Monorepo boundary violation! Import workspace packages ONLY via public root barrel (@repo/ui, @repo/contracts, @domain/<name>) — deep /src/* imports are banned.",
+    group: [
+      "@repo/*/src/*",
+      "@domain/*/src/*",
+      "**/packages/*/src/*",
+      "**/packages/domains/*/src/*",
+    ],
+    message:
+      "Monorepo boundary violation! Import workspace packages ONLY via public root barrel (@repo/ui, @repo/contracts, @domain/<name>) — deep /src/* imports are banned.",
   },
   {
     group: ["**/apps/*"],
@@ -73,12 +94,14 @@ const BASE_BANNED_PATTERNS = [
 
 const APP_ALIAS_ISOLATION_PATTERN = {
   group: ["@app/*", "**/apps/*"],
-  message: "Boundary violation! Shared packages, domains, and edge functions must NEVER import from apps/* or @app/*.",
+  message:
+    "Boundary violation! Shared packages, domains, and edge functions must NEVER import from apps/* or @app/*.",
 };
 
 const DOMAIN_ISOLATION_PATTERN = {
   group: ["@domain/*", "**/packages/domains/*"],
-  message: "Domain boundary violation! Domains and shared packages must NEVER import sibling @domain/* packages. Share contracts via @repo/* and compose domains inside apps/web/src/pages/*.",
+  message:
+    "Domain boundary violation! Domains and shared packages must NEVER import sibling @domain/* packages. Share contracts via @repo/* and compose domains inside apps/web/src/pages/*.",
 };
 
 export default [
@@ -139,7 +162,11 @@ export default [
         "error",
         {
           paths: BANNED_PATHS,
-          patterns: [...BASE_BANNED_PATTERNS, APP_ALIAS_ISOLATION_PATTERN, DOMAIN_ISOLATION_PATTERN],
+          patterns: [
+            ...BASE_BANNED_PATTERNS,
+            APP_ALIAS_ISOLATION_PATTERN,
+            DOMAIN_ISOLATION_PATTERN,
+          ],
         },
       ],
     },

@@ -47,7 +47,11 @@ function buildRecordPdfAssets(
   rec: BeneficiaryRecord,
   wantSahayak: boolean,
   bdoBytes: Uint8Array | null,
-): { shadowFiles: Record<string, Uint8Array | string>; hasSahayakSig: boolean; hasBdoSig: boolean } {
+): {
+  shadowFiles: Record<string, Uint8Array | string>;
+  hasSahayakSig: boolean;
+  hasBdoSig: boolean;
+} {
   const shadowFiles: Record<string, Uint8Array | string> = {
     ...REGISTRATION_SVG_ASSETS,
   };
@@ -134,7 +138,10 @@ export async function generateThreePageRegistrationPdf(
         portalState.masterPanchayats,
       );
       if (!decodeDataImageBytes(assignedSahayak?.signature)) {
-        showToast("ℹ️ इस पंचायत के सहायक का डिजिटल Sign अपलोड नहीं है — बिना सहायक Sign के PDF बन रहा है", "info");
+        showToast(
+          "ℹ️ इस पंचायत के सहायक का डिजिटल Sign अपलोड नहीं है — बिना सहायक Sign के PDF बन रहा है",
+          "info",
+        );
       }
     }
     if (wantBdo && !bdoBytes) {
@@ -221,10 +228,7 @@ export async function generateSeparateRegistrationPdfs(
     if (successCount === targets.length) {
       showToast(`✅ सभी ${successCount} लाभुकों के अलग-अलग 3-पेज PDF डाउनलोड हो गए!`);
     } else if (successCount > 0) {
-      showToast(
-        `⚠️ ${targets.length} में से ${successCount} लाभुकों के PDF डाउनलोड हुए`,
-        "warn",
-      );
+      showToast(`⚠️ ${targets.length} में से ${successCount} लाभुकों के PDF डाउनलोड हुए`, "warn");
     } else {
       showToast("चयनित लाभुकों के PDF बनाने में त्रुटि आई", "error");
     }

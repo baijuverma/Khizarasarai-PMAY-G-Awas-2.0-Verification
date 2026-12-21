@@ -437,7 +437,8 @@ export function MasterSetupModal(): JSX.Element {
                       </span>
                     </div>
                     <p class="mt-0.5 text-[11px] text-stone-600">
-                      नीचे सहायक (सभी), पर्यवेक्षक, BDO, DDC (उप विकास आयुक्त) और प्रत्येक सहायक के सामने अलग Sign ON/OFF बटन है
+                      नीचे सहायक (सभी), पर्यवेक्षक, BDO, DDC (उप विकास आयुक्त) और प्रत्येक सहायक के सामने अलग
+                      Sign ON/OFF बटन है
                     </p>
                   </div>
                   <div class="flex flex-wrap items-center gap-2">
@@ -556,9 +557,7 @@ export function MasterSetupModal(): JSX.Element {
                       <input
                         type="file"
                         accept="image/*"
-                        onChange={(e) =>
-                          handleUploadSig("supervisor", e.currentTarget.files?.[0])
-                        }
+                        onChange={(e) => handleUploadSig("supervisor", e.currentTarget.files?.[0])}
                         class="w-full text-[11px] file:mr-2 file:cursor-pointer file:rounded-lg file:border-0 file:bg-indigo-800 file:px-3 file:py-1.5 file:text-[11px] file:font-extrabold file:text-white"
                       />
                       <Show when={portalState.supervisorSignature}>
@@ -615,7 +614,9 @@ export function MasterSetupModal(): JSX.Element {
                               : "bg-rose-200"
                           }`}
                         />
-                        <span>{portalState.enableBdoSignature !== false ? "Sign ON" : "Sign OFF"}</span>
+                        <span>
+                          {portalState.enableBdoSignature !== false ? "Sign ON" : "Sign OFF"}
+                        </span>
                       </button>
                     </div>
                     <p class="mt-2 text-[10px] font-semibold text-emerald-900">
@@ -680,7 +681,9 @@ export function MasterSetupModal(): JSX.Element {
                               : "bg-rose-200"
                           }`}
                         />
-                        <span>{portalState.enableDdcSignature !== false ? "Sign ON" : "Sign OFF"}</span>
+                        <span>
+                          {portalState.enableDdcSignature !== false ? "Sign ON" : "Sign OFF"}
+                        </span>
                       </button>
                     </div>
                     <p class="mt-2 text-[10px] font-semibold text-purple-900">
@@ -800,7 +803,9 @@ export function MasterSetupModal(): JSX.Element {
                                       s.enableSignature !== false ? "bg-emerald-200" : "bg-rose-200"
                                     }`}
                                   />
-                                  <span>{s.enableSignature !== false ? "Sign ON" : "Sign OFF"}</span>
+                                  <span>
+                                    {s.enableSignature !== false ? "Sign ON" : "Sign OFF"}
+                                  </span>
                                 </button>
                               </div>
                               <div class="flex items-center gap-2">
@@ -865,7 +870,12 @@ export function MasterSetupModal(): JSX.Element {
                                       }`}
                                     >
                                       <Show when={active()}>
-                                        <Check size={11} strokeWidth={2.7} class="shrink-0" aria-hidden="true" />
+                                        <Check
+                                          size={11}
+                                          strokeWidth={2.7}
+                                          class="shrink-0"
+                                          aria-hidden="true"
+                                        />
                                       </Show>
                                       <span>{gpCode}</span>
                                     </button>

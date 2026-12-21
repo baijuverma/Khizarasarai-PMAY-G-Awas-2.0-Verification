@@ -388,7 +388,9 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
               <Show when={props.onDownloadBatchIneligibleRemand}>
                 <button
                   type="button"
-                  disabled={Boolean(props.remandPdfBusy) || selectedRejectionIdsInView().length === 0}
+                  disabled={
+                    Boolean(props.remandPdfBusy) || selectedRejectionIdsInView().length === 0
+                  }
                   onClick={() =>
                     props.onDownloadBatchIneligibleRemand?.(selectedRejectionIdsInView())
                   }
@@ -546,9 +548,7 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                       : "border-stone-300 bg-stone-50 text-stone-700"
                   }`}
                 >
-                  <span>
-                    अयोग्य कारण: {portalState.enableRemandReason !== false ? "ON" : "OFF"}
-                  </span>
+                  <span>अयोग्य कारण: {portalState.enableRemandReason !== false ? "ON" : "OFF"}</span>
                 </button>
               </div>
               <button
@@ -635,11 +635,11 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
 
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-white px-4 py-2.5 text-xs">
             <div class="text-[11px] font-semibold text-sky-900">
-              बिना खाता/खेसरा वाले लाभुक <strong>योग्य</strong> सूची में नहीं दिखते — वे यहाँ रहते
-              हैं। आप यहीं से सीधे <strong>Sent to DRDA</strong> या <strong>Hold</strong> कर सकते हैं
-              (DRDA/Hold में जाने पर भी बिना खाता वाले काउंट व उनकी वर्तमान स्टेज यहाँ दिखेगी; जिला
-              स्वीकृति केवल <strong>Sent to DRDA</strong> सूची से होगी)। खाता/खेसरा सेव करते ही वे
-              इस सूची से स्वतः हटकर <strong>योग्य</strong> में चले जाएंगे।
+              बिना खाता/खेसरा वाले लाभुक <strong>योग्य</strong> सूची में नहीं दिखते — वे यहाँ रहते हैं। आप यहीं से
+              सीधे <strong>Sent to DRDA</strong> या <strong>Hold</strong> कर सकते हैं (DRDA/Hold में जाने
+              पर भी बिना खाता वाले काउंट व उनकी वर्तमान स्टेज यहाँ दिखेगी; जिला स्वीकृति केवल{" "}
+              <strong>Sent to DRDA</strong> सूची से होगी)। खाता/खेसरा सेव करते ही वे इस सूची से स्वतः हटकर{" "}
+              <strong>योग्य</strong> में चले जाएंगे।
             </div>
             <div class="tabular-metrics flex flex-wrap items-center gap-2 font-extrabold text-sky-950">
               <button
@@ -731,7 +731,10 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
               </div>
               <span class="tabular-metrics font-extrabold text-sky-950">
                 चयनित:{" "}
-                {noKhataFiltered().filter((r) => portalState.selectedSanctionIds.includes(r.id)).length}
+                {
+                  noKhataFiltered().filter((r) => portalState.selectedSanctionIds.includes(r.id))
+                    .length
+                }
               </span>
             </div>
           </Show>
@@ -1154,9 +1157,7 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                         <strong class="text-sm font-extrabold text-stone-900">
                           {r.name || "(बिना नाम)"}
                         </strong>
-                        <span class="font-mono text-[11px] text-stone-500">
-                          {r.regNo || r.id}
-                        </span>
+                        <span class="font-mono text-[11px] text-stone-500">{r.regNo || r.id}</span>
                         <span class="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
                           <Landmark size={11} class="shrink-0" aria-hidden="true" />
                           <span>जिला स्वीकृत</span>
@@ -1179,7 +1180,11 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                               when={props.regPdfBusy}
                               fallback={<FileText size={13} class="shrink-0" aria-hidden="true" />}
                             >
-                              <LoaderCircle size={13} class="shrink-0 animate-spin" aria-hidden="true" />
+                              <LoaderCircle
+                                size={13}
+                                class="shrink-0 animate-spin"
+                                aria-hidden="true"
+                              />
                             </Show>
                             <span>{props.regPdfBusy ? "PDF बन रहा..." : "3-पेज रजि. फॉर्म PDF"}</span>
                           </button>
@@ -1250,8 +1255,8 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                           <span class="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-950">
                             <Compass size={11} class="shrink-0" aria-hidden="true" />
                             <span>
-                              चौहद्दी: उ-{r.chauhaddiNorth || "-"} / द-{r.chauhaddiSouth || "-"} /
-                              पू-{r.chauhaddiEast || "-"} / प-{r.chauhaddiWest || "-"}
+                              चौहद्दी: उ-{r.chauhaddiNorth || "-"} / द-{r.chauhaddiSouth || "-"} / पू-
+                              {r.chauhaddiEast || "-"} / प-{r.chauhaddiWest || "-"}
                             </span>
                           </span>
                         </Show>

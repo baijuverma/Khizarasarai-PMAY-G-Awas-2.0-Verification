@@ -106,7 +106,10 @@ export function getScopeRecords(
     const allowedIds = new Set((auth.allowedIds || []).map((x) => normKey(x)));
     for (let i = 0; i < records.length; i++) {
       const r = records[i];
-      if ((allowedIds.has(normKey(r.id)) || allowedIds.has(normKey(r.regNo))) && !isJunkOrSummaryRecord(r)) {
+      if (
+        (allowedIds.has(normKey(r.id)) || allowedIds.has(normKey(r.regNo))) &&
+        !isJunkOrSummaryRecord(r)
+      ) {
         out.push(r);
       }
     }
@@ -132,11 +135,7 @@ type JcValidatorFn = (
   gps: PanchayatInfo[],
 ) => { valid: boolean; message: string };
 
-function buildRecordHaystack(
-  r: BeneficiaryRecord,
-  gpHi: string,
-  gpCode: string,
-): string {
+function buildRecordHaystack(r: BeneficiaryRecord, gpHi: string, gpCode: string): string {
   return `${r.name || ""} ${r.father || ""} ${r.regNo || ""} ${r.id || ""} ${r.jobCard || ""} ${r.village || ""} ${r.panchayat || ""} ${gpHi || ""} ${gpCode || ""} ${r.category || ""} ${r.mobile || ""} ${r.aadhaarNo || ""} ${r.sahayakName || ""} ${r.remarks || ""} ${r.rejectionReason || ""} ${r.holdReason || ""} ${r.eligSanctionNote || ""} ${r.khataKhesra || ""} ${r.verifiedDate || ""} ${r.drdaSentDate || ""} ${r.updatedBy || ""} ${r.dataFilledBy || ""} ${r.greenRedStatus || ""} ${r.priorityOrder || ""} ${r.status || ""}`;
 }
 
@@ -167,17 +166,11 @@ export function getFilteredRecords(
       ? resolveGp(filters.panchayat)
       : "";
   const targetVil =
-    excludeFilterKey !== "village" && filters.village !== "ALL"
-      ? normKey(filters.village)
-      : "";
+    excludeFilterKey !== "village" && filters.village !== "ALL" ? normKey(filters.village) : "";
   const targetCat =
-    excludeFilterKey !== "category" && filters.category !== "ALL"
-      ? normKey(filters.category)
-      : "";
+    excludeFilterKey !== "category" && filters.category !== "ALL" ? normKey(filters.category) : "";
   const targetJc =
-    excludeFilterKey !== "jobCard" && filters.jobCard !== "ALL"
-      ? filters.jobCard
-      : "";
+    excludeFilterKey !== "jobCard" && filters.jobCard !== "ALL" ? filters.jobCard : "";
   const preparedSearch =
     excludeFilterKey !== "search" ? prepareSearchQuery(filters.search) : prepareSearchQuery("");
 
@@ -571,9 +564,7 @@ export function getBeneficiaryStageInfo(r: BeneficiaryRecord): BeneficiaryStageI
   }
   return {
     key: "pending",
-    label: hasActionableOrFilledEntry
-      ? "लंबित (विवरणी दर्ज — सत्यापन बाकी)"
-      : "लंबित (Pending)",
+    label: hasActionableOrFilledEntry ? "लंबित (विवरणी दर्ज — सत्यापन बाकी)" : "लंबित (Pending)",
     detail: "",
     tone: "amber",
     missingKhata,
@@ -609,7 +600,9 @@ export function computeTruePanchayatCategoryPriority(
       getPanchayatCanonical(r.panchayat, undefined, masterPanchayats) === gp &&
       normKey(r.category || "") === cat,
   );
-  const idx = group.findIndex((r) => r.id === rec.id || (Boolean(r.regNo) && r.regNo === rec.regNo));
+  const idx = group.findIndex(
+    (r) => r.id === rec.id || (Boolean(r.regNo) && r.regNo === rec.regNo),
+  );
   return idx >= 0 ? String(idx + 1) : "";
 }
 
@@ -656,7 +649,7 @@ export function computeKpiStats(list: BeneficiaryRecord[]): KpiStats {
 
     const isSanctioned = Boolean(r.districtSanctioned);
     const isPendingDrda = Boolean(r.sentToDrda) && !isSanctioned;
-    const isActiveHold = Boolean(r.holdFromDrda) && !Boolean(r.sentToDrda) && !isSanctioned;
+    const isActiveHold = Boolean(r.holdFromDrda) && !r.sentToDrda && !isSanctioned;
 
     if (isPendingDrda) drda++;
     if (isActiveHold) hold++;
@@ -668,7 +661,19 @@ export function computeKpiStats(list: BeneficiaryRecord[]): KpiStats {
   const verified = total - pending;
   const pct = total > 0 ? Math.round((verified / total) * 100) : 0;
 
-  return { total, pending, verified, eligible, ineligible, migrated, drda, hold, sanctioned, jcDone, pct };
+  return {
+    total,
+    pending,
+    verified,
+    eligible,
+    ineligible,
+    migrated,
+    drda,
+    hold,
+    sanctioned,
+    jcDone,
+    pct,
+  };
 }
 
 export interface PanchayatProgressRow {
@@ -963,7 +968,8 @@ export function computePanchayatProgressRows(
   masterPanchayats: PanchayatInfo[],
   vbUrlResolver: (gp: string, jcHint?: string) => string,
 ): PanchayatProgressRow[] {
-  return computeSinglePassPortalMetrics(list, sahayaks, masterPanchayats, vbUrlResolver).panchayatRows;
+  return computeSinglePassPortalMetrics(list, sahayaks, masterPanchayats, vbUrlResolver)
+    .panchayatRows;
 }
 
 export function filterNoKhataBySubfilter(
@@ -996,11 +1002,7 @@ export function filterVerifiedBySubfilter(
   switch (subfilter) {
     case "eligible":
       return verifiedAll.filter(
-        (r) =>
-          r.status === "eligible" &&
-          !r.sentToDrda &&
-          !r.holdFromDrda &&
-          !r.districtSanctioned,
+        (r) => r.status === "eligible" && !r.sentToDrda && !r.holdFromDrda && !r.districtSanctioned,
       );
     case "today_eligible":
       return verifiedAll.filter((r) => r.status === "eligible" && r.verifiedDate === today);

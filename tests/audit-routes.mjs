@@ -8,9 +8,7 @@ import { fileURLToPath } from "node:url";
 const CWD = process.cwd();
 
 // Tier 1 Golden Smoke Routes - STRICT CAP: max 10 revenue-critical routes
-export const CORE_ROUTES = [
-  "/",
-];
+export const CORE_ROUTES = ["/"];
 
 // Database-backed [id] dynamic route samples (e.g., "/invoice/[id]": "/invoice/demo-001")
 // Note: Config-driven registry slugs (e.g., /reports/[reportSlug] via *-registry.ts) are AUTO-DISCOVERED with zero manual edits!
@@ -51,7 +49,11 @@ function walkTsxFiles(dir) {
 }
 
 function normalizeBasePath(raw) {
-  const cleaned = "/" + String(raw || "").trim().replace(/^\/+|\/+$/g, "");
+  const cleaned =
+    "/" +
+    String(raw || "")
+      .trim()
+      .replace(/^\/+|\/+$/g, "");
   return cleaned === "/" ? "" : cleaned;
 }
 
@@ -143,9 +145,18 @@ export function discoverChangedRoutes() {
   let changedFiles = [];
 
   try {
-    const unstaged = execSync("git diff --name-only HEAD", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-    const staged = execSync("git diff --cached --name-only", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-    const untracked = execSync("git ls-files --others --exclude-standard", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const unstaged = execSync("git diff --name-only HEAD", {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const staged = execSync("git diff --cached --name-only", {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    const untracked = execSync("git ls-files --others --exclude-standard", {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
     changedFiles = [
       ...unstaged.split(/\r?\n/),
       ...staged.split(/\r?\n/),
@@ -172,7 +183,9 @@ export function discoverChangedRoutes() {
   const registryIndex = scanRegistryIndex();
   for (const reg of registryIndex) {
     const dirPrefix = reg.registryDir + "/";
-    const touchedInReg = changedFiles.filter((f) => f === reg.registryFile || f.startsWith(dirPrefix));
+    const touchedInReg = changedFiles.filter(
+      (f) => f === reg.registryFile || f.startsWith(dirPrefix),
+    );
     if (touchedInReg.length === 0) continue;
 
     routes.add(reg.basePath);
@@ -251,7 +264,9 @@ export function discoverChangedRoutes() {
       let matched = false;
       for (const dom of touchedDomains) {
         if (content.includes(`@domain/${dom}`) || pageRoutes.some((r) => r.includes(`/${dom}`))) {
-          const directlyTouched = changedFiles.some((f) => f.startsWith(`packages/domains/${dom}/`));
+          const directlyTouched = changedFiles.some((f) =>
+            f.startsWith(`packages/domains/${dom}/`),
+          );
           const count = addedPerDomain.get(dom) ?? 0;
           if (directlyTouched || count < 2) {
             for (const r of pageRoutes) routes.add(r);
@@ -288,7 +303,9 @@ export function discoverChangedRoutes() {
 }
 
 export function detectServerlessStack() {
-  const hasMonorepo = fs.existsSync(path.join(CWD, "pnpm-workspace.yaml"));
+  const hasMonorepo =
+    fs.existsSync(path.join(CWD, "pnpm-workspace.yaml")) &&
+    fs.existsSync(path.join(CWD, "apps/web"));
   const hasWranglerCfg =
     fs.existsSync(path.join(CWD, "wrangler.jsonc")) ||
     fs.existsSync(path.join(CWD, "wrangler.toml"));
@@ -343,16 +360,18 @@ export function resolveAuditRoutes() {
 }
 
 // CLI mode for GitHub Actions Dynamic Auto-Sharding: node tests/audit-routes.mjs --shard-plan [--github-output]
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+const isMain =
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 if (isMain && process.argv.includes("--shard-plan")) {
   const plan = computeShardPlan();
   if (process.argv.includes("--github-output") && process.env.GITHUB_OUTPUT) {
-    const lines = [
-      `route_count=${plan.routeCount}`,
-      `shard_total=${plan.shardTotal}`,
-      `run_sharded=${plan.runSharded ? "true" : "false"}`,
-      `shard_matrix=${JSON.stringify(plan.matrix)}`,
-    ].join("\n") + "\n";
+    const lines =
+      [
+        `route_count=${plan.routeCount}`,
+        `shard_total=${plan.shardTotal}`,
+        `run_sharded=${plan.runSharded ? "true" : "false"}`,
+        `shard_matrix=${JSON.stringify(plan.matrix)}`,
+      ].join("\n") + "\n";
     fs.appendFileSync(process.env.GITHUB_OUTPUT, lines, "utf8");
   }
   console.log(JSON.stringify(plan));

@@ -6,7 +6,9 @@ import { analyzeDuplicates, isSuperMasterUser } from "@shared/lib";
 export function DedupeModal(): JSX.Element {
   const isSuper = () => isSuperMasterUser(portalState.auth);
   const report = createMemo(() =>
-    portalState.dedupeModalOpen ? analyzeDuplicates(portalState.records) : { keepList: [], removeList: [] },
+    portalState.dedupeModalOpen
+      ? analyzeDuplicates(portalState.records)
+      : { keepList: [], removeList: [] },
   );
 
   return (
@@ -20,8 +22,8 @@ export function DedupeModal(): JSX.Element {
                 <span>अतिरिक्त / डुप्लिकेट रिकॉर्ड जांच</span>
               </h3>
               <p class="text-xs text-rose-800">
-                कोई भी असली लाभुक नहीं हटेगा — केवल दोबारा बने डुप्लिकेट व डेमो रिकॉर्ड ही सुरक्षित
-                मर्ज करके हटाए जाएंगे
+                कोई भी असली लाभुक नहीं हटेगा — केवल दोबारा बने डुप्लिकेट व डेमो रिकॉर्ड ही सुरक्षित मर्ज करके हटाए
+                जाएंगे
               </p>
             </div>
             <button
@@ -41,15 +43,15 @@ export function DedupeModal(): JSX.Element {
                 <div class="flex items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center text-xs font-extrabold text-emerald-900">
                   <CircleCheck size={16} class="shrink-0 text-emerald-700" aria-hidden="true" />
                   <span>
-                    कोई डुप्लिकेट या अतिरिक्त रिकॉर्ड नहीं मिला! आपके सभी{" "}
-                    {portalState.records.length} लाभुक बिल्कुल साफ़ हैं।
+                    कोई डुप्लिकेट या अतिरिक्त रिकॉर्ड नहीं मिला! आपके सभी {portalState.records.length} लाभुक
+                    बिल्कुल साफ़ हैं।
                   </span>
                 </div>
               }
             >
               <div class="mb-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-950">
-                नीचे दिए गए {report().removeList.length} डुप्लिकेट/अतिरिक्त रिकॉर्ड हटाए जाएंगे (उनका
-                कोई भी सत्यापन या जॉब कार्ड पहले मूल रिकॉर्ड में सुरक्षित मर्ज हो जाएगा):
+                नीचे दिए गए {report().removeList.length} डुप्लिकेट/अतिरिक्त रिकॉर्ड हटाए जाएंगे (उनका कोई भी
+                सत्यापन या जॉब कार्ड पहले मूल रिकॉर्ड में सुरक्षित मर्ज हो जाएगा):
               </div>
               <div class="space-y-2">
                 <For each={report().removeList}>
@@ -80,8 +82,8 @@ export function DedupeModal(): JSX.Element {
 
           <div class="flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 bg-stone-50 px-6 py-3.5">
             <span class="tabular-metrics text-xs font-extrabold text-stone-700">
-              कुल: {portalState.records.length} • साफ़ लाभुक: {report().keepList.length} •
-              डुप्लिकेट/कचरा: {report().removeList.length}
+              कुल: {portalState.records.length} • साफ़ लाभुक: {report().keepList.length} • डुप्लिकेट/कचरा:{" "}
+              {report().removeList.length}
             </span>
             <div class="flex items-center gap-2">
               <button
@@ -99,8 +101,8 @@ export function DedupeModal(): JSX.Element {
                 >
                   <Eraser size={13} class="shrink-0" aria-hidden="true" />
                   <span>
-                    {report().removeList.length} डुप्लिकेट/कचरा हटाकर {report().keepList.length}{" "}
-                    रिकॉर्ड रखें
+                    {report().removeList.length} डुप्लिकेट/कचरा हटाकर {report().keepList.length} रिकॉर्ड
+                    रखें
                   </span>
                 </button>
               </Show>

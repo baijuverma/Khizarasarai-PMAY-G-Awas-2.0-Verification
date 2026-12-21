@@ -1,10 +1,6 @@
 import { For, Show, createMemo, type JSX } from "solid-js";
 import { History } from "lucide-solid";
-import {
-  getDataFillSummary,
-  getDisplayActivityHistory,
-  type BeneficiaryRecord,
-} from "@shared/lib";
+import { getDataFillSummary, getDisplayActivityHistory, type BeneficiaryRecord } from "@shared/lib";
 
 export interface ActivityHistoryBoxProps {
   record: BeneficiaryRecord;
@@ -36,8 +32,7 @@ export function ActivityHistoryBox(props: ActivityHistoryBoxProps): JSX.Element 
           <For each={[...entries()].reverse()}>
             {(l) => (
               <div class="min-w-0 break-words leading-relaxed">
-                • <strong>{l.action}</strong> —{" "}
-                <span class="font-bold text-stone-900">{l.by}</span>{" "}
+                • <strong>{l.action}</strong> — <span class="font-bold text-stone-900">{l.by}</span>{" "}
                 <span class="tabular-metrics text-stone-500">({l.at})</span>
               </div>
             )}

@@ -33,22 +33,65 @@ export function normKey(str: unknown): string {
 }
 
 const DEV_TO_ROM: Array<[string, string]> = [
-  ["क्ष", "ksh"], ["त्र", "tr"], ["ज्ञ", "gy"], ["श्र", "shr"],
-  ["ख", "kh"], ["घ", "gh"], ["छ", "chh"], ["झ", "jh"],
-  ["ठ", "th"], ["ढ", "dh"], ["थ", "th"], ["ध", "dh"],
-  ["फ", "ph"], ["भ", "bh"], ["श", "sh"], ["ष", "sh"],
-  ["क", "k"], ["ग", "g"], ["च", "ch"], ["ज", "j"],
-  ["ट", "t"], ["ड", "d"], ["ण", "n"], ["त", "t"],
-  ["द", "d"], ["न", "n"], ["प", "p"], ["ब", "b"],
-  ["म", "m"], ["य", "y"], ["र", "r"], ["ल", "l"],
-  ["व", "v"], ["स", "s"], ["ह", "h"],
-  ["ा", "a"], ["ि", "i"], ["ी", "i"], ["ु", "u"],
-  ["ू", "u"], ["े", "e"], ["ै", "ai"], ["ो", "o"],
-  ["ौ", "au"], ["ं", "n"], ["ँ", "n"], ["ः", "h"],
-  ["ृ", "ri"], ["्", ""],
-  ["अ", "a"], ["आ", "aa"], ["इ", "i"], ["ई", "ee"],
-  ["उ", "u"], ["ऊ", "oo"], ["ए", "e"], ["ऐ", "ai"],
-  ["ओ", "o"], ["औ", "au"],
+  ["क्ष", "ksh"],
+  ["त्र", "tr"],
+  ["ज्ञ", "gy"],
+  ["श्र", "shr"],
+  ["ख", "kh"],
+  ["घ", "gh"],
+  ["छ", "chh"],
+  ["झ", "jh"],
+  ["ठ", "th"],
+  ["ढ", "dh"],
+  ["थ", "th"],
+  ["ध", "dh"],
+  ["फ", "ph"],
+  ["भ", "bh"],
+  ["श", "sh"],
+  ["ष", "sh"],
+  ["क", "k"],
+  ["ग", "g"],
+  ["च", "ch"],
+  ["ज", "j"],
+  ["ट", "t"],
+  ["ड", "d"],
+  ["ण", "n"],
+  ["त", "t"],
+  ["द", "d"],
+  ["न", "n"],
+  ["प", "p"],
+  ["ब", "b"],
+  ["म", "m"],
+  ["य", "y"],
+  ["र", "r"],
+  ["ल", "l"],
+  ["व", "v"],
+  ["स", "s"],
+  ["ह", "h"],
+  ["ा", "a"],
+  ["ि", "i"],
+  ["ी", "i"],
+  ["ु", "u"],
+  ["ू", "u"],
+  ["े", "e"],
+  ["ै", "ai"],
+  ["ो", "o"],
+  ["ौ", "au"],
+  ["ं", "n"],
+  ["ँ", "n"],
+  ["ः", "h"],
+  ["ृ", "ri"],
+  ["्", ""],
+  ["अ", "a"],
+  ["आ", "aa"],
+  ["इ", "i"],
+  ["ई", "ee"],
+  ["उ", "u"],
+  ["ऊ", "oo"],
+  ["ए", "e"],
+  ["ऐ", "ai"],
+  ["ओ", "o"],
+  ["औ", "au"],
 ];
 
 const DEV_TO_ROM_MAP = new Map<string, string>(DEV_TO_ROM);
@@ -56,13 +99,18 @@ const DEV_TO_ROM_RE = new RegExp(DEV_TO_ROM.map(([dv]) => dv).join("|"), "g");
 const HAS_DEVANAGARI_RE = /[\u0900-\u097f]/;
 
 export function phoneticNormalize(str: unknown): string {
-  let s = String(str == null ? "" : str).trim().toLowerCase();
+  let s = String(str == null ? "" : str)
+    .trim()
+    .toLowerCase();
   if (!s) return "";
   if (HAS_DEVANAGARI_RE.test(s)) {
     s = s.replace(DEV_TO_ROM_RE, (m) => DEV_TO_ROM_MAP.get(m) ?? m);
   }
   return s
-    .replace(/kumari|kumar|devi|mandal|manjhi|prasad|yadav|paswan|ram|das|singh|sharma|dubey|dube/g, "")
+    .replace(
+      /kumari|kumar|devi|mandal|manjhi|prasad|yadav|paswan|ram|das|singh|sharma|dubey|dube/g,
+      "",
+    )
     .replace(/ph/g, "f")
     .replace(/ee/g, "i")
     .replace(/oo/g, "u")
@@ -162,10 +210,7 @@ function getCachedHaystack(raw: string): CachedHaystack {
   return entry;
 }
 
-export function matchesPreparedSearchQuery(
-  haystackStr: unknown,
-  pq: PreparedSearchQuery,
-): boolean {
+export function matchesPreparedSearchQuery(haystackStr: unknown, pq: PreparedSearchQuery): boolean {
   if (pq.empty) return true;
   const raw = String(haystackStr == null ? "" : haystackStr);
   if (!raw) return false;
@@ -193,9 +238,9 @@ export function matchesPreparedSearchQuery(
       if (t.tCompact && hCompact && hCompact.includes(t.tCompact)) return true;
       return Boolean(
         (t.tPhon && hPhon && hPhon.includes(t.tPhon)) ||
-          (t.tPhon && hPhonNoTitle && hPhonNoTitle.includes(t.tPhon)) ||
-          (t.tPhonClean && hPhon && hPhon.includes(t.tPhonClean)) ||
-          (t.tPhonClean && hPhonNoTitle && hPhonNoTitle.includes(t.tPhonClean)),
+        (t.tPhon && hPhonNoTitle && hPhonNoTitle.includes(t.tPhon)) ||
+        (t.tPhonClean && hPhon && hPhon.includes(t.tPhonClean)) ||
+        (t.tPhonClean && hPhonNoTitle && hPhonNoTitle.includes(t.tPhonClean)),
       );
     });
   }
@@ -292,9 +337,12 @@ export function extractFirstField(
 export function normalizeStatusValue(raw: unknown): VerificationStatus {
   const s = normKey(raw);
   if (!s || s === "PENDING" || s === "लंबित" || s === "P") return "pending";
-  if (s === "ELIGIBLE" || s === "योग्य" || s === "पात्र" || s === "E" || s === "YES") return "eligible";
-  if (s === "INELIGIBLE" || s === "अयोग्य" || s === "अपात्र" || s === "I" || s === "NO") return "ineligible";
-  if (s.includes("MIGRAT") || s.includes("पलायन") || s === "M" || s === "TEMPORARY MIGRATION") return "migrated";
+  if (s === "ELIGIBLE" || s === "योग्य" || s === "पात्र" || s === "E" || s === "YES")
+    return "eligible";
+  if (s === "INELIGIBLE" || s === "अयोग्य" || s === "अपात्र" || s === "I" || s === "NO")
+    return "ineligible";
+  if (s.includes("MIGRAT") || s.includes("पलायन") || s === "M" || s === "TEMPORARY MIGRATION")
+    return "migrated";
   return "pending";
 }
 
@@ -322,8 +370,19 @@ export function cleanRemarksText(raw: unknown): string {
 }
 
 export function hasActualJobCard(jc: unknown): boolean {
-  const v = String(jc == null ? "" : jc).trim().toUpperCase();
-  if (!v || v === "-" || v === "--" || v === "NA" || v === "N/A" || v === "NIL" || v === "NONE" || v === "NULL") {
+  const v = String(jc == null ? "" : jc)
+    .trim()
+    .toUpperCase();
+  if (
+    !v ||
+    v === "-" ||
+    v === "--" ||
+    v === "NA" ||
+    v === "N/A" ||
+    v === "NIL" ||
+    v === "NONE" ||
+    v === "NULL"
+  ) {
     return false;
   }
   if (/^BH-\d{2}-\d{3}-\d{3}-(\d{8}\/)?$/.test(v) || v.endsWith("/") || v.endsWith("-")) {
@@ -356,7 +415,11 @@ export function isJunkOrSummaryRecord(rec: Partial<BeneficiaryRecord>): boolean 
     !/^(BENEFICIARY|APPLICANT|NAME|CATE|CATEGORY|TOTAL)$/i.test(nameU);
   const hasRealFather = Boolean(fatherRaw) && fatherRaw !== "-" && !/^[\d.,\s-]+$/.test(fatherRaw);
 
-  if ((/^REC_\d+/i.test(idRaw) || /^REC_\d+/i.test(fbKeyRaw)) && !hasRealReg && (!hasRealName || !hasRealFather)) {
+  if (
+    (/^REC_\d+/i.test(idRaw) || /^REC_\d+/i.test(fbKeyRaw)) &&
+    !hasRealReg &&
+    (!hasRealName || !hasRealFather)
+  ) {
     return true;
   }
   if (/^NEW_BEN_/i.test(idRaw) || /^NEW_BEN_/i.test(fbKeyRaw)) {
@@ -365,30 +428,56 @@ export function isJunkOrSummaryRecord(rec: Partial<BeneficiaryRecord>): boolean 
 
   const totalWord = /^(TOTAL|GRAND\s*TOTAL|SUB[\s-]*TOTAL|कुल|योग|सारांश|SUMMARY)$/i;
   if (totalWord.test(nameU) || totalWord.test(gpU) || totalWord.test(vilU)) return true;
-  if (/\b(TOTAL|SUBTOTAL|GRAND\s*TOTAL)\b/i.test(nameRaw) || /\b(TOTAL|SUBTOTAL|GRAND\s*TOTAL)\b/i.test(gpRaw)) {
+  if (
+    /\b(TOTAL|SUBTOTAL|GRAND\s*TOTAL)\b/i.test(nameRaw) ||
+    /\b(TOTAL|SUBTOTAL|GRAND\s*TOTAL)\b/i.test(gpRaw)
+  ) {
     return true;
   }
 
   const headerWord =
     /^(BENEFICIARY(\s*NAME)?|APPLICANT(\s*NAME)?|NAME(\s*OF\s*(HEAD\s*OF\s*(HOUSE\s*HOLD|FAMILY)|APPLICANT))?|FATHER(\s*\/\s*HUSBAND(\s*NAME)?)?|HUSBAND(\s*NAME)?|PANCHAYAT|GRAM\s*PANCHAYAT|VILLAGE(\s*\/\s*WARD)?|WARD|CATE(GORY)?|REG(\s*NO|\s*ID)?|REGISTRATION(\s*NO|\s*ID)?|AWAASPLUS\s*ID|JOB\s*CARD(\s*NO)?|STATUS|MOBILE(\s*NO)?|REMARKS?|SR\.?\s*NO\.?|S\.?\s*NO\.?)$/i;
-  if (headerWord.test(nameU) || headerWord.test(catU) || headerWord.test(vilU) || headerWord.test(regU)) {
+  if (
+    headerWord.test(nameU) ||
+    headerWord.test(catU) ||
+    headerWord.test(vilU) ||
+    headerWord.test(regU)
+  ) {
     return true;
   }
 
   if (!hasRealReg && !hasRealName) return true;
-  if (!hasRealReg && !hasRealFather && (!vilRaw || vilRaw === "-" || headerWord.test(vilU))) return true;
+  if (!hasRealReg && !hasRealFather && (!vilRaw || vilRaw === "-" || headerWord.test(vilU)))
+    return true;
 
   return false;
 }
 
 export function normalizeCategoryValue(rawCat: unknown): string {
   const c = normKey(rawCat);
-  if (!c || c === "-" || c === "--" || c === "NA" || c === "N/A" || c === "NULL" || c === "CATE" || c === "CATEGORY") {
+  if (
+    !c ||
+    c === "-" ||
+    c === "--" ||
+    c === "NA" ||
+    c === "N/A" ||
+    c === "NULL" ||
+    c === "CATE" ||
+    c === "CATEGORY"
+  ) {
     return "";
   }
   if (c === "SCHEDULED CASTE" || c === "S.C." || c === "SC") return "SC";
   if (c === "SCHEDULED TRIBE" || c === "S.T." || c === "ST") return "ST";
-  if (c === "EBC" || c === "OBC" || c === "EBC/OBC" || c === "OBC/EBC" || c === "BC-1" || c === "BC-2") return c;
+  if (
+    c === "EBC" ||
+    c === "OBC" ||
+    c === "EBC/OBC" ||
+    c === "OBC/EBC" ||
+    c === "BC-1" ||
+    c === "BC-2"
+  )
+    return c;
   if (c === "GENERAL" || c === "GEN" || c === "UR" || c === "OTHERS") return c;
   return c;
 }
@@ -436,7 +525,9 @@ export function createPanchayatResolver(
       if (hit !== undefined) return hit;
     }
 
-    let cleaned = normKey(rawStr).replace(/\([^)]*\)/g, "").trim();
+    let cleaned = normKey(rawStr)
+      .replace(/\([^)]*\)/g, "")
+      .trim();
     if (PANCHAYAT_ALIAS_MAP[cleaned]) cleaned = PANCHAYAT_ALIAS_MAP[cleaned];
 
     let resolved = "";
@@ -444,7 +535,9 @@ export function createPanchayatResolver(
       resolved = exactMap.get(cleaned) || noYMap.get(cleaned.replace(/Y/g, "")) || "";
     }
     if (!resolved && jcHint) {
-      const m = String(jcHint).toUpperCase().match(/BH-07-004-(\d{3})/);
+      const m = String(jcHint)
+        .toUpperCase()
+        .match(/BH-07-004-(\d{3})/);
       if (m) {
         resolved = jcCodeMap.get(m[1]) || "";
       }
@@ -462,19 +555,28 @@ export function getPanchayatCanonical(
   jcHint?: unknown,
   masterPanchayats: PanchayatInfo[] = DEFAULT_PANCHAYATS,
 ): string {
-  let cleaned = normKey(rawGp).replace(/\([^)]*\)/g, "").trim();
+  let cleaned = normKey(rawGp)
+    .replace(/\([^)]*\)/g, "")
+    .trim();
   if (PANCHAYAT_ALIAS_MAP[cleaned]) cleaned = PANCHAYAT_ALIAS_MAP[cleaned];
 
   const allPanchayats = [...masterPanchayats, ...DEFAULT_PANCHAYATS];
   for (const p of allPanchayats) {
     const pCode = normKey(p.code);
     const pHi = normKey(p.hi);
-    if (cleaned && (cleaned === pCode || cleaned === pHi || cleaned.replace(/Y/g, "") === pCode.replace(/Y/g, ""))) {
+    if (
+      cleaned &&
+      (cleaned === pCode ||
+        cleaned === pHi ||
+        cleaned.replace(/Y/g, "") === pCode.replace(/Y/g, ""))
+    ) {
       return PANCHAYAT_ALIAS_MAP[pCode] || pCode;
     }
   }
   if (jcHint) {
-    const m = String(jcHint).toUpperCase().match(/BH-07-004-(\d{3})/);
+    const m = String(jcHint)
+      .toUpperCase()
+      .match(/BH-07-004-(\d{3})/);
     if (m) {
       const found =
         DEFAULT_PANCHAYATS.find((p) => String(p.jcCode || "").padStart(3, "0") === m[1]) ||
@@ -494,7 +596,11 @@ export function getPanchayatInfo(
 
   const fromState = masterPanchayats.find((p) => {
     const pc = normKey(p.code);
-    return pc === code || PANCHAYAT_ALIAS_MAP[pc] === code || pc.replace(/Y/g, "") === code.replace(/Y/g, "");
+    return (
+      pc === code ||
+      PANCHAYAT_ALIAS_MAP[pc] === code ||
+      pc.replace(/Y/g, "") === code.replace(/Y/g, "")
+    );
   });
   const fromDefault = DEFAULT_PANCHAYATS.find((p) => {
     const pc = normKey(p.code);
@@ -505,7 +611,10 @@ export function getPanchayatInfo(
       code: fromState.code || fromDefault.code,
       hi: fromState.hi || fromDefault.hi,
       jcCode: fromDefault.jcCode || fromState.jcCode || "",
-      url: fromState.url && fromState.url.includes("panchregpeople_") ? fromState.url : fromState.url || fromDefault.url,
+      url:
+        fromState.url && fromState.url.includes("panchregpeople_")
+          ? fromState.url
+          : fromState.url || fromDefault.url,
     };
   }
   return fromState || fromDefault || { code: code || "OTHER", hi: "", jcCode: "", url: "" };
@@ -517,12 +626,18 @@ export function getPanchayatVbgramgUrl(
   masterPanchayats: PanchayatInfo[] = DEFAULT_PANCHAYATS,
 ): string {
   const info = getPanchayatInfo(gpCode, masterPanchayats);
-  if (info.url && /^https?:\/\//i.test(info.url) && !info.url.toLowerCase().endsWith("/home.aspx")) {
+  if (
+    info.url &&
+    /^https?:\/\//i.test(info.url) &&
+    !info.url.toLowerCase().endsWith("/home.aspx")
+  ) {
     return info.url;
   }
   let code3 = String(info.jcCode || "").replace(/\D/g, "");
   if (!code3 && jcHint) {
-    const m = String(jcHint).toUpperCase().match(/BH-07-004-(\d{3})/);
+    const m = String(jcHint)
+      .toUpperCase()
+      .match(/BH-07-004-(\d{3})/);
     if (m) code3 = m[1];
   }
   if (code3) {
@@ -640,7 +755,16 @@ export function normalizeRecord(
   };
 
   const jobCardRaw = readField([
-    "Job_Card_No", "jobCard", "jobcard", "jc", "jobCardNo", "job_card", "job_card_no", "mgnregaJobCard", "जॉब कार्ड", "जॉब कार्ड नंबर",
+    "Job_Card_No",
+    "jobCard",
+    "jobcard",
+    "jc",
+    "jobCardNo",
+    "job_card",
+    "job_card_no",
+    "mgnregaJobCard",
+    "जॉब कार्ड",
+    "जॉब कार्ड नंबर",
   ]);
   const jobCardClean =
     jobCardRaw === "-" || jobCardRaw.toUpperCase() === "NA" || jobCardRaw.toUpperCase() === "N/A"
@@ -648,23 +772,73 @@ export function normalizeRecord(
       : jobCardRaw.toUpperCase();
 
   const rawGp = readField([
-    "Panchayat", "panchayat", "gp", "gramPanchayat", "gram_panchayat", "panchayatName", "पंचायत", "ग्राम पंचायत",
+    "Panchayat",
+    "panchayat",
+    "gp",
+    "gramPanchayat",
+    "gram_panchayat",
+    "panchayatName",
+    "पंचायत",
+    "ग्राम पंचायत",
   ]);
   const panchayat = resolvePanchayat
     ? resolvePanchayat(rawGp, jobCardClean)
     : getPanchayatCanonical(rawGp, jobCardClean, masterPanchayats);
 
   let regNo = readField([
-    "Registration_ID", "regNo", "reg", "bhId", "bh_id", "registrationNo", "registration_no", "registrationId", "beneficiaryId", "awaasId", "awaasplusId", "pmayId", "पंजीकरण संख्या", "पंजीकरण सं.",
+    "Registration_ID",
+    "regNo",
+    "reg",
+    "bhId",
+    "bh_id",
+    "registrationNo",
+    "registration_no",
+    "registrationId",
+    "beneficiaryId",
+    "awaasId",
+    "awaasplusId",
+    "pmayId",
+    "पंजीकरण संख्या",
+    "पंजीकरण सं.",
   ]);
   const name = readField([
-    "Beneficiary_Name", "name", "ben", "beneficiaryName", "beneficiary_name", "applicantName", "labhukName", "headName", "लाभुक का नाम", "लाभुक", "नाम",
+    "Beneficiary_Name",
+    "name",
+    "ben",
+    "beneficiaryName",
+    "beneficiary_name",
+    "applicantName",
+    "labhukName",
+    "headName",
+    "लाभुक का नाम",
+    "लाभुक",
+    "नाम",
   ]);
   const father = readField([
-    "Father_Husband_Name", "father", "fh", "fatherName", "father_name", "husbandName", "fatherHusband", "father_husband", "पिता/पति का नाम", "पिता का नाम", "पिता/पति",
+    "Father_Husband_Name",
+    "father",
+    "fh",
+    "fatherName",
+    "father_name",
+    "husbandName",
+    "fatherHusband",
+    "father_husband",
+    "पिता/पति का नाम",
+    "पिता का नाम",
+    "पिता/पति",
   ]);
   const village = readField([
-    "Village_Ward", "village", "vil", "gram", "villageName", "village_name", "ward", "tola", "ग्राम", "गाँव", "ग्राम / वार्ड",
+    "Village_Ward",
+    "village",
+    "vil",
+    "gram",
+    "villageName",
+    "village_name",
+    "ward",
+    "tola",
+    "ग्राम",
+    "गाँव",
+    "ग्राम / वार्ड",
   ]);
 
   if (!regNo) {
@@ -690,7 +864,17 @@ export function normalizeRecord(
   );
   const rejectionReason = cleanRemarksText(readField(["Rejection_Reason", "rejectionReason"]));
   const rawRemarks = cleanRemarksText(
-    readField(["Remarks", "remarks", "rem", "reason", "comment", "tippani", "note", "कारण / टिप्पणी", "टिप्पणी"]),
+    readField([
+      "Remarks",
+      "remarks",
+      "rem",
+      "reason",
+      "comment",
+      "tippani",
+      "note",
+      "कारण / टिप्पणी",
+      "टिप्पणी",
+    ]),
   );
   const remarks =
     rejectionReason && rawRemarks && rejectionReason !== rawRemarks
@@ -714,17 +898,46 @@ export function normalizeRecord(
     status,
     rejectionReason,
     remarks,
-    verifiedDate: readField(["Inspection_Date", "verifiedDate", "vDate", "checkDate", "date", "जांच तिथि"]),
+    verifiedDate: readField([
+      "Inspection_Date",
+      "verifiedDate",
+      "vDate",
+      "checkDate",
+      "date",
+      "जांच तिथि",
+    ]),
     updatedBy: readField(["Updated_By", "updatedBy", "updBy", "verifiedBy"]),
     updatedTime: readField(["Last_Updated", "updatedTime", "updTime"]),
     sahayakName: readField(["Sahayak_Name", "sahayakName"]),
-    priorityOrder: readField(["Priority_Order", "priorityOrder", "priority", "rank", "प्राथमिकता क्रम", "प्राथमिकता"]),
-    aadhaarNo: readField(["Aadhaar_No", "aadhaarNo", "aadhaar", "aadhar", "uid", "आधार संख्या", "आधार"]),
+    priorityOrder: readField([
+      "Priority_Order",
+      "priorityOrder",
+      "priority",
+      "rank",
+      "प्राथमिकता क्रम",
+      "प्राथमिकता",
+    ]),
+    aadhaarNo: readField([
+      "Aadhaar_No",
+      "aadhaarNo",
+      "aadhaar",
+      "aadhar",
+      "uid",
+      "आधार संख्या",
+      "आधार",
+    ]),
     chauhaddiNorth: readField(["Chauhaddi_North", "chauhaddiNorth", "north", "उत्तर", "उ०"]),
     chauhaddiSouth: readField(["Chauhaddi_South", "chauhaddiSouth", "south", "दक्षिण", "द०"]),
     chauhaddiEast: readField(["Chauhaddi_East", "chauhaddiEast", "east", "पूर्व", "पू०"]),
     chauhaddiWest: readField(["Chauhaddi_West", "chauhaddiWest", "west", "पश्चिम", "प०"]),
-    khataKhesra: readField(["Khata_Khesra", "khataKhesra", "khata", "khesra", "खाता खेसरा", "खाता/खेसरा"]),
+    khataKhesra: readField([
+      "Khata_Khesra",
+      "khataKhesra",
+      "khata",
+      "khesra",
+      "खाता खेसरा",
+      "खाता/खेसरा",
+    ]),
     detailsFilled: Boolean(raw.Details_Filled || raw.detailsFilled),
     dataFilledBy: readField(["Data_Filled_By", "dataFilledBy"]),
     dataFilledAt: readField(["Data_Filled_At", "dataFilledAt"]),
@@ -736,17 +949,46 @@ export function normalizeRecord(
     holdFromDrda: Boolean(raw.Hold_From_DRDA || raw.holdFromDrda),
     holdReason: cleanRemarksText(readField(["Hold_Reason", "holdReason"])),
     holdDate: readField(["Hold_Date", "holdDate"]),
-    districtSanctioned: Boolean(raw.District_Sanctioned || raw.districtSanctioned || isAlreadySanctioned(raw)),
-    eligSanctionNote: readField(["Eligible_For_Sanction", "eligSanctionNote", "Eligible for Sanction"]),
+    districtSanctioned: Boolean(
+      raw.District_Sanctioned || raw.districtSanctioned || isAlreadySanctioned(raw),
+    ),
+    eligSanctionNote: readField([
+      "Eligible_For_Sanction",
+      "eligSanctionNote",
+      "Eligible for Sanction",
+    ]),
     geoTagged: readField(["Geo_Tagged", "geoTagged", "Geo Tagged"]),
-    jcMappedVerified: readField(["JC_Mapped_Verified", "jcMappedVerified", "Job Card No. Mapped & Verified", "Job Card No Mapped & Verified"]),
+    jcMappedVerified: readField([
+      "JC_Mapped_Verified",
+      "jcMappedVerified",
+      "Job Card No. Mapped & Verified",
+      "Job Card No Mapped & Verified",
+    ]),
     aadhaarSeeding: readField(["Aadhaar_Seeding", "aadhaarSeeding", "Aadhaar Seeding"]),
-    aadhaarVbgramg: readField(["Aadhaar_VBGRAMG", "aadhaarVbgramg", "Aadhaar Matched With VBGRAMG"]),
-    aadhaarNotDup1: readField(["Aadhaar_Not_Dup1", "aadhaarNotDup1", "Aadhaar Not Duplicate With PMAYG", "Aadhaar Not Duplicate With PMA"]),
-    aadhaarNotDup2: readField(["Aadhaar_Not_Dup2", "aadhaarNotDup2", "Aadhaar Not Duplicate With PMAY"]),
+    aadhaarVbgramg: readField([
+      "Aadhaar_VBGRAMG",
+      "aadhaarVbgramg",
+      "Aadhaar Matched With VBGRAMG",
+    ]),
+    aadhaarNotDup1: readField([
+      "Aadhaar_Not_Dup1",
+      "aadhaarNotDup1",
+      "Aadhaar Not Duplicate With PMAYG",
+      "Aadhaar Not Duplicate With PMA",
+    ]),
+    aadhaarNotDup2: readField([
+      "Aadhaar_Not_Dup2",
+      "aadhaarNotDup2",
+      "Aadhaar Not Duplicate With PMAY",
+    ]),
     eKycDone: readField(["eKYC_Done", "eKycDone", "e-KYC Done", "eKYC Done"]),
     aiValidation: readField(["AI_Validation", "aiValidation", "AI Validation"]),
-    greenRedStatus: readField(["Green_Red_Status", "greenRedStatus", "Current Status (Green/Red)", "Current Status"]),
+    greenRedStatus: readField([
+      "Green_Red_Status",
+      "greenRedStatus",
+      "Current Status (Green/Red)",
+      "Current Status",
+    ]),
     editCount: Number(raw.Edit_Count || raw.editCount || 0),
     activityLog: rawLogs,
   };
@@ -776,7 +1018,8 @@ export function serializeRecordForFirebase(
       Mobile_No: record.mobile || "",
       Sahayak_Name: record.sahayakName || (sah ? sah.name : ""),
       Verification_Status: toLegacyStatus(record.status),
-      Rejection_Reason: record.status === "ineligible" ? record.rejectionReason || record.remarks || "" : "",
+      Rejection_Reason:
+        record.status === "ineligible" ? record.rejectionReason || record.remarks || "" : "",
       Inspection_Date: record.verifiedDate || "",
       Remarks: record.remarks || "",
       Priority_Order: record.priorityOrder || "",
@@ -967,11 +1210,15 @@ export function mergeRecordsPreservingUpdates(
   return result;
 }
 
-export function learnVillageJobCardPrefixesFromRecords(records: BeneficiaryRecord[]): Record<string, string> {
+export function learnVillageJobCardPrefixesFromRecords(
+  records: BeneficiaryRecord[],
+): Record<string, string> {
   const votes: Record<string, Record<string, number>> = {};
   for (const r of records) {
     if (!r.panchayat || !r.village || !hasActualJobCard(r.jobCard)) continue;
-    const m = String(r.jobCard).toUpperCase().match(/^(BH-\d{2}-\d{3}-\d{3}-\d{8}\/)/);
+    const m = String(r.jobCard)
+      .toUpperCase()
+      .match(/^(BH-\d{2}-\d{3}-\d{3}-\d{8}\/)/);
     if (!m) continue;
     const vk = normVillageKey(r.panchayat, r.village);
     if (!votes[vk]) votes[vk] = {};
@@ -1013,7 +1260,9 @@ export function getVillagePrefix(
     return { prefix: learnedVillagePrefixes[vk], isVillageExact: true };
   }
   const info = getPanchayatInfo(gp, masterPanchayats);
-  const code3 = String(info.jcCode || "").replace(/\D/g, "").padStart(3, "0");
+  const code3 = String(info.jcCode || "")
+    .replace(/\D/g, "")
+    .padStart(3, "0");
   if (code3 && code3 !== "000") {
     return { prefix: `BH-07-004-${code3}-`, isVillageExact: false };
   }
@@ -1038,7 +1287,9 @@ export function validateJobCardCode(
   const jcGpCode = m[1];
   const jcVilCode = m[2];
   const gpInfo = getPanchayatInfo(r.panchayat, masterPanchayats);
-  const expectedGpCode = String(gpInfo.jcCode || "").replace(/\D/g, "").padStart(3, "0");
+  const expectedGpCode = String(gpInfo.jcCode || "")
+    .replace(/\D/g, "")
+    .padStart(3, "0");
 
   if (expectedGpCode && expectedGpCode !== "000" && jcGpCode !== expectedGpCode) {
     return {
@@ -1162,7 +1413,8 @@ export function analyzeDuplicates(recordsList: BeneficiaryRecord[]): DuplicateAn
     const fatherKey = normKey(raw.father || "");
     const gpKey = normKey(raw.panchayat || "");
     const vilKey = normKey(raw.village || "");
-    const identityKey = nameKey && fatherKey && gpKey ? `${gpKey}|${vilKey}|${nameKey}|${fatherKey}` : "";
+    const identityKey =
+      nameKey && fatherKey && gpKey ? `${gpKey}|${vilKey}|${nameKey}|${fatherKey}` : "";
 
     let matchIdx = -1;
     let matchReason = "";
@@ -1227,14 +1479,18 @@ export function getJobCardSuggestionsForRecord(
 ): JobCardSuggestion[] {
   const gp = getPanchayatCanonical(r.panchayat, undefined, masterPanchayats);
   const targetInfo = getPanchayatInfo(gp, masterPanchayats);
-  const expectedGpCode = String(targetInfo.jcCode || "").replace(/\D/g, "").padStart(3, "0");
+  const expectedGpCode = String(targetInfo.jcCode || "")
+    .replace(/\D/g, "")
+    .padStart(3, "0");
   const q = normKey(queryText);
   const seen = new Set<string>();
   const items: JobCardSuggestion[] = [];
 
   const belongsToSamePanchayat = (jcNorm: string, itemGpRaw: string) => {
     if (!gp || gp === "OTHER") return true;
-    const m = String(jcNorm || "").toUpperCase().match(/^BH-07-004-(\d{3})-/);
+    const m = String(jcNorm || "")
+      .toUpperCase()
+      .match(/^BH-07-004-(\d{3})-/);
     if (m) {
       return expectedGpCode && expectedGpCode !== "000" ? m[1] === expectedGpCode : false;
     }
@@ -1242,8 +1498,16 @@ export function getJobCardSuggestionsForRecord(
     return canonItemGp === gp;
   };
 
-  const pushItem = (jcNorm: string, name: string, father: string, panchayat: string, village: string) => {
-    const jc = String(jcNorm || "").trim().toUpperCase();
+  const pushItem = (
+    jcNorm: string,
+    name: string,
+    father: string,
+    panchayat: string,
+    village: string,
+  ) => {
+    const jc = String(jcNorm || "")
+      .trim()
+      .toUpperCase();
     if (!hasActualJobCard(jc) || seen.has(jc)) return;
     if (!belongsToSamePanchayat(jc, panchayat)) return;
     seen.add(jc);
@@ -1280,7 +1544,10 @@ export function getJobCardSuggestionsForRecord(
   }
 
   const filtered = q
-    ? items.filter((it) => matchesSearchQuery(it.searchText, queryText) || matchesSearchQuery(it.father, queryText))
+    ? items.filter(
+        (it) =>
+          matchesSearchQuery(it.searchText, queryText) || matchesSearchQuery(it.father, queryText),
+      )
     : items;
 
   const targetName = normKey(r.name);
@@ -1301,8 +1568,20 @@ export function getJobCardSuggestionsForRecord(
       const aFatherPhon = phoneticNormalize(it.father);
       if (q && matchesSearchQuery(it.father, queryText)) s += 14;
       if (q && matchesSearchQuery(it.name, queryText)) s += 12;
-      if (targetName && (aName.includes(targetName) || targetName.includes(aName) || (targetNamePhon && aNamePhon.includes(targetNamePhon)))) s += 10;
-      if (targetFather && (aFather.includes(targetFather) || targetFather.includes(aFather) || (targetFatherPhon && aFatherPhon.includes(targetFatherPhon)))) s += 8;
+      if (
+        targetName &&
+        (aName.includes(targetName) ||
+          targetName.includes(aName) ||
+          (targetNamePhon && aNamePhon.includes(targetNamePhon)))
+      )
+        s += 10;
+      if (
+        targetFather &&
+        (aFather.includes(targetFather) ||
+          targetFather.includes(aFather) ||
+          (targetFatherPhon && aFatherPhon.includes(targetFatherPhon)))
+      )
+        s += 8;
       if (targetVil && normKey(it.village) === targetVil) s += 3;
       return s;
     };

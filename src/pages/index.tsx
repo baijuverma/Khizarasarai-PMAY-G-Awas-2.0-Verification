@@ -4,10 +4,7 @@ import { AuthGate } from "@features/auth-gate";
 import { DashboardNavCards, DashboardView, SyncStatusBanner } from "@features/dashboard";
 import { PortalFilters } from "@features/portal-filters";
 import { PortalHeader } from "@features/portal-header";
-import {
-  remandBatchProgress,
-  remandPdfGenerating,
-} from "@features/ineligible-remand/pdf-state";
+import { remandBatchProgress, remandPdfGenerating } from "@features/ineligible-remand/pdf-state";
 import {
   includeBdoSig,
   includeSahayakSig,
@@ -17,11 +14,7 @@ import {
   setIncludeSahayakSig,
 } from "@features/registration-form/pdf-state";
 import { pdfGenerating } from "@features/sanction-proforma/pdf-state";
-import {
-  bootstrapPortal,
-  portalState,
-  printHtml,
-} from "@shared/db";
+import { bootstrapPortal, portalState, printHtml } from "@shared/db";
 import type { BeneficiaryRecord } from "@shared/lib";
 import { ToastContainer } from "@shared/ui";
 
@@ -158,7 +151,10 @@ export default function HomePage(): JSX.Element {
               }
               onExportSanctionExcel={(opts) =>
                 void loadExcel().then((m) =>
-                  m.exportSanctionProformaExcel(Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly)),
+                  m.exportSanctionProformaExcel(
+                    Boolean(opts?.onlyNew),
+                    Boolean(opts?.selectedOnly),
+                  ),
                 )
               }
               onPrintRejectionProforma={(opts) =>
@@ -166,7 +162,10 @@ export default function HomePage(): JSX.Element {
               }
               onExportRejectionExcel={(opts) =>
                 void loadExcel().then((m) =>
-                  m.exportRejectionProformaExcel(Boolean(opts?.onlyNew), Boolean(opts?.selectedOnly)),
+                  m.exportRejectionProformaExcel(
+                    Boolean(opts?.onlyNew),
+                    Boolean(opts?.selectedOnly),
+                  ),
                 )
               }
               onDownloadBatchIneligibleRemand={() =>

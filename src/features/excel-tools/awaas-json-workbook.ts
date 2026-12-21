@@ -195,14 +195,7 @@ function buildDataEntrySheet(
 
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws["!autofilter"] = { ref: `A1:F${lastRow}` };
-  ws["!cols"] = [
-    { wch: 8 },
-    { wch: 18 },
-    { wch: 30 },
-    { wch: 34 },
-    { wch: 58 },
-    { wch: 14 },
-  ];
+  ws["!cols"] = [{ wch: 8 }, { wch: 18 }, { wch: 30 }, { wch: 34 }, { wch: 58 }, { wch: 14 }];
   ws["!rows"] = rowHeights;
 
   return { ws, lastRow, readyCount, incompleteCount };
@@ -375,7 +368,10 @@ function enhanceWorkbookOoxml(XLSX: XlsxModule, rawBytes: Uint8Array, lastRow: n
           entry.content instanceof Uint8Array ? entry.content : new Uint8Array(entry.content),
         );
         if (!xml.includes("<calcPr")) {
-          xml = xml.replace("</workbook>", '<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>');
+          xml = xml.replace(
+            "</workbook>",
+            '<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>',
+          );
           const encoded = encoder.encode(xml);
           entry.content = Array.from(encoded);
           entry.size = encoded.length;

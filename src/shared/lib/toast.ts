@@ -31,11 +31,7 @@ export function dismissToast(id: number): void {
   setToasts((prev) => prev.filter((t) => t.id !== id));
 }
 
-export function showToast(
-  message: string,
-  type: ToastType = "success",
-  allowUndo = false,
-): void {
+export function showToast(message: string, type: ToastType = "success", allowUndo = false): void {
   const id = nextToastId++;
   setToasts((prev) => [...prev.slice(-4), { id, message, type, allowUndo }]);
   const timeoutMs = allowUndo ? 5500 : 3200;

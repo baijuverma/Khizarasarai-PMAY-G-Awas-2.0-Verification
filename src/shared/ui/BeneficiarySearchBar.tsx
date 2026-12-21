@@ -19,12 +19,7 @@ import {
   Send,
   X,
 } from "lucide-solid";
-import {
-  portalMetrics,
-  portalState,
-  setPortalState,
-  warmSummaryCache,
-} from "@shared/db";
+import { portalMetrics, portalState, setPortalState, warmSummaryCache } from "@shared/db";
 import type { MainTab } from "@shared/lib";
 
 export interface BeneficiarySearchBarProps {
@@ -393,7 +388,11 @@ export function BeneficiarySearchBar(props: BeneficiarySearchBarProps): JSX.Elem
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if ((e.key === "Backspace" || e.key === "Delete") && replaceOnNextType && inputText().length > 0) {
+    if (
+      (e.key === "Backspace" || e.key === "Delete") &&
+      replaceOnNextType &&
+      inputText().length > 0
+    ) {
       e.preventDefault();
       clearSearchImmediately();
       return;

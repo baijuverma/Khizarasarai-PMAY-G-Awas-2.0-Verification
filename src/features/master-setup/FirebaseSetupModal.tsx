@@ -83,9 +83,7 @@ export function FirebaseSetupModal(): JSX.Element {
                 <Database size={16} class="shrink-0 text-amber-600" aria-hidden="true" />
                 <span>Firebase Realtime Database सेटअप</span>
               </h3>
-              <p class="text-xs text-stone-500">
-                केवल मास्टर एडमिन के लिए — सभी डिवाइस पर लाइव सिंक
-              </p>
+              <p class="text-xs text-stone-500">केवल मास्टर एडमिन के लिए — सभी डिवाइस पर लाइव सिंक</p>
             </div>
             <button
               type="button"

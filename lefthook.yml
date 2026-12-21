@@ -62,7 +62,7 @@ pre-commit:
     forbid-external-cdn:
       glob: "{index.html,apps/*/index.html,src/**/*.{ts,tsx,js,jsx,css,html},apps/*/src/**/*.{ts,tsx,js,jsx,css,html},packages/*/src/**/*.{ts,tsx,js,jsx,css,html},packages/domains/*/src/**/*.{ts,tsx,js,jsx,css,html}}"
       run: |
-        if grep -nE '<(script|link)[^>]+https?://|@import[^;]+https?://' {staged_files} 2>/dev/null; then
+        if grep -nE '<(script|link)[^>]+https?://|@import[^;]+https?://' {staged_files} 2>/dev/null | grep -vE 'rel="(preconnect|dns-prefetch)"'; then
           echo "ERROR: External CDN script/link/@import tags are prohibited! Bundle locally or load from public/ via BASE_URL."
           exit 1
         fi

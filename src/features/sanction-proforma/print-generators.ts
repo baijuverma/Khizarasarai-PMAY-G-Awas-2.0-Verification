@@ -64,7 +64,9 @@ function typTextCell(raw: unknown, opts?: { bold?: boolean }): string {
   return opts?.bold ? `#text(weight: "bold")[#${lit}]` : `#${lit}`;
 }
 
-function dataUrlToBytes(dataUrl: string | undefined): { ext: "png" | "jpg"; bytes: Uint8Array } | null {
+function dataUrlToBytes(
+  dataUrl: string | undefined,
+): { ext: "png" | "jpg"; bytes: Uint8Array } | null {
   if (!dataUrl || !dataUrl.startsWith("data:image/")) return null;
   try {
     const base64 = dataUrl.split(",")[1];
@@ -103,7 +105,10 @@ const PROFORMA_CONTENT_W_PT = A4_LANDSCAPE_W_PT - PROFORMA_MARGIN_X_PT * 2;
 function pickCandidateStrings(values: ReadonlyArray<unknown>, limit = 3): string[] {
   const uniq = new Set<string>();
   for (const v of values) {
-    const cleaned = String(v ?? "").replace(/\r?\n/g, " ").replace(/\s+/g, " ").trim();
+    const cleaned = String(v ?? "")
+      .replace(/\r?\n/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
     if (cleaned) uniq.add(cleaned);
   }
   const scored = [...uniq].map((s) => {
@@ -137,7 +142,9 @@ function buildSignatureBlockTypst(opts: {
 }): string {
   const bottomMarginPt = opts.bottomMarginPt ?? PROFORMA_MARGIN_BOTTOM_PT;
   const sigExpr = (path: string | null, heightExpr: string) =>
-    path ? `image(${JSON.stringify(path)}, height: ${heightExpr}, fit: "contain")` : `v(${heightExpr})`;
+    path
+      ? `image(${JSON.stringify(path)}, height: ${heightExpr}, fit: "contain")`
+      : `v(${heightExpr})`;
 
   return `
 #context {
@@ -186,7 +193,9 @@ async function compileTypstToPdf(compiler: TypstCompiler, source: string): Promi
     format: 1,
   });
   if (!compiled.result || compiled.result.byteLength === 0) {
-    const diagText = compiled.diagnostics ? JSON.stringify(compiled.diagnostics) : "No binary PDF output";
+    const diagText = compiled.diagnostics
+      ? JSON.stringify(compiled.diagnostics)
+      : "No binary PDF output";
     throw new Error(`Typst compile failed: ${diagText}`);
   }
   return compiled.result;
@@ -207,7 +216,9 @@ async function compileProformaWithSignatureGuard(
   await compiler.runWithWorld({ mainFilePath: "/main.typ" }, async (world) => {
     const compiled = await world.compile({ diagnostics: "full" });
     if (compiled.hasError) {
-      const diagText = compiled.diagnostics ? JSON.stringify(compiled.diagnostics) : "Compile error";
+      const diagText = compiled.diagnostics
+        ? JSON.stringify(compiled.diagnostics)
+        : "Compile error";
       throw new Error(`Typst compile failed: ${diagText}`);
     }
     if (rowCount >= 2) {
@@ -215,14 +226,20 @@ async function compileProformaWithSignatureGuard(
       const sigEnds = (await world.query({ selector: "<sig-end>" })) as Array<{ value?: number }>;
       const lastRowPage = lastRows[lastRows.length - 1]?.value;
       const sigEndPage = sigEnds[0]?.value;
-      if (typeof lastRowPage === "number" && typeof sigEndPage === "number" && lastRowPage < sigEndPage) {
+      if (
+        typeof lastRowPage === "number" &&
+        typeof sigEndPage === "number" &&
+        lastRowPage < sigEndPage
+      ) {
         needsSplit = true;
         return;
       }
     }
     const pdfRes = await world.pdf({ diagnostics: "full" });
     if (!pdfRes.result || pdfRes.result.byteLength === 0) {
-      const diagText = pdfRes.diagnostics ? JSON.stringify(pdfRes.diagnostics) : "No binary PDF output";
+      const diagText = pdfRes.diagnostics
+        ? JSON.stringify(pdfRes.diagnostics)
+        : "No binary PDF output";
       throw new Error(`Typst PDF export failed: ${diagText}`);
     }
     singlePassPdf = pdfRes.result;
@@ -399,14 +416,38 @@ export async function printAwasSanctionProforma(
         ? mapSignatureShadow(compiler, "sig_bdo", portalState.bdoSignature)
         : null;
 
-    const candSr = pickCandidateStrings(list.map((_, i) => String(i + 1)), 2);
-    const candGp = pickCandidateStrings(list.map((r) => r.panchayat || ""), 2);
-    const candCat = pickCandidateStrings(list.map((r) => r.category || ""), 2);
-    const candReg = pickCandidateStrings(list.map((r) => r.regNo || r.id), 2);
-    const candName = pickCandidateStrings(list.map((r) => r.name || ""), 3);
-    const candFat = pickCandidateStrings(list.map((r) => r.father || ""), 3);
-    const candJc = pickCandidateStrings(list.map((r) => r.jobCard || ""), 3);
-    const candAad = pickCandidateStrings(list.map((r) => r.aadhaarNo || ""), 2);
+    const candSr = pickCandidateStrings(
+      list.map((_, i) => String(i + 1)),
+      2,
+    );
+    const candGp = pickCandidateStrings(
+      list.map((r) => r.panchayat || ""),
+      2,
+    );
+    const candCat = pickCandidateStrings(
+      list.map((r) => r.category || ""),
+      2,
+    );
+    const candReg = pickCandidateStrings(
+      list.map((r) => r.regNo || r.id),
+      2,
+    );
+    const candName = pickCandidateStrings(
+      list.map((r) => r.name || ""),
+      3,
+    );
+    const candFat = pickCandidateStrings(
+      list.map((r) => r.father || ""),
+      3,
+    );
+    const candJc = pickCandidateStrings(
+      list.map((r) => r.jobCard || ""),
+      3,
+    );
+    const candAad = pickCandidateStrings(
+      list.map((r) => r.aadhaarNo || ""),
+      2,
+    );
     const candChau = pickCandidateStrings(
       list.flatMap((r) => [
         r.chauhaddiNorth || "",
@@ -416,8 +457,14 @@ export async function printAwasSanctionProforma(
       ]),
       4,
     );
-    const candKk = pickCandidateStrings(list.map((r) => r.khataKhesra || ""), 2);
-    const candRem = pickCandidateStrings(list.map((r) => r.remarks || "योग्य"), 2);
+    const candKk = pickCandidateStrings(
+      list.map((r) => r.khataKhesra || ""),
+      2,
+    );
+    const candRem = pickCandidateStrings(
+      list.map((r) => r.remarks || "योग्य"),
+      2,
+    );
 
     const buildSanctionRowTypst = (r: BeneficiaryRecord, idx: number, markLastRow: boolean) => {
       const marker = markLastRow ? ` #context [#metadata(here().page()) <last-row>]` : "";
@@ -613,7 +660,11 @@ ${sigBlockTypst}
 `;
     };
 
-    const pdfBytes = await compileProformaWithSignatureGuard(compiler, buildSanctionTypst, list.length);
+    const pdfBytes = await compileProformaWithSignatureGuard(
+      compiler,
+      buildSanctionTypst,
+      list.length,
+    );
     void markSanctionExported(list);
     const fileName = buildProformaPdfFileName({
       kind: "Sanction",
@@ -809,7 +860,11 @@ ${sigBlockTypst}
 `;
     };
 
-    const pdfBytes = await compileProformaWithSignatureGuard(compiler, buildRejectionTypst, list.length);
+    const pdfBytes = await compileProformaWithSignatureGuard(
+      compiler,
+      buildRejectionTypst,
+      list.length,
+    );
     void markRejectionExported(list);
     const fileName = buildProformaPdfFileName({
       kind: "Rejection",

@@ -1,8 +1,5 @@
 import type { Range as XlsxRange } from "xlsx-js-style";
-import {
-  buildAwaasJsonWorkbookBytes,
-  type AwaasJsonWorkbookRow,
-} from "./awaas-json-workbook";
+import { buildAwaasJsonWorkbookBytes, type AwaasJsonWorkbookRow } from "./awaas-json-workbook";
 import {
   filteredRecords,
   portalState,
@@ -134,7 +131,9 @@ export async function exportSelectedAwaasJsonExcel(): Promise<void> {
     return {
       awaasplusId: cleanAwaasId,
       beneficiaryName: String(r.name || "").trim(),
-      jobCardNumber: String(r.jobCard || "").trim().toUpperCase(),
+      jobCardNumber: String(r.jobCard || "")
+        .trim()
+        .toUpperCase(),
     };
   });
 
@@ -197,7 +196,9 @@ export function exportAwaasJsonCsv(selectedOnly = false): void {
   list.forEach((r, idx) => {
     const rawId = String(r.regNo || r.id || "").trim();
     const cleanAwaasId = rawId.replace(/^BH[-_\s]*/i, "").trim() || rawId;
-    const jcNo = String(r.jobCard || "").trim().toUpperCase();
+    const jcNo = String(r.jobCard || "")
+      .trim()
+      .toUpperCase();
     const vilName = String(r.village || "").trim();
     const jsonCode = `{ id: "${cleanAwaasId}", jobcard: "${jcNo}", village: "${vilName.replace(/"/g, '\\"')}" },`;
     lines.push(
@@ -273,7 +274,10 @@ export function downloadAwaasJsonSampleCsv(): void {
   showToast("📋 Awaas+ JSON CSV Sample डाउनलोड हो गया!");
 }
 
-export async function exportSanctionProformaExcel(onlyNew = false, selectedOnly = false): Promise<void> {
+export async function exportSanctionProformaExcel(
+  onlyNew = false,
+  selectedOnly = false,
+): Promise<void> {
   const selSet = new Set(portalState.selectedSanctionIds);
   let list = filteredRecords().filter((r) => {
     if (r.status !== "eligible") return false;
@@ -288,7 +292,7 @@ export async function exportSanctionProformaExcel(onlyNew = false, selectedOnly 
         ? "कृपया पहले सत्यापित सूची में योग्य लाभुकों के चेकबॉक्स पर टिक करें"
         : onlyNew
           ? "कोई नया योग्य लाभुक बाकी नहीं है"
-          : 'इस फ़िल्टर में कोई योग्य (Eligible) लाभुक नहीं मिला',
+          : "इस फ़िल्टर में कोई योग्य (Eligible) लाभुक नहीं मिला",
       "warn",
     );
     return;
@@ -361,9 +365,37 @@ export async function exportSanctionProformaExcel(onlyNew = false, selectedOnly 
   };
 
   const aoa: Array<Array<string | number>> = [
-    ["प्रधानमंत्री आवास योजना-ग्रामीण (Awas Plus 2.0) 2026-27 अंतर्गत प्रखंडो से आवास स्वीकृति हेतु प्रपत्र ।", "", "", "", "", "", "", "", "", "", "", "", ""],
+    [
+      "प्रधानमंत्री आवास योजना-ग्रामीण (Awas Plus 2.0) 2026-27 अंतर्गत प्रखंडो से आवास स्वीकृति हेतु प्रपत्र ।",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ],
     ["प्रखण्ड- खिजरसराय", "", "", "", "", "", "", "", `दिनांक- ${todayFormatted()}`, "", "", "", ""],
-    ["क्र० सं०", "पंचायत", "कोटि", "निबंधन संख्या", "लाभुक का नाम", "पिता/पति का नाम", "Priority No.", "जॉब कार्ड संख्या", "आधार संख्या", "Proposed Site की चौहदी", "", "खाता खेसरा", "अभ्युक्ति"],
+    [
+      "क्र० सं०",
+      "पंचायत",
+      "कोटि",
+      "निबंधन संख्या",
+      "लाभुक का नाम",
+      "पिता/पति का नाम",
+      "Priority No.",
+      "जॉब कार्ड संख्या",
+      "आधार संख्या",
+      "Proposed Site की चौहदी",
+      "",
+      "खाता खेसरा",
+      "अभ्युक्ति",
+    ],
   ];
 
   const merges: XlsxRange[] = [
@@ -376,7 +408,21 @@ export async function exportSanctionProformaExcel(onlyNew = false, selectedOnly 
 
   list.forEach((r, idx) => {
     const startRow = aoa.length;
-    aoa.push([idx + 1, r.panchayat || "", r.category || "", r.regNo || r.id, r.name || "", r.father || "", r.priorityOrder || "", r.jobCard || "", r.aadhaarNo || "", "उ०-", r.chauhaddiNorth || "", r.khataKhesra || "", r.remarks || "योग्य"]);
+    aoa.push([
+      idx + 1,
+      r.panchayat || "",
+      r.category || "",
+      r.regNo || r.id,
+      r.name || "",
+      r.father || "",
+      r.priorityOrder || "",
+      r.jobCard || "",
+      r.aadhaarNo || "",
+      "उ०-",
+      r.chauhaddiNorth || "",
+      r.khataKhesra || "",
+      r.remarks || "योग्य",
+    ]);
     aoa.push(["", "", "", "", "", "", "", "", "", "द०-", r.chauhaddiSouth || "", "", ""]);
     aoa.push(["", "", "", "", "", "", "", "", "", "पू०-", r.chauhaddiEast || "", "", ""]);
     aoa.push(["", "", "", "", "", "", "", "", "", "प०-", r.chauhaddiWest || "", "", ""]);
@@ -392,7 +438,21 @@ export async function exportSanctionProformaExcel(onlyNew = false, selectedOnly 
   rowHeights.push({ hpt: 28 });
 
   const sigRow1 = aoa.length;
-  aoa.push(["ग्रामीण आवास सहायक", "", "", "", "ग्रामीण आवास पर्यवेक्षक", "", "", "", "प्रखंड विकास पदाधिकारी", "", "", "", ""]);
+  aoa.push([
+    "ग्रामीण आवास सहायक",
+    "",
+    "",
+    "",
+    "ग्रामीण आवास पर्यवेक्षक",
+    "",
+    "",
+    "",
+    "प्रखंड विकास पदाधिकारी",
+    "",
+    "",
+    "",
+    "",
+  ]);
   rowHeights.push({ hpt: 22 });
   const sigRow2 = aoa.length;
   aoa.push([`पंचायत- ${gpLabel}`, "", "", "", "खिजरसराय", "", "", "", "खिजरसराय", "", "", "", ""]);
@@ -448,7 +508,10 @@ export async function exportSanctionProformaExcel(onlyNew = false, selectedOnly 
   showToast(`📗 ${list.length} लाभुकों का Awas Plus 2.0 स्वीकृति प्रपत्र Excel डाउनलोड हो गया!`);
 }
 
-export async function exportRejectionProformaExcel(onlyNew = false, selectedOnly = false): Promise<void> {
+export async function exportRejectionProformaExcel(
+  onlyNew = false,
+  selectedOnly = false,
+): Promise<void> {
   const selSet = new Set(portalState.selectedRejectionIds);
   let list = filteredRecords().filter((r) => {
     if (r.status !== "ineligible") return false;
@@ -479,9 +542,31 @@ export async function exportRejectionProformaExcel(onlyNew = false, selectedOnly
       : formatPanchayatDisplay(portalState.filters.panchayat, portalState.masterPanchayats);
 
   const aoa: Array<Array<string | number>> = [
-    ["प्रधानमंत्री आवास योजना-ग्रामीण (Awas Plus 2.0) 2026-27 अंतर्गत आवास अस्वीकृति हेतु प्रपत्र ।", "", "", "", "", "", "", "", "", ""],
+    [
+      "प्रधानमंत्री आवास योजना-ग्रामीण (Awas Plus 2.0) 2026-27 अंतर्गत आवास अस्वीकृति हेतु प्रपत्र ।",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ],
     ["प्रखण्ड- खिजरसराय", "", "", "", "", "", `दिनांक- ${todayFormatted()}`, "", "", ""],
-    ["क्र० सं०", "पंचायत", "ग्राम", "कोटि", "निबंधन संख्या", "लाभुक का नाम", "पिता/पति का नाम", "Priority No.", "अयोग्यता का कारण", "अभ्युक्ति"],
+    [
+      "क्र० सं०",
+      "पंचायत",
+      "ग्राम",
+      "कोटि",
+      "निबंधन संख्या",
+      "लाभुक का नाम",
+      "पिता/पति का नाम",
+      "Priority No.",
+      "अयोग्यता का कारण",
+      "अभ्युक्ति",
+    ],
   ];
 
   list.forEach((r, idx) => {
@@ -502,7 +587,18 @@ export async function exportRejectionProformaExcel(onlyNew = false, selectedOnly
   const sigRow1 = aoa.length + 2;
   aoa.push(["", "", "", "", "", "", "", "", "", ""]);
   aoa.push(["", "", "", "", "", "", "", "", "", ""]);
-  aoa.push(["ग्रामीण आवास सहायक", "", "", "ग्रामीण आवास पर्यवेक्षक", "", "", "प्रखंड विकास पदाधिकारी", "", "", ""]);
+  aoa.push([
+    "ग्रामीण आवास सहायक",
+    "",
+    "",
+    "ग्रामीण आवास पर्यवेक्षक",
+    "",
+    "",
+    "प्रखंड विकास पदाधिकारी",
+    "",
+    "",
+    "",
+  ]);
   aoa.push([`पंचायत- ${gpLabel}`, "", "", "खिजरसराय", "", "", "खिजरसराय", "", "", ""]);
 
   const XLSX = await loadXlsx();
@@ -545,7 +641,9 @@ export async function handleExcelImportFile(file: File | undefined): Promise<voi
         ? parsed
         : Array.isArray(parsed.records)
           ? parsed.records
-          : Object.values((parsed.recordsMap || parsed.records || parsed || {}) as Record<string, unknown>);
+          : Object.values(
+              (parsed.recordsMap || parsed.records || parsed || {}) as Record<string, unknown>,
+            );
       incoming = rawArr
         .map((r, i) => normalizeRecord(r, i, portalState.masterPanchayats))
         .filter((r): r is BeneficiaryRecord => r !== null);
@@ -558,7 +656,9 @@ export async function handleExcelImportFile(file: File | undefined): Promise<voi
       let headerIdx = matrix.findIndex(
         (row) =>
           Array.isArray(row) &&
-          row.some((c) => /reg\s*id|registration|beneficiary|panchayat|priority/i.test(String(c || ""))),
+          row.some((c) =>
+            /reg\s*id|registration|beneficiary|panchayat|priority/i.test(String(c || "")),
+          ),
       );
       if (headerIdx < 0) headerIdx = 0;
       const headers = (matrix[headerIdx] || []).map((h, i) => String(h || "").trim() || `COL_${i}`);
@@ -623,21 +723,61 @@ export async function handleJobCardIdExcelFile(file: File | undefined): Promise<
 
     const updateMap = new Map<string, Record<string, string>>();
     for (const row of rows) {
-      const idVal = extractFirstField(row, ["Reg ID", "regNo", "reg", "bhId", "id", "registrationNo", "पंजीकरण संख्या"]);
-      const jcVal = extractFirstField(row, ["jobCard", "jc", "jobCardNo", "जॉब कार्ड", "जॉब कार्ड नंबर"]).toUpperCase();
-      const prioVal = extractFirstField(row, ["Priority", "priorityOrder", "priority", "rank", "प्राथमिकता क्रम", "प्राथमिकता"]);
+      const idVal = extractFirstField(row, [
+        "Reg ID",
+        "regNo",
+        "reg",
+        "bhId",
+        "id",
+        "registrationNo",
+        "पंजीकरण संख्या",
+      ]);
+      const jcVal = extractFirstField(row, [
+        "jobCard",
+        "jc",
+        "jobCardNo",
+        "जॉब कार्ड",
+        "जॉब कार्ड नंबर",
+      ]).toUpperCase();
+      const prioVal = extractFirstField(row, [
+        "Priority",
+        "priorityOrder",
+        "priority",
+        "rank",
+        "प्राथमिकता क्रम",
+        "प्राथमिकता",
+      ]);
       const eligNote = extractFirstField(row, ["Eligible for Sanction", "Eligible_For_Sanction"]);
       const geoVal = extractFirstField(row, ["Geo Tagged", "Geo_Tagged"]);
-      const jcMapVal = extractFirstField(row, ["Job Card No. Mapped & Verified", "Job Card No Mapped & Verified", "JC_Mapped_Verified"]);
+      const jcMapVal = extractFirstField(row, [
+        "Job Card No. Mapped & Verified",
+        "Job Card No Mapped & Verified",
+        "JC_Mapped_Verified",
+      ]);
       const seedVal = extractFirstField(row, ["Aadhaar Seeding", "Aadhaar_Seeding"]);
       const vbgVal = extractFirstField(row, ["Aadhaar Matched With VBGRAMG", "Aadhaar_VBGRAMG"]);
-      const dup1Val = extractFirstField(row, ["Aadhaar Not Duplicate With PMAYG", "Aadhaar Not Duplicate With PMA", "Aadhaar_Not_Dup1"]);
-      const dup2Val = extractFirstField(row, ["Aadhaar Not Duplicate With PMAY_2", "Aadhaar Not Duplicate With PMAY", "Aadhaar_Not_Dup2"]);
+      const dup1Val = extractFirstField(row, [
+        "Aadhaar Not Duplicate With PMAYG",
+        "Aadhaar Not Duplicate With PMA",
+        "Aadhaar_Not_Dup1",
+      ]);
+      const dup2Val = extractFirstField(row, [
+        "Aadhaar Not Duplicate With PMAY_2",
+        "Aadhaar Not Duplicate With PMAY",
+        "Aadhaar_Not_Dup2",
+      ]);
       const ekycVal = extractFirstField(row, ["e-KYC Done", "eKYC Done", "eKYC_Done"]);
       const aiVal = extractFirstField(row, ["AI Validation", "AI_Validation"]);
-      const grVal = extractFirstField(row, ["Current Status (Green/Red)", "Current Status", "Green_Red_Status"]);
+      const grVal = extractFirstField(row, [
+        "Current Status (Green/Red)",
+        "Current Status",
+        "Green_Red_Status",
+      ]);
 
-      if (idVal && (hasActualJobCard(jcVal) || prioVal || eligNote || grVal || geoVal || jcMapVal)) {
+      if (
+        idVal &&
+        (hasActualJobCard(jcVal) || prioVal || eligNote || grVal || geoVal || jcMapVal)
+      ) {
         updateMap.set(normKey(idVal), {
           jc: hasActualJobCard(jcVal) ? jcVal : "",
           prio: prioVal,
@@ -740,7 +880,7 @@ export async function handleJobCardDirectoryFile(file: File | undefined): Promis
       const htmlText = await file.text();
       const doc = new DOMParser().parseFromString(htmlText, "text/html");
       let detectedGp = "";
-      const bodyText = doc.body ? doc.body.textContent ?? "" : "";
+      const bodyText = doc.body ? (doc.body.textContent ?? "") : "";
       const gpMatch = bodyText.match(/Panchayat\s*:\s*([A-Za-z\u0900-\u097F\s]+)/i);
       if (gpMatch?.[1]) {
         detectedGp = getPanchayatCanonical(gpMatch[1].trim(), "", portalState.masterPanchayats);
@@ -750,7 +890,10 @@ export async function handleJobCardDirectoryFile(file: File | undefined): Promis
 
       doc.querySelectorAll("tr").forEach((tr) => {
         const cells = Array.from(tr.querySelectorAll("td")).map((td) =>
-          String(td.textContent || "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim(),
+          String(td.textContent || "")
+            .replace(/\u00a0/g, " ")
+            .replace(/\s+/g, " ")
+            .trim(),
         );
         const jcIdx = cells.findIndex((c) => /^BH-\d{2}-\d{3}-\d{3}-/i.test(c));
         if (jcIdx >= 0) {
@@ -784,12 +927,32 @@ export async function handleJobCardDirectoryFile(file: File | undefined): Promis
       const firstSheet = wb.Sheets[wb.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(firstSheet, { defval: "" });
       for (const row of rows) {
-        const jc = extractFirstField(row, ["jobCard", "jc", "jobCardNo", "job_card", "जॉब कार्ड", "जॉब कार्ड नंबर"]).toUpperCase();
+        const jc = extractFirstField(row, [
+          "jobCard",
+          "jc",
+          "jobCardNo",
+          "job_card",
+          "जॉब कार्ड",
+          "जॉब कार्ड नंबर",
+        ]).toUpperCase();
         if (!hasActualJobCard(jc)) continue;
         parsedEntries.push({
           jobCard: jc,
-          name: extractFirstField(row, ["name", "headName", "beneficiaryName", "applicantName", "नाम", "लाभुक का नाम"]),
-          father: extractFirstField(row, ["father", "fatherName", "husbandName", "पिता/पति", "पिता का नाम"]),
+          name: extractFirstField(row, [
+            "name",
+            "headName",
+            "beneficiaryName",
+            "applicantName",
+            "नाम",
+            "लाभुक का नाम",
+          ]),
+          father: extractFirstField(row, [
+            "father",
+            "fatherName",
+            "husbandName",
+            "पिता/पति",
+            "पिता का नाम",
+          ]),
           panchayat: getPanchayatCanonical(
             extractFirstField(row, ["panchayat", "gp", "पंचायत"]),
             jc,
