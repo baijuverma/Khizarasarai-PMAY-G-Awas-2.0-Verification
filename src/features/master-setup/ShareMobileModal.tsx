@@ -57,8 +57,7 @@ export function ShareMobileModal(): JSX.Element {
       ...portalState.selectedShareIds,
     ]);
     const urlObj = new URL(window.location.href);
-    urlObj.searchParams.delete("fb");
-    urlObj.searchParams.set("api", fbDatabaseUrl());
+    urlObj.searchParams.set("fb", fbDatabaseUrl());
     urlObj.searchParams.set("shareMobile", digits);
     const finalUrl = urlObj.toString();
     setGeneratedUrl(finalUrl);

@@ -1,2 +1,2 @@
-export * from "./api-client";
+export * from "./firebase";
 export * from "./portal-store";
