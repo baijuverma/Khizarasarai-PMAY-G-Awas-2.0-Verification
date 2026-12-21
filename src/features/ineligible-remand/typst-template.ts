@@ -33,19 +33,14 @@ export const INELIGIBLE_REMAND_TYPST = `
   }
 }
 
-// Pure vector ticked checkbox (zero Unicode dingbat font dependency)
-#let tickBox(checked: false) = box(
-  width: 8.5pt,
+// Pure vector tick mark placed on numbering (zero checkbox, zero Unicode dingbat font dependency)
+#let tickMark(color: black) = box(
+  width: 9pt,
   height: 8.5pt,
-  stroke: if checked { 0.85pt + black } else { 0.55pt + luma(130) },
-  fill: if checked { luma(232) } else { none },
-  radius: 1.2pt,
-  baseline: 1.4pt,
+  baseline: 1.5pt,
 )[
-  #if checked {
-    place(top + left)[#line(start: (1.6pt, 4.4pt), end: (3.4pt, 6.5pt), stroke: (paint: black, thickness: 1.25pt, cap: "round"))]
-    place(top + left)[#line(start: (3.4pt, 6.5pt), end: (7.0pt, 2.0pt), stroke: (paint: black, thickness: 1.25pt, cap: "round"))]
-  }
+  #place(top + left)[#line(start: (0.8pt, 4.4pt), end: (3.1pt, 6.9pt), stroke: (paint: color, thickness: 1.45pt, cap: "round"))]
+  #place(top + left)[#line(start: (3.1pt, 6.9pt), end: (8.3pt, 1.3pt), stroke: (paint: color, thickness: 1.45pt, cap: "round"))]
 ]
 
 #let criteriaPoints = (
@@ -82,9 +77,9 @@ export const INELIGIBLE_REMAND_TYPST = `
 #let row1Intro = if hasFilledCore [
   #set par(leading: 0.46em, justify: true)
   #text(size: 9pt)[
-    श्री #slotOrDots(data.sahayakName, 136pt) ग्रामीण आवास सहायक, ग्राम पंचायत #slotOrDots(data.panchayatHindi, 64pt)
-    के द्वारा श्री #data.supervisorName ग्रामीण आवास पर्यवेक्षक के माध्यम से प्रतिवेदित किया गया है कि
-    प्रधानमंत्री आवास योजना ग्रामीण अंतर्गत श्री #slotOrDots(data.beneficiaryName, 124pt) #box[पिता/पति] #slotOrDots(data.fatherHusbandName, 118pt),
+    #slotOrDots(data.sahayakName, 136pt) ग्रामीण आवास सहायक, ग्राम पंचायत #slotOrDots(data.panchayatHindi, 64pt)
+    के द्वारा #data.supervisorName ग्रामीण आवास पर्यवेक्षक के माध्यम से प्रतिवेदित किया गया है कि
+    प्रधानमंत्री आवास योजना ग्रामीण अंतर्गत #slotOrDots(data.beneficiaryName, 124pt) #box[पिता/पति] #slotOrDots(data.fatherHusbandName, 118pt),
     ग्राम #slotOrDots(data.village, 70pt) टोला #slotOrDots(data.tola, 48pt) ग्राम पंचायत
     का नाम दिनांक-#slotOrDots(data.gramSabhaDate, 84pt) को आयोजित ग्राम सभा की कार्यवाही के आधार पर
     प्राथमिकता सूची के क्रम सं०-#slotOrDots(data.priorityNo, 68pt) पर अंकित है, तथा निबंधन संख्या (Reg ID)
@@ -95,9 +90,9 @@ export const INELIGIBLE_REMAND_TYPST = `
 ] else [
   #set par(leading: 0.46em)
   #text(size: 9pt)[
-    श्री #dots(136pt) ग्रामीण आवास सहायक, ग्राम पंचायत #dots(64pt) #linebreak()
-    के द्वारा श्री #data.supervisorName ग्रामीण आवास पर्यवेक्षक के माध्यम से प्रतिवेदित किया गया है कि #linebreak()
-    प्रधानमंत्री आवास योजना ग्रामीण अंतर्गत श्री #dots(124pt) पिता/पति#dots(24pt) #linebreak()
+    #dots(136pt) ग्रामीण आवास सहायक, ग्राम पंचायत #dots(64pt) #linebreak()
+    के द्वारा #data.supervisorName ग्रामीण आवास पर्यवेक्षक के माध्यम से प्रतिवेदित किया गया है कि #linebreak()
+    प्रधानमंत्री आवास योजना ग्रामीण अंतर्गत #dots(124pt) पिता/पति#dots(24pt) #linebreak()
     #dots(118pt) ग्राम #dots(70pt) टोला #dots(58pt) ग्राम पंचायत #linebreak()
     का नाम दिनांक-#dots(102pt) को आयोजित ग्राम सभा की कार्यवाही के आधार पर #linebreak()
     प्राथमिकता सूची के क्रम सं०-#dots(80pt) पर अंकित है, तथा निबंधन संख्या (Reg ID)#dots(24pt) #linebreak()
@@ -129,21 +124,19 @@ export const INELIGIBLE_REMAND_TYPST = `
               radius: 1.5pt,
             )[
               #grid(
-                columns: (10pt, 16pt, 1fr),
-                column-gutter: 5pt,
-                align: (center + top, right + top, left + top),
-                [#tickBox(checked: true)],
-                [#text(size: 8.9pt, weight: "bold")[#(str(criterionNo) + ".")]],
+                columns: (29pt, 1fr),
+                column-gutter: 7pt,
+                align: (right + top, left + top),
+                [#box[#tickMark()#h(2pt)#text(size: 8.9pt, weight: "bold")[#(str(criterionNo) + ".")]]],
                 [#text(size: 8.9pt, weight: "bold")[#item]],
               )
             ]
           ] else [
             #box(width: 100%, inset: (x: 3pt, y: 0.2pt))[
               #grid(
-                columns: (10pt, 16pt, 1fr),
-                column-gutter: 5pt,
-                align: (center + top, right + top, left + top),
-                [#tickBox(checked: false)],
+                columns: (29pt, 1fr),
+                column-gutter: 7pt,
+                align: (right + top, left + top),
                 [#text(size: 8.9pt)[#(str(criterionNo) + ".")]],
                 [#text(size: 8.9pt)[#item]],
               )
@@ -223,7 +216,7 @@ export const INELIGIBLE_REMAND_TYPST = `
   #set par(leading: 0.48em, justify: true)
   #text(size: 9pt)[
     प्रखण्ड विकास पदाधिकारी, खिजरसराय से दिनांक #slotOrDots(data.forwardDate, 62pt, sz: 8.9pt) को
-    श्री #slotOrDots(data.beneficiaryName, 140pt) #box[पिता/पति] #slotOrDots(data.fatherHusbandName, 120pt),
+    #slotOrDots(data.beneficiaryName, 140pt) #box[पिता/पति] #slotOrDots(data.fatherHusbandName, 120pt),
     ग्राम– #slotOrDots(data.village, 76pt), टोला #slotOrDots(data.tola, 54pt) ग्राम
     पंचायत #slotOrDots(data.panchayatHindi, 72pt) का नाम दिनांक #slotOrDots(data.gramSabhaDate, 66pt, sz: 8.9pt) को आयोजित ग्राम सभा की कार्यवाही
     के आधार पर प्रधानमंत्री आवास योजना – ग्रामीण की प्राथमिकता सूची क्रम सं०–#slotOrDots(data.priorityNo, 50pt)
@@ -232,7 +225,7 @@ export const INELIGIBLE_REMAND_TYPST = `
 ] else [
   #set par(leading: 0.48em)
   #text(size: 9pt)[
-    प्रखण्ड विकास पदाधिकारी, खिजरसराय से दिनांक #dots(62pt) को श्री#dots(22pt) #linebreak()
+    प्रखण्ड विकास पदाधिकारी, खिजरसराय से दिनांक #dots(62pt) को #dots(22pt) #linebreak()
     #dots(174pt) पिता/पति #dots(128pt) #linebreak()
     #dots(24pt), ग्राम–#dots(76pt), टोला #dots(70pt) ग्राम #linebreak()
     पंचायत #dots(72pt) का नाम दिनांक #dots(70pt) को आयोजित ग्राम सभा की कार्यवाही #linebreak()
