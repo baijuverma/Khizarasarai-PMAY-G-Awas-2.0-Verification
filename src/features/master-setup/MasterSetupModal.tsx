@@ -156,7 +156,7 @@ export function MasterSetupModal(): JSX.Element {
                 <span>मास्टर एडमिन सेटअप — सहायक, पंचायत व PIN</span>
               </h3>
               <p class="text-xs text-stone-500">
-                यहाँ किए गए बदलाव तुरंत Firebase Live के ज़रिए सभी डिवाइस पर लागू होंगे
+                यहाँ किए गए बदलाव तुरंत Cloudflare D1 के ज़रिए सभी डिवाइस पर लागू होंगे
               </p>
             </div>
             <button

@@ -1,0 +1,11 @@
+name = "pmayg-api"
+main = "worker.js"
+compatibility_date = "2025-12-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://baijuverma.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "khizarsarai-pmayg-db"
+database_id = "4dfc2092-3662-40e1-a4b0-458e9b178817"

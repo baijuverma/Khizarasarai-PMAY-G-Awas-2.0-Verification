@@ -78,7 +78,7 @@ export function SyncStatusBanner(props: SyncStatusBannerProps): JSX.Element {
                     <div class="flex items-center gap-1.5 font-extrabold">
                       <CloudUpload size={15} class="shrink-0 text-amber-700" aria-hidden="true" />
                       <span>
-                        इस डिवाइस में {portalState.records.length} रिकॉर्ड हैं जबकि Firebase सर्वर पर{" "}
+                        इस डिवाइस में {portalState.records.length} रिकॉर्ड हैं जबकि Cloudflare D1 सर्वर पर{" "}
                         {fbRemoteRecordCount()} रिकॉर्ड हैं।
                       </span>
                     </div>
@@ -92,7 +92,7 @@ export function SyncStatusBanner(props: SyncStatusBannerProps): JSX.Element {
                     class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-800 px-4 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-900"
                   >
                     <CloudUpload size={14} class="shrink-0" aria-hidden="true" />
-                    <span>{portalState.records.length} रिकॉर्ड Firebase पर भेजें</span>
+                    <span>{portalState.records.length} रिकॉर्ड D1 पर भेजें</span>
                   </button>
                 </div>
               </Show>
@@ -105,7 +105,7 @@ export function SyncStatusBanner(props: SyncStatusBannerProps): JSX.Element {
                   <span>अभी पोर्टल में 0 रिकॉर्ड हैं।</span>
                 </div>
                 <div class="mt-0.5 text-[11px] text-sky-800">
-                  अपनी लाभुक Excel / CSV फ़ाइल अपलोड करें — सभी रिकॉर्ड सीधे Firebase Live पर सेव हो जाएंगे।
+                  अपनी लाभुक Excel / CSV फ़ाइल अपलोड करें — सभी रिकॉर्ड सीधे Cloudflare D1 पर सेव हो जाएंगे।
                 </div>
               </div>
               <button
@@ -243,7 +243,7 @@ export function DashboardView(): JSX.Element {
             class="shrink-0 animate-spin text-emerald-700"
             aria-hidden="true"
           />
-          <span>Firebase Live से लाभुक सूची लोड हो रही है — कृपया 2–3 सेकंड प्रतीक्षा करें...</span>
+          <span>Cloudflare D1 से लाभुक सूची लोड हो रही है — कृपया 2–3 सेकंड प्रतीक्षा करें...</span>
         </div>
       </Show>
 

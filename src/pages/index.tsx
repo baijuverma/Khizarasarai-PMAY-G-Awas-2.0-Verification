@@ -278,7 +278,7 @@ export default function HomePage(): JSX.Element {
                 <CloudUpload size={26} />
               </div>
               <h3 class="mt-2 text-sm font-extrabold text-stone-900">
-                {portalState.syncOverlay.title || "Firebase Live सिंक जारी है..."}
+                {portalState.syncOverlay.title || "Cloudflare D1 सिंक जारी है..."}
               </h3>
               <p class="mt-1 text-xs text-stone-500">
                 {portalState.syncOverlay.sub || "कृपया पेज बंद न करें"}

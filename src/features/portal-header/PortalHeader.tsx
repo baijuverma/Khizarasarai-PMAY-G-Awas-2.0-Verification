@@ -109,7 +109,8 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
   const copyLiveShareLink = () => {
     const urlObj = new URL(window.location.href);
     urlObj.searchParams.delete("shareMobile");
-    urlObj.searchParams.set("fb", fbDatabaseUrl());
+    urlObj.searchParams.delete("fb");
+    urlObj.searchParams.set("api", fbDatabaseUrl());
     copyTextSafe(urlObj.toString());
     showToast("लाइव ऑटो-कनेक्ट लिंक कॉपी हो गया! इसे सहायक को भेजें।");
   };
@@ -156,7 +157,7 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
             onClick={() => {
               if (isSuper()) setPortalState("firebaseModalOpen", true);
             }}
-            title={isSuper() ? "Firebase सेटअप खोलें" : "Firebase लाइव सिंक स्टेटस"}
+            title={isSuper() ? "Cloudflare D1 API सेटअप खोलें" : "Cloudflare D1 लाइव सिंक स्टेटस"}
             class={`tabular-metrics inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border-2 px-3 text-xs font-extrabold shadow-2xs transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 ${
               fbConnected()
                 ? "border-emerald-300 bg-emerald-50/70 text-emerald-950"
