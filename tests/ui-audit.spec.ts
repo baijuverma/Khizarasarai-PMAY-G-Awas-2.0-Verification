@@ -31,6 +31,37 @@ test.describe(`UI Hygiene & Multi-Screen Audit [${mode} | ${stack} | ${routes.le
         }
       });
 
+      // Mock external Cloudflare Worker API during static preview audits so CORS/un-deployed
+      // remote endpoints never cause false console errors or hit live D1 quotas.
+      await page.route("https://pmayg-api.baiju-verma.workers.dev/api/**", async (reqRoute) => {
+        const reqUrl = new URL(reqRoute.request().url());
+        const reqOrigin = reqRoute.request().headers()["origin"] || "http://127.0.0.1:4173";
+        const headers = {
+          "Access-Control-Allow-Origin": reqOrigin,
+          "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization, Idempotency-Key",
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json; charset=utf-8",
+        };
+        if (reqRoute.request().method() === "OPTIONS") {
+          await reqRoute.fulfill({ status: 204, headers });
+          return;
+        }
+        let body: Record<string, unknown> = { ok: true };
+        if (reqUrl.pathname === "/api/meta") {
+          body = { ok: true, meta: null };
+        } else if (reqUrl.pathname === "/api/shared-batches") {
+          body = { ok: true, batches: {} };
+        } else if (reqUrl.pathname === "/api/jc-directory") {
+          body = { ok: true, entries: [], has_more: false, next_cursor: null };
+        } else if (reqUrl.pathname === "/api/beneficiaries") {
+          body = { ok: true, records: [], count: 0, has_more: false, next_cursor: null };
+        } else if (reqUrl.pathname === "/api/health") {
+          body = { ok: true, service: "pmayg-api", database: "khizarsarai-pmayg-db", total: 0 };
+        }
+        await reqRoute.fulfill({ status: 200, headers, body: JSON.stringify(body) });
+      });
+
       // Load each route ONCE (Firebase onSnapshot/RTDB WebSocket & Cloudflare SSE safe - never hangs on networkidle)
       await page.setViewportSize({ width: VIEWPORTS[0].width, height: VIEWPORTS[0].height });
       await page.goto(route, { waitUntil: "domcontentloaded", timeout: 20_000 });
