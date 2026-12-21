@@ -70,6 +70,8 @@ import {
   putSharedBatchToApi,
   resolveDefaultApiBaseUrl,
   sanitizeRecordId,
+  type BulkUpsertMode,
+  type BulkUpsertResponse,
 } from "./api-client";
 
 export interface SanctionModalState {
@@ -1201,21 +1203,27 @@ export function pushSingleRecordToFirebase(record: BeneficiaryRecord): void {
     });
 }
 
-export async function pushRecordsBatchToFirebase(recordsList: BeneficiaryRecord[]): Promise<void> {
+export async function pushRecordsBatchToFirebase(
+  recordsList: BeneficiaryRecord[],
+  mode: BulkUpsertMode = "replace",
+): Promise<void> {
   if (recordsList.length === 0) return;
   const plainList = recordsList.map(toPlainRecord);
-  await bulkUpsertBeneficiariesToApi(activeApiBaseUrl, plainList)
+  await bulkUpsertBeneficiariesToApi(activeApiBaseUrl, plainList, undefined, { mode })
     .then(() => {
       setFbConnected(true);
     })
     .catch((err) => console.warn("Batch upsert warning:", err));
 }
 
-export async function pushAllRecordsToFirebase(): Promise<boolean> {
+export async function pushAllRecordsToFirebase(
+  options: { mode?: BulkUpsertMode } = {},
+): Promise<BulkUpsertResponse | null> {
+  const mode: BulkUpsertMode = options.mode ?? "merge";
   const total = portalState.records.length;
   if (total === 0) {
     showToast("सिंक करने के लिए कोई रिकॉर्ड नहीं है", "warn");
-    return false;
+    return null;
   }
 
   setPortalState("syncOverlay", {
@@ -1240,16 +1248,19 @@ export async function pushAllRecordsToFirebase(): Promise<boolean> {
           percent,
         });
       },
+      { mode },
     );
     setFbConnected(true);
     setFbRemoteRecordCount(total);
     setFbStatusText(`D1 Live (${total})`);
-    showToast(`☁️ सभी ${result.upserted} रिकॉर्ड Cloudflare D1 पर सुरक्षित सेव हो गए!`);
-    return true;
+    showToast(
+      `☁️ सभी ${result.upserted} रिकॉर्ड Cloudflare D1 पर सुरक्षित सेव हो गए${result.skipped > 0 ? ` (${result.skipped} छूटे)` : ""}!`,
+    );
+    return result;
   } catch (err) {
     console.error("Bulk D1 sync error:", err);
     showToast("Cloudflare D1 सिंक में त्रुटि आई — कृपया इंटरनेट चेक करें", "error");
-    return false;
+    return null;
   } finally {
     setPortalState("syncOverlay", { open: false, title: "", sub: "", percent: 0 });
   }
@@ -2288,10 +2299,15 @@ export async function runSafeDedupeCleanup(): Promise<void> {
     }
     setPortalState("syncOverlay", "percent", 55);
     if (cleanedKeep.length > 0) {
-      await bulkUpsertBeneficiariesToApi(activeApiBaseUrl, cleanedKeep, (done, all) => {
-        const pct = Math.min(100, 55 + Math.round((done / all) * 45));
-        setPortalState("syncOverlay", "percent", pct);
-      });
+      await bulkUpsertBeneficiariesToApi(
+        activeApiBaseUrl,
+        cleanedKeep,
+        (done, all) => {
+          const pct = Math.min(100, 55 + Math.round((done / all) * 45));
+          setPortalState("syncOverlay", "percent", pct);
+        },
+        { mode: "replace" },
+      );
     }
 
     setFbStatusText(`D1 Live (${cleanedKeep.length})`);

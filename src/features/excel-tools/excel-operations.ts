@@ -678,9 +678,10 @@ export async function handleExcelImportFile(file: File | undefined): Promise<voi
     setPortalState("records", merged);
     refreshLearnedVillagePrefixes();
     saveStateToLocal();
-    const synced = await pushAllRecordsToFirebase();
-    if (synced) {
-      showToast(`✅ ${incoming.length} लाभुक मर्ज हो गए (कुल: ${merged.length})`);
+    const result = await pushAllRecordsToFirebase({ mode: "merge" });
+    if (result) {
+      const skipNote = result.skipped > 0 ? ` • ${result.skipped} छूटे` : "";
+      showToast(`✅ ${incoming.length} लाभुक मर्ज हो गए (${result.upserted} D1 सेव${skipNote})`);
     }
   } catch (err) {
     console.error("Import failed:", err);
@@ -856,7 +857,7 @@ export async function handleJobCardIdExcelFile(file: File | undefined): Promise<
     setPortalState("records", nextRecords);
     refreshLearnedVillagePrefixes();
     saveStateToLocal();
-    await pushRecordsBatchToFirebase(changedRecords);
+    await pushRecordsBatchToFirebase(changedRecords, "merge");
     showToast(`✅ ${changedRecords.length} लाभुकों की Priority / जॉब कार्ड सफलतापूर्वक अपडेट हो गई!`);
   } catch (err) {
     console.error("Job Card / Priority ID import failed:", err);

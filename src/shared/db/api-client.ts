@@ -8,7 +8,9 @@ export const API_BASE_URL = "https://pmayg-api.baiju-verma.workers.dev";
 
 export const API_CONFIG_STORAGE_KEY = "ia_survey_api_config_v1";
 export const PORTAL_ROOT = "khizarsarai-pmayg-d1";
-export const D1_UPLOAD_CHUNK_SIZE = 100;
+export const D1_UPLOAD_CHUNK_SIZE = 50;
+
+export type BulkUpsertMode = "merge" | "replace";
 
 const REQUEST_TIMEOUT_MS = 12000;
 const BULK_TIMEOUT_MS = 25000;
@@ -168,7 +170,9 @@ export async function bulkUpsertBeneficiariesToApi(
   baseUrl: string,
   records: BeneficiaryRecord[],
   onProgress?: (done: number, total: number) => void,
+  options: { mode?: BulkUpsertMode } = {},
 ): Promise<BulkUpsertResponse> {
+  const mode: BulkUpsertMode = options.mode ?? "merge";
   const total = records.length;
   let totalUpserted = 0;
   let totalSkipped = 0;
@@ -179,7 +183,7 @@ export async function bulkUpsertBeneficiariesToApi(
       buildUrl(baseUrl, "/api/beneficiaries/bulk"),
       {
         method: "POST",
-        body: JSON.stringify({ records: chunk }),
+        body: JSON.stringify({ records: chunk, mode }),
       },
       BULK_TIMEOUT_MS,
     );

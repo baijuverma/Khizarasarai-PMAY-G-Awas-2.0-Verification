@@ -336,13 +336,49 @@ export function extractFirstField(
 
 export function normalizeStatusValue(raw: unknown): VerificationStatus {
   const s = normKey(raw);
-  if (!s || s === "PENDING" || s === "लंबित" || s === "P") return "pending";
-  if (s === "ELIGIBLE" || s === "योग्य" || s === "पात्र" || s === "E" || s === "YES")
-    return "eligible";
-  if (s === "INELIGIBLE" || s === "अयोग्य" || s === "अपात्र" || s === "I" || s === "NO")
+  if (!s || s === "PENDING" || s === "लंबित" || s === "P" || s === "HOLD" || s === "रोका गया") {
+    return "pending";
+  }
+  // Check INELIGIBLE before ELIGIBLE because "INELIGIBLE"/"अयोग्य"/"अपात्र" contain "ELIGIBLE"/"योग्य"/"पात्र"
+  if (
+    s === "INELIGIBLE" ||
+    s === "I" ||
+    s === "NO" ||
+    s === "AYOGYA" ||
+    s === "APATRA" ||
+    s.includes("INELIGIB") ||
+    s.includes("NOT ELIGIB") ||
+    s.includes("REJECT") ||
+    s.includes("अयोग्य") ||
+    s.includes("अपात्र") ||
+    s.includes("अस्वीकृत")
+  ) {
     return "ineligible";
-  if (s.includes("MIGRAT") || s.includes("पलायन") || s === "M" || s === "TEMPORARY MIGRATION")
+  }
+  if (
+    s.includes("MIGRAT") ||
+    s.includes("पलायन") ||
+    s === "M" ||
+    s === "TEMP MIGRATED" ||
+    s === "TEMPORARY MIGRATION"
+  ) {
     return "migrated";
+  }
+  if (
+    s === "ELIGIBLE" ||
+    s === "E" ||
+    s === "YES" ||
+    s === "YOGYA" ||
+    s === "PATRA" ||
+    s === "OK" ||
+    s.includes("ELIGIB") ||
+    s.includes("APPROV") ||
+    s.includes("योग्य") ||
+    s.includes("पात्र") ||
+    s.includes("स्वीकृत")
+  ) {
+    return "eligible";
+  }
   return "pending";
 }
 
@@ -669,9 +705,37 @@ export function getSahayakForPanchayat(
   );
 }
 
+function toBoolFlag(val: unknown): boolean {
+  if (typeof val === "boolean") return val;
+  if (typeof val === "number") return val !== 0;
+  if (typeof val === "string") {
+    const s = val.trim().toLowerCase();
+    return (
+      s === "true" ||
+      s === "1" ||
+      s === "yes" ||
+      s === "y" ||
+      s === "हाँ" ||
+      s === "हां" ||
+      s === "ha" ||
+      s === "haan" ||
+      s === "checked" ||
+      s === "on"
+    );
+  }
+  return false;
+}
+
+function isHoldStatusText(raw: unknown): boolean {
+  const s = normKey(raw);
+  return s === "HOLD" || s === "ON HOLD" || s === "रोका गया" || s.includes("HOLD /");
+}
+
 export function isAlreadySanctioned(rec: Record<string, unknown>): boolean {
   if (!rec || typeof rec !== "object") return false;
-  if (rec.districtSanctioned || rec.District_Sanctioned) return true;
+  if (toBoolFlag(rec.districtSanctioned ?? rec.District_Sanctioned ?? rec.district_sanctioned)) {
+    return true;
+  }
   const text = [
     rec.Eligible_For_Sanction,
     rec.eligSanctionNote,
@@ -859,10 +923,24 @@ export function normalizeRecord(
     readField(["Category", "category", "cat", "caste", "koti", "कोटि", "जाति"]),
   );
   const mobile = readField(["Mobile_No", "mobile", "mob", "phone", "mobileNo", "मोबाइल"]);
-  const status = normalizeStatusValue(
-    readField(["Verification_Status", "status", "st", "verificationStatus", "स्थिति"]),
+  const rawStatusText = readField([
+    "Verification_Status",
+    "status",
+    "st",
+    "verificationStatus",
+    "verification_status",
+    "स्थिति",
+  ]);
+  const status = normalizeStatusValue(rawStatusText);
+  const rejectionReason = cleanRemarksText(
+    readField([
+      "Rejection_Reason",
+      "rejectionReason",
+      "rejection_reason",
+      "ineligibleReason",
+      "अयोग्यता का कारण",
+    ]),
   );
-  const rejectionReason = cleanRemarksText(readField(["Rejection_Reason", "rejectionReason"]));
   const rawRemarks = cleanRemarksText(
     readField([
       "Remarks",
@@ -938,20 +1016,26 @@ export function normalizeRecord(
       "खाता खेसरा",
       "खाता/खेसरा",
     ]),
-    detailsFilled: Boolean(raw.Details_Filled || raw.detailsFilled),
-    dataFilledBy: readField(["Data_Filled_By", "dataFilledBy"]),
-    dataFilledAt: readField(["Data_Filled_At", "dataFilledAt"]),
-    sanctionExported: Boolean(raw.Sanction_Exported || raw.sanctionExported),
-    rejectionExported: Boolean(raw.Rejection_Exported || raw.rejectionExported),
-    sentToDrda: Boolean(raw.Sent_To_DRDA || raw.sentToDrda),
-    drdaSentDate: readField(["DRDA_Sent_Date", "drdaSentDate"]),
-    drdaSentBy: readField(["DRDA_Sent_By", "drdaSentBy"]),
-    holdFromDrda: Boolean(raw.Hold_From_DRDA || raw.holdFromDrda),
-    holdReason: cleanRemarksText(readField(["Hold_Reason", "holdReason"])),
-    holdDate: readField(["Hold_Date", "holdDate"]),
-    districtSanctioned: Boolean(
-      raw.District_Sanctioned || raw.districtSanctioned || isAlreadySanctioned(raw),
+    detailsFilled: toBoolFlag(raw.Details_Filled ?? raw.detailsFilled ?? raw.details_filled),
+    dataFilledBy: readField(["Data_Filled_By", "dataFilledBy", "data_filled_by"]),
+    dataFilledAt: readField(["Data_Filled_At", "dataFilledAt", "data_filled_at"]),
+    sanctionExported: toBoolFlag(
+      raw.Sanction_Exported ?? raw.sanctionExported ?? raw.sanction_exported,
     ),
+    rejectionExported: toBoolFlag(
+      raw.Rejection_Exported ?? raw.rejectionExported ?? raw.rejection_exported,
+    ),
+    sentToDrda: toBoolFlag(raw.Sent_To_DRDA ?? raw.sentToDrda ?? raw.sent_to_drda),
+    drdaSentDate: readField(["DRDA_Sent_Date", "drdaSentDate", "drda_sent_date"]),
+    drdaSentBy: readField(["DRDA_Sent_By", "drdaSentBy", "drda_sent_by"]),
+    holdFromDrda:
+      toBoolFlag(raw.Hold_From_DRDA ?? raw.holdFromDrda ?? raw.hold_from_drda) ||
+      isHoldStatusText(rawStatusText),
+    holdReason: cleanRemarksText(readField(["Hold_Reason", "holdReason", "hold_reason"])),
+    holdDate: readField(["Hold_Date", "holdDate", "hold_date"]),
+    districtSanctioned:
+      toBoolFlag(raw.District_Sanctioned ?? raw.districtSanctioned ?? raw.district_sanctioned) ||
+      isAlreadySanctioned(raw),
     eligSanctionNote: readField([
       "Eligible_For_Sanction",
       "eligSanctionNote",
@@ -1228,8 +1312,14 @@ export function mergeRecordsPreservingUpdates(
       merged.verifiedDate = incoming.verifiedDate || merged.verifiedDate;
       merged.updatedBy = incoming.updatedBy || merged.updatedBy;
       merged.updatedTime = incoming.updatedTime || merged.updatedTime;
-    } else if (incoming.remarks && !merged.remarks) {
-      merged.remarks = incoming.remarks;
+    } else {
+      if (incoming.remarks && !merged.remarks) merged.remarks = incoming.remarks;
+      if (incoming.rejectionReason && !merged.rejectionReason) {
+        merged.rejectionReason = incoming.rejectionReason;
+      }
+      if (incoming.verifiedDate && !merged.verifiedDate) {
+        merged.verifiedDate = incoming.verifiedDate;
+      }
     }
     if (incoming.priorityOrder) merged.priorityOrder = incoming.priorityOrder;
     if (incoming.aadhaarNo) merged.aadhaarNo = incoming.aadhaarNo;
@@ -1245,18 +1335,27 @@ export function mergeRecordsPreservingUpdates(
     if (incoming.rejectionExported) merged.rejectionExported = true;
     if (incoming.sentToDrda) {
       merged.sentToDrda = true;
+      merged.holdFromDrda = false;
       merged.drdaSentDate = incoming.drdaSentDate || merged.drdaSentDate;
       merged.drdaSentBy = incoming.drdaSentBy || merged.drdaSentBy;
     }
-    if (incoming.holdFromDrda && !merged.sentToDrda) {
+    if (incoming.holdFromDrda && !merged.sentToDrda && !merged.districtSanctioned) {
       merged.holdFromDrda = true;
       merged.holdReason = incoming.holdReason || merged.holdReason;
       merged.holdDate = incoming.holdDate || merged.holdDate;
     }
     if (incoming.districtSanctioned) {
       merged.districtSanctioned = true;
+      merged.sentToDrda = true;
       merged.holdFromDrda = false;
+      merged.drdaSentDate = incoming.drdaSentDate || merged.drdaSentDate;
+      merged.drdaSentBy = incoming.drdaSentBy || merged.drdaSentBy;
     }
+    if (Number(incoming.editCount || 0) > Number(merged.editCount || 0)) {
+      merged.editCount = Number(incoming.editCount);
+    }
+    if (incoming.updatedBy && !merged.updatedBy) merged.updatedBy = incoming.updatedBy;
+    if (incoming.updatedTime && !merged.updatedTime) merged.updatedTime = incoming.updatedTime;
     if (incoming.eligSanctionNote) merged.eligSanctionNote = incoming.eligSanctionNote;
     if (incoming.geoTagged) merged.geoTagged = incoming.geoTagged;
     if (incoming.jcMappedVerified) merged.jcMappedVerified = incoming.jcMappedVerified;

@@ -60,7 +60,7 @@ const BENEFICIARY_SELECT_COLUMNS = [
   "updated_at",
 ].join(", ");
 
-const UPSERT_BENEFICIARY_SQL = `
+const UPSERT_BENEFICIARY_REPLACE_SQL = `
 INSERT INTO beneficiaries (
   id, orig_panchayat, reg_no, name, father, panchayat, village, category,
   job_card, mobile, status, rejection_reason, remarks, verified_date,
@@ -132,6 +132,91 @@ ON CONFLICT(id) DO UPDATE SET
   green_red_status = excluded.green_red_status,
   edit_count = excluded.edit_count,
   activity_log = excluded.activity_log,
+  updated_at = excluded.updated_at
+`;
+
+// Non-destructive upsert used by default on POST /api/beneficiaries/bulk so Excel/partial
+// uploads NEVER wipe existing status, DRDA, sanction, Hold, rejection, Aadhaar, job card,
+// chauhaddi, remarks, or verified date columns with blank/pending/0 values.
+const UPSERT_BENEFICIARY_MERGE_SQL = `
+INSERT INTO beneficiaries (
+  id, orig_panchayat, reg_no, name, father, panchayat, village, category,
+  job_card, mobile, status, rejection_reason, remarks, verified_date,
+  updated_by, updated_time, sahayak_name, priority_order, aadhaar_no,
+  chauhaddi_north, chauhaddi_south, chauhaddi_east, chauhaddi_west,
+  khata_khesra, details_filled, data_filled_by, data_filled_at,
+  sanction_exported, rejection_exported, sent_to_drda, drda_sent_date,
+  drda_sent_by, hold_from_drda, hold_reason, hold_date, district_sanctioned,
+  elig_sanction_note, geo_tagged, jc_mapped_verified, aadhaar_seeding,
+  aadhaar_vbgramg, aadhaar_not_dup1, aadhaar_not_dup2, ekyc_done,
+  ai_validation, green_red_status, edit_count, activity_log, updated_at
+) VALUES (
+  ?, ?, ?, ?, ?, ?, ?, ?,
+  ?, ?, ?, ?, ?, ?,
+  ?, ?, ?, ?, ?,
+  ?, ?, ?, ?,
+  ?, ?, ?, ?,
+  ?, ?, ?, ?,
+  ?, ?, ?, ?, ?,
+  ?, ?, ?, ?,
+  ?, ?, ?, ?,
+  ?, ?, ?, ?, ?
+)
+ON CONFLICT(id) DO UPDATE SET
+  orig_panchayat = CASE WHEN excluded.orig_panchayat != '' THEN excluded.orig_panchayat ELSE beneficiaries.orig_panchayat END,
+  reg_no = CASE WHEN excluded.reg_no != '' THEN excluded.reg_no ELSE beneficiaries.reg_no END,
+  name = CASE WHEN excluded.name != '' THEN excluded.name ELSE beneficiaries.name END,
+  father = CASE WHEN excluded.father != '' THEN excluded.father ELSE beneficiaries.father END,
+  panchayat = CASE WHEN excluded.panchayat != '' AND excluded.panchayat != 'OTHER' THEN excluded.panchayat ELSE beneficiaries.panchayat END,
+  village = CASE WHEN excluded.village != '' THEN excluded.village ELSE beneficiaries.village END,
+  category = CASE WHEN excluded.category != '' THEN excluded.category ELSE beneficiaries.category END,
+  job_card = CASE WHEN excluded.job_card != '' THEN excluded.job_card ELSE beneficiaries.job_card END,
+  mobile = CASE WHEN excluded.mobile != '' THEN excluded.mobile ELSE beneficiaries.mobile END,
+  status = CASE
+    WHEN excluded.status != 'pending' THEN excluded.status
+    WHEN excluded.district_sanctioned = 1 AND beneficiaries.status = 'pending' THEN 'eligible'
+    ELSE beneficiaries.status
+  END,
+  rejection_reason = CASE WHEN excluded.rejection_reason != '' THEN excluded.rejection_reason ELSE beneficiaries.rejection_reason END,
+  remarks = CASE WHEN excluded.remarks != '' THEN excluded.remarks ELSE beneficiaries.remarks END,
+  verified_date = CASE WHEN excluded.verified_date != '' THEN excluded.verified_date ELSE beneficiaries.verified_date END,
+  updated_by = CASE WHEN excluded.updated_by != '' THEN excluded.updated_by ELSE beneficiaries.updated_by END,
+  updated_time = CASE WHEN excluded.updated_time != '' THEN excluded.updated_time ELSE beneficiaries.updated_time END,
+  sahayak_name = CASE WHEN excluded.sahayak_name != '' THEN excluded.sahayak_name ELSE beneficiaries.sahayak_name END,
+  priority_order = CASE WHEN excluded.priority_order != '' THEN excluded.priority_order ELSE beneficiaries.priority_order END,
+  aadhaar_no = CASE WHEN excluded.aadhaar_no != '' THEN excluded.aadhaar_no ELSE beneficiaries.aadhaar_no END,
+  chauhaddi_north = CASE WHEN excluded.chauhaddi_north != '' THEN excluded.chauhaddi_north ELSE beneficiaries.chauhaddi_north END,
+  chauhaddi_south = CASE WHEN excluded.chauhaddi_south != '' THEN excluded.chauhaddi_south ELSE beneficiaries.chauhaddi_south END,
+  chauhaddi_east = CASE WHEN excluded.chauhaddi_east != '' THEN excluded.chauhaddi_east ELSE beneficiaries.chauhaddi_east END,
+  chauhaddi_west = CASE WHEN excluded.chauhaddi_west != '' THEN excluded.chauhaddi_west ELSE beneficiaries.chauhaddi_west END,
+  khata_khesra = CASE WHEN excluded.khata_khesra != '' THEN excluded.khata_khesra ELSE beneficiaries.khata_khesra END,
+  details_filled = MAX(beneficiaries.details_filled, excluded.details_filled),
+  data_filled_by = CASE WHEN excluded.data_filled_by != '' THEN excluded.data_filled_by ELSE beneficiaries.data_filled_by END,
+  data_filled_at = CASE WHEN excluded.data_filled_at != '' THEN excluded.data_filled_at ELSE beneficiaries.data_filled_at END,
+  sanction_exported = MAX(beneficiaries.sanction_exported, excluded.sanction_exported),
+  rejection_exported = MAX(beneficiaries.rejection_exported, excluded.rejection_exported),
+  sent_to_drda = MAX(beneficiaries.sent_to_drda, excluded.sent_to_drda, excluded.district_sanctioned),
+  drda_sent_date = CASE WHEN excluded.drda_sent_date != '' THEN excluded.drda_sent_date ELSE beneficiaries.drda_sent_date END,
+  drda_sent_by = CASE WHEN excluded.drda_sent_by != '' THEN excluded.drda_sent_by ELSE beneficiaries.drda_sent_by END,
+  hold_from_drda = CASE
+    WHEN MAX(beneficiaries.district_sanctioned, excluded.district_sanctioned, beneficiaries.sent_to_drda, excluded.sent_to_drda) = 1 THEN 0
+    ELSE MAX(beneficiaries.hold_from_drda, excluded.hold_from_drda)
+  END,
+  hold_reason = CASE WHEN excluded.hold_reason != '' THEN excluded.hold_reason ELSE beneficiaries.hold_reason END,
+  hold_date = CASE WHEN excluded.hold_date != '' THEN excluded.hold_date ELSE beneficiaries.hold_date END,
+  district_sanctioned = MAX(beneficiaries.district_sanctioned, excluded.district_sanctioned),
+  elig_sanction_note = CASE WHEN excluded.elig_sanction_note != '' THEN excluded.elig_sanction_note ELSE beneficiaries.elig_sanction_note END,
+  geo_tagged = CASE WHEN excluded.geo_tagged != '' THEN excluded.geo_tagged ELSE beneficiaries.geo_tagged END,
+  jc_mapped_verified = CASE WHEN excluded.jc_mapped_verified != '' THEN excluded.jc_mapped_verified ELSE beneficiaries.jc_mapped_verified END,
+  aadhaar_seeding = CASE WHEN excluded.aadhaar_seeding != '' THEN excluded.aadhaar_seeding ELSE beneficiaries.aadhaar_seeding END,
+  aadhaar_vbgramg = CASE WHEN excluded.aadhaar_vbgramg != '' THEN excluded.aadhaar_vbgramg ELSE beneficiaries.aadhaar_vbgramg END,
+  aadhaar_not_dup1 = CASE WHEN excluded.aadhaar_not_dup1 != '' THEN excluded.aadhaar_not_dup1 ELSE beneficiaries.aadhaar_not_dup1 END,
+  aadhaar_not_dup2 = CASE WHEN excluded.aadhaar_not_dup2 != '' THEN excluded.aadhaar_not_dup2 ELSE beneficiaries.aadhaar_not_dup2 END,
+  ekyc_done = CASE WHEN excluded.ekyc_done != '' THEN excluded.ekyc_done ELSE beneficiaries.ekyc_done END,
+  ai_validation = CASE WHEN excluded.ai_validation != '' THEN excluded.ai_validation ELSE beneficiaries.ai_validation END,
+  green_red_status = CASE WHEN excluded.green_red_status != '' THEN excluded.green_red_status ELSE beneficiaries.green_red_status END,
+  edit_count = MAX(beneficiaries.edit_count, excluded.edit_count),
+  activity_log = CASE WHEN excluded.activity_log != '[]' THEN excluded.activity_log ELSE beneficiaries.activity_log END,
   updated_at = excluded.updated_at
 `;
 
@@ -352,7 +437,18 @@ function asBoolInt(val) {
   if (typeof val === "boolean") return val ? 1 : 0;
   if (typeof val === "number") return val !== 0 ? 1 : 0;
   const s = asText(val).toLowerCase();
-  return s === "1" || s === "true" || s === "yes" ? 1 : 0;
+  return s === "1" ||
+    s === "true" ||
+    s === "yes" ||
+    s === "y" ||
+    s === "हाँ" ||
+    s === "हां" ||
+    s === "ha" ||
+    s === "haan" ||
+    s === "checked" ||
+    s === "on"
+    ? 1
+    : 0;
 }
 
 function asInt(val) {
@@ -360,17 +456,55 @@ function asInt(val) {
   return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : 0;
 }
 
+function isHoldStatusText(raw) {
+  const s = asText(raw).replace(/\s+/g, " ").toUpperCase();
+  return s === "HOLD" || s === "ON HOLD" || s === "रोका गया" || s.includes("HOLD /");
+}
+
 function normalizeStatus(raw) {
-  const s = asText(raw).toUpperCase();
-  if (!s || s === "PENDING" || s === "लंबित" || s === "P") return "pending";
-  if (s === "ELIGIBLE" || s === "योग्य" || s === "पात्र" || s === "E" || s === "YES") {
-    return "eligible";
+  const s = asText(raw).replace(/\s+/g, " ").toUpperCase();
+  if (!s || s === "PENDING" || s === "लंबित" || s === "P" || s === "HOLD" || s === "रोका गया") {
+    return "pending";
   }
-  if (s === "INELIGIBLE" || s === "अयोग्य" || s === "अपात्र" || s === "I" || s === "NO") {
+  // Check INELIGIBLE before ELIGIBLE because "INELIGIBLE"/"अयोग्य"/"अपात्र" contain "ELIGIBLE"/"योग्य"/"पात्र"
+  if (
+    s === "INELIGIBLE" ||
+    s === "I" ||
+    s === "NO" ||
+    s === "AYOGYA" ||
+    s === "APATRA" ||
+    s.includes("INELIGIB") ||
+    s.includes("NOT ELIGIB") ||
+    s.includes("REJECT") ||
+    s.includes("अयोग्य") ||
+    s.includes("अपात्र") ||
+    s.includes("अस्वीकृत")
+  ) {
     return "ineligible";
   }
-  if (s.includes("MIGRAT") || s.includes("पलायन") || s === "M" || s === "TEMPMIGRATED") {
+  if (
+    s.includes("MIGRAT") ||
+    s.includes("पलायन") ||
+    s === "M" ||
+    s === "TEMP MIGRATED" ||
+    s === "TEMPORARY MIGRATION"
+  ) {
     return "migrated";
+  }
+  if (
+    s === "ELIGIBLE" ||
+    s === "E" ||
+    s === "YES" ||
+    s === "YOGYA" ||
+    s === "PATRA" ||
+    s === "OK" ||
+    s.includes("ELIGIB") ||
+    s.includes("APPROV") ||
+    s.includes("योग्य") ||
+    s.includes("पात्र") ||
+    s.includes("स्वीकृत")
+  ) {
+    return "eligible";
   }
   return "pending";
 }
@@ -379,35 +513,114 @@ function normalizePanchayat(raw) {
   return asText(raw).toUpperCase();
 }
 
-function normalizeActivityLog(raw) {
-  let list = [];
-  if (Array.isArray(raw)) {
-    list = raw;
-  } else if (typeof raw === "string" && raw.trim()) {
+function parseActivityList(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === "string" && raw.trim()) {
     try {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) list = parsed;
+      if (Array.isArray(parsed)) return parsed;
+      if (parsed && typeof parsed === "object") return Object.values(parsed);
     } catch {
-      list = [];
+      return [];
     }
   }
+  if (raw && typeof raw === "object") {
+    return Object.values(raw);
+  }
+  return [];
+}
+
+function normalizeActivityLog(raw) {
+  const list = parseActivityList(raw);
   const clean = list
     .filter((entry) => entry && typeof entry === "object")
     .map((entry) => ({
       by: asText(entry.by),
       at: asText(entry.at),
       action: asText(entry.action),
-    }));
+    }))
+    .filter((entry) => entry.by || entry.at || entry.action);
   return JSON.stringify(clean.length > 50 ? clean.slice(-50) : clean);
 }
 
-function pickField(raw, keys) {
+function mergeActivityLogJson(existingJson, incomingJson) {
+  const a = parseActivityList(existingJson);
+  const b = parseActivityList(incomingJson);
+  if (a.length === 0) return incomingJson;
+  if (b.length === 0) return existingJson;
+  const seen = new Set();
+  const merged = [];
+  for (const entry of [...a, ...b]) {
+    if (!entry || typeof entry !== "object") continue;
+    const item = {
+      by: asText(entry.by),
+      at: asText(entry.at),
+      action: asText(entry.action),
+    };
+    if (!item.by && !item.at && !item.action) continue;
+    const key = `${item.at}|${item.by}|${item.action}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      merged.push(item);
+    }
+  }
+  return JSON.stringify(merged.length > 50 ? merged.slice(-50) : merged);
+}
+
+function buildLowerFieldMap(raw) {
+  const lower = Object.create(null);
+  for (const key of Object.keys(raw)) {
+    lower[key.toLowerCase().replace(/[\s_.\-/()]+/g, "")] = raw[key];
+  }
+  return lower;
+}
+
+function pickField(raw, keys, lowerMap) {
   for (const k of keys) {
-    if (raw[k] !== undefined && raw[k] !== null && raw[k] !== "") {
-      return raw[k];
+    const val = raw[k];
+    if (val !== undefined && val !== null && val !== "") {
+      return val;
+    }
+  }
+  const map = lowerMap || buildLowerFieldMap(raw);
+  for (const k of keys) {
+    const normK = k.toLowerCase().replace(/[\s_.\-/()]+/g, "");
+    const val = map[normK];
+    if (val !== undefined && val !== null && val !== "") {
+      return val;
     }
   }
   return "";
+}
+
+function pickBoolInt(raw, keys, lowerMap) {
+  const map = lowerMap || buildLowerFieldMap(raw);
+  for (const k of keys) {
+    if (raw[k] !== undefined && raw[k] !== null && raw[k] !== "") {
+      if (asBoolInt(raw[k]) === 1) return 1;
+    }
+    const normK = k.toLowerCase().replace(/[\s_.\-/()]+/g, "");
+    if (map[normK] !== undefined && map[normK] !== null && map[normK] !== "") {
+      if (asBoolInt(map[normK]) === 1) return 1;
+    }
+  }
+  return 0;
+}
+
+function isAlreadySanctionedRaw(raw, lowerMap) {
+  const text = [
+    pickField(raw, ["Eligible_For_Sanction", "eligSanctionNote", "elig_sanction_note"], lowerMap),
+    pickField(raw, ["Sanction_Status", "sanctionStatus"], lowerMap),
+    pickField(raw, ["Sanctioned", "Order_No"], lowerMap),
+    pickField(raw, ["Remarks", "remarks"], lowerMap),
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    /already\s*sanctioned|sanction\s*order|order\s*generated|sanctioned\s*by|जिला\s*स्वीकृत|स्वीकृत\s*हो\s*चुका/i.test(
+      text,
+    ) && !/not\s*sanctioned|pending|unapproved|अस्वीकृत|लंबित/i.test(text)
+  );
 }
 
 function rowToBeneficiary(row) {
@@ -475,69 +688,445 @@ function rowToBeneficiary(row) {
   };
 }
 
-function normalizeRecordToBindValues(raw, nowIso) {
-  if (!raw || typeof raw !== "object") return null;
-  const regNo = asText(pickField(raw, ["regNo", "reg_no", "Registration_ID", "registrationNo"]));
-  const id = asText(pickField(raw, ["id", "_fbKey"])) || regNo || uuidv7();
+function normalizeRecordToBindValues(raw, nowIso, resolvedIdOverride = "") {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const lowerMap = buildLowerFieldMap(raw);
+  const regNo = asText(
+    pickField(
+      raw,
+      [
+        "Registration_ID",
+        "regNo",
+        "reg_no",
+        "registrationNo",
+        "registration_no",
+        "registrationId",
+        "bhId",
+        "bh_id",
+        "awaasId",
+        "awaasplusId",
+        "beneficiaryId",
+        "reg",
+        "पंजीकरण संख्या",
+        "पंजीकरण सं.",
+      ],
+      lowerMap,
+    ),
+  );
+  const rawId = asText(pickField(raw, ["id", "_fbKey"], lowerMap));
+  const id = asText(resolvedIdOverride) || rawId || regNo || uuidv7();
   if (!id) return null;
 
   const origPanchayat = asText(
-    pickField(raw, ["_origPanchayat", "orig_panchayat", "panchayat", "Panchayat"]),
+    pickField(
+      raw,
+      ["_origPanchayat", "orig_panchayat", "panchayat", "Panchayat", "gp", "gramPanchayat"],
+      lowerMap,
+    ),
   );
-  const panchayat = normalizePanchayat(pickField(raw, ["panchayat", "Panchayat", "gp"]));
-  const status = normalizeStatus(pickField(raw, ["status", "Verification_Status"]));
+  const panchayat = normalizePanchayat(
+    pickField(
+      raw,
+      ["panchayat", "Panchayat", "gp", "gramPanchayat", "gram_panchayat", "panchayatName", "पंचायत"],
+      lowerMap,
+    ),
+  );
+  const rawStatusVal = pickField(
+    raw,
+    ["Verification_Status", "status", "verificationStatus", "verification_status", "st", "स्थिति"],
+    lowerMap,
+  );
+  const status = normalizeStatus(rawStatusVal);
+  const holdFlag =
+    pickBoolInt(raw, ["Hold_From_DRDA", "holdFromDrda", "hold_from_drda"], lowerMap) ||
+    (isHoldStatusText(rawStatusVal) ? 1 : 0);
+  const districtSanctionedFlag =
+    pickBoolInt(
+      raw,
+      ["District_Sanctioned", "districtSanctioned", "district_sanctioned"],
+      lowerMap,
+    ) || (isAlreadySanctionedRaw(raw, lowerMap) ? 1 : 0);
+  const sentToDrdaFlag = pickBoolInt(raw, ["Sent_To_DRDA", "sentToDrda", "sent_to_drda"], lowerMap);
 
   return [
     id,
     origPanchayat,
     regNo || id,
-    asText(pickField(raw, ["name", "Beneficiary_Name"])),
-    asText(pickField(raw, ["father", "Father_Husband_Name"])),
+    asText(
+      pickField(
+        raw,
+        [
+          "Beneficiary_Name",
+          "name",
+          "beneficiaryName",
+          "beneficiary_name",
+          "applicantName",
+          "labhukName",
+          "headName",
+          "ben",
+          "लाभुक का नाम",
+          "नाम",
+        ],
+        lowerMap,
+      ),
+    ),
+    asText(
+      pickField(
+        raw,
+        [
+          "Father_Husband_Name",
+          "father",
+          "fatherName",
+          "father_name",
+          "husbandName",
+          "fatherHusband",
+          "father_husband",
+          "fh",
+          "पिता/पति का नाम",
+          "पिता का नाम",
+        ],
+        lowerMap,
+      ),
+    ),
     panchayat,
-    asText(pickField(raw, ["village", "Village_Ward"])),
-    asText(pickField(raw, ["category", "Category"])),
-    asText(pickField(raw, ["jobCard", "job_card", "Job_Card_No"])).toUpperCase(),
-    asText(pickField(raw, ["mobile", "Mobile_No"])),
+    asText(
+      pickField(
+        raw,
+        [
+          "Village_Ward",
+          "village",
+          "villageName",
+          "village_name",
+          "gram",
+          "ward",
+          "tola",
+          "vil",
+          "ग्राम / वार्ड",
+          "ग्राम",
+          "गाँव",
+        ],
+        lowerMap,
+      ),
+    ),
+    asText(
+      pickField(raw, ["Category", "category", "cat", "caste", "koti", "कोटि", "जाति"], lowerMap),
+    ),
+    asText(
+      pickField(
+        raw,
+        [
+          "Job_Card_No",
+          "jobCard",
+          "job_card",
+          "jobcard",
+          "jobCardNo",
+          "job_card_no",
+          "mgnregaJobCard",
+          "jc",
+          "जॉब कार्ड नंबर",
+          "जॉब कार्ड",
+        ],
+        lowerMap,
+      ),
+    ).toUpperCase(),
+    asText(
+      pickField(
+        raw,
+        ["Mobile_No", "mobile", "mobile_no", "mobileNo", "phone", "mob", "मोबाइल"],
+        lowerMap,
+      ),
+    ),
     status,
-    asText(pickField(raw, ["rejectionReason", "rejection_reason", "Rejection_Reason"])),
-    asText(pickField(raw, ["remarks", "Remarks"])),
-    asText(pickField(raw, ["verifiedDate", "verified_date", "Inspection_Date"])),
-    asText(pickField(raw, ["updatedBy", "updated_by", "Updated_By"])),
-    asText(pickField(raw, ["updatedTime", "updated_time", "Last_Updated"])),
-    asText(pickField(raw, ["sahayakName", "sahayak_name", "Sahayak_Name"])),
-    asText(pickField(raw, ["priorityOrder", "priority_order", "Priority_Order"])),
-    asText(pickField(raw, ["aadhaarNo", "aadhaar_no", "Aadhaar_No"])),
-    asText(pickField(raw, ["chauhaddiNorth", "chauhaddi_north", "Chauhaddi_North"])),
-    asText(pickField(raw, ["chauhaddiSouth", "chauhaddi_south", "Chauhaddi_South"])),
-    asText(pickField(raw, ["chauhaddiEast", "chauhaddi_east", "Chauhaddi_East"])),
-    asText(pickField(raw, ["chauhaddiWest", "chauhaddi_west", "Chauhaddi_West"])),
-    asText(pickField(raw, ["khataKhesra", "khata_khesra", "Khata_Khesra"])),
-    asBoolInt(pickField(raw, ["detailsFilled", "details_filled", "Details_Filled"])),
-    asText(pickField(raw, ["dataFilledBy", "data_filled_by", "Data_Filled_By"])),
-    asText(pickField(raw, ["dataFilledAt", "data_filled_at", "Data_Filled_At"])),
-    asBoolInt(pickField(raw, ["sanctionExported", "sanction_exported", "Sanction_Exported"])),
-    asBoolInt(pickField(raw, ["rejectionExported", "rejection_exported", "Rejection_Exported"])),
-    asBoolInt(pickField(raw, ["sentToDrda", "sent_to_drda", "Sent_To_DRDA"])),
-    asText(pickField(raw, ["drdaSentDate", "drda_sent_date", "DRDA_Sent_Date"])),
-    asText(pickField(raw, ["drdaSentBy", "drda_sent_by", "DRDA_Sent_By"])),
-    asBoolInt(pickField(raw, ["holdFromDrda", "hold_from_drda", "Hold_From_DRDA"])),
-    asText(pickField(raw, ["holdReason", "hold_reason", "Hold_Reason"])),
-    asText(pickField(raw, ["holdDate", "hold_date", "Hold_Date"])),
-    asBoolInt(pickField(raw, ["districtSanctioned", "district_sanctioned", "District_Sanctioned"])),
-    asText(pickField(raw, ["eligSanctionNote", "elig_sanction_note", "Eligible_For_Sanction"])),
-    asText(pickField(raw, ["geoTagged", "geo_tagged", "Geo_Tagged"])),
-    asText(pickField(raw, ["jcMappedVerified", "jc_mapped_verified", "JC_Mapped_Verified"])),
-    asText(pickField(raw, ["aadhaarSeeding", "aadhaar_seeding", "Aadhaar_Seeding"])),
-    asText(pickField(raw, ["aadhaarVbgramg", "aadhaar_vbgramg", "Aadhaar_VBGRAMG"])),
-    asText(pickField(raw, ["aadhaarNotDup1", "aadhaar_not_dup1", "Aadhaar_Not_Dup1"])),
-    asText(pickField(raw, ["aadhaarNotDup2", "aadhaar_not_dup2", "Aadhaar_Not_Dup2"])),
-    asText(pickField(raw, ["eKycDone", "ekyc_done", "eKYC_Done"])),
-    asText(pickField(raw, ["aiValidation", "ai_validation", "AI_Validation"])),
-    asText(pickField(raw, ["greenRedStatus", "green_red_status", "Green_Red_Status"])),
-    asInt(pickField(raw, ["editCount", "edit_count", "Edit_Count"])),
-    normalizeActivityLog(pickField(raw, ["activityLog", "activity_log", "Activity_Log"])),
+    asText(
+      pickField(
+        raw,
+        [
+          "Rejection_Reason",
+          "rejectionReason",
+          "rejection_reason",
+          "ineligibleReason",
+          "अयोग्यता का कारण",
+        ],
+        lowerMap,
+      ),
+    ),
+    asText(
+      pickField(
+        raw,
+        [
+          "Remarks",
+          "remarks",
+          "rem",
+          "reason",
+          "comment",
+          "tippani",
+          "note",
+          "कारण / टिप्पणी",
+          "टिप्पणी",
+        ],
+        lowerMap,
+      ),
+    ),
+    asText(
+      pickField(
+        raw,
+        [
+          "Inspection_Date",
+          "verifiedDate",
+          "verified_date",
+          "inspectionDate",
+          "inspection_date",
+          "vDate",
+          "checkDate",
+          "date",
+          "जांच तिथि",
+        ],
+        lowerMap,
+      ),
+    ),
+    asText(
+      pickField(raw, ["Updated_By", "updatedBy", "updated_by", "updBy", "verifiedBy"], lowerMap),
+    ),
+    asText(
+      pickField(
+        raw,
+        ["Last_Updated", "updatedTime", "updated_time", "lastUpdated", "last_updated", "updTime"],
+        lowerMap,
+      ),
+    ),
+    asText(pickField(raw, ["Sahayak_Name", "sahayakName", "sahayak_name"], lowerMap)),
+    asText(
+      pickField(
+        raw,
+        [
+          "Priority_Order",
+          "priorityOrder",
+          "priority_order",
+          "priority",
+          "rank",
+          "प्राथमिकता क्रम",
+          "प्राथमिकता",
+        ],
+        lowerMap,
+      ),
+    ),
+    asText(
+      pickField(
+        raw,
+        ["Aadhaar_No", "aadhaarNo", "aadhaar_no", "aadhaar", "aadhar", "uid", "आधार संख्या", "आधार"],
+        lowerMap,
+      ),
+    ),
+    asText(
+      pickField(
+        raw,
+        ["Chauhaddi_North", "chauhaddiNorth", "chauhaddi_north", "north", "उत्तर", "उ०"],
+        lowerMap,
+      ),
+    ),
+    asText(
+      pickField(
+        raw,
+        ["Chauhaddi_South", "chauhaddiSouth", "chauhaddi_south", "south", "दक्षिण", "द०"],
+        lowerMap,
+      ),
+    ),
+    asText(
+      pickField(
+        raw,
+        ["Chauhaddi_East", "chauhaddiEast", "chauhaddi_east", "east", "पूर्व", "पू०"],
+        lowerMap,
+      ),
+    ),
+    asText(
+      pickField(
+        raw,
+        ["Chauhaddi_West", "chauhaddiWest", "chauhaddi_west", "west", "पश्चिम", "प०"],
+        lowerMap,
+      ),
+    ),
+    asText(
+      pickField(
+        raw,
+        [
+          "Khata_Khesra",
+          "khataKhesra",
+          "khata_khesra",
+          "khata",
+          "khesra",
+          "खाता खेसरा",
+          "खाता/खेसरा",
+        ],
+        lowerMap,
+      ),
+    ),
+    pickBoolInt(raw, ["Details_Filled", "detailsFilled", "details_filled"], lowerMap),
+    asText(pickField(raw, ["Data_Filled_By", "dataFilledBy", "data_filled_by"], lowerMap)),
+    asText(pickField(raw, ["Data_Filled_At", "dataFilledAt", "data_filled_at"], lowerMap)),
+    pickBoolInt(raw, ["Sanction_Exported", "sanctionExported", "sanction_exported"], lowerMap),
+    pickBoolInt(raw, ["Rejection_Exported", "rejectionExported", "rejection_exported"], lowerMap),
+    sentToDrdaFlag,
+    asText(pickField(raw, ["DRDA_Sent_Date", "drdaSentDate", "drda_sent_date"], lowerMap)),
+    asText(pickField(raw, ["DRDA_Sent_By", "drdaSentBy", "drda_sent_by"], lowerMap)),
+    holdFlag,
+    asText(pickField(raw, ["Hold_Reason", "holdReason", "hold_reason"], lowerMap)),
+    asText(pickField(raw, ["Hold_Date", "holdDate", "hold_date"], lowerMap)),
+    districtSanctionedFlag,
+    asText(
+      pickField(
+        raw,
+        [
+          "Eligible_For_Sanction",
+          "eligSanctionNote",
+          "elig_sanction_note",
+          "Eligible for Sanction",
+        ],
+        lowerMap,
+      ),
+    ),
+    asText(pickField(raw, ["Geo_Tagged", "geoTagged", "geo_tagged", "Geo Tagged"], lowerMap)),
+    asText(
+      pickField(
+        raw,
+        [
+          "JC_Mapped_Verified",
+          "jcMappedVerified",
+          "jc_mapped_verified",
+          "Job Card No. Mapped & Verified",
+          "Job Card No Mapped & Verified",
+        ],
+        lowerMap,
+      ),
+    ),
+    asText(
+      pickField(
+        raw,
+        ["Aadhaar_Seeding", "aadhaarSeeding", "aadhaar_seeding", "Aadhaar Seeding"],
+        lowerMap,
+      ),
+    ),
+    asText(
+      pickField(
+        raw,
+        ["Aadhaar_VBGRAMG", "aadhaarVbgramg", "aadhaar_vbgramg", "Aadhaar Matched With VBGRAMG"],
+        lowerMap,
+      ),
+    ),
+    asText(
+      pickField(
+        raw,
+        [
+          "Aadhaar_Not_Dup1",
+          "aadhaarNotDup1",
+          "aadhaar_not_dup1",
+          "Aadhaar Not Duplicate With PMAYG",
+          "Aadhaar Not Duplicate With PMA",
+        ],
+        lowerMap,
+      ),
+    ),
+    asText(
+      pickField(
+        raw,
+        [
+          "Aadhaar_Not_Dup2",
+          "aadhaarNotDup2",
+          "aadhaar_not_dup2",
+          "Aadhaar Not Duplicate With PMAY",
+        ],
+        lowerMap,
+      ),
+    ),
+    asText(
+      pickField(raw, ["eKYC_Done", "eKycDone", "ekyc_done", "e-KYC Done", "eKYC Done"], lowerMap),
+    ),
+    asText(
+      pickField(raw, ["AI_Validation", "aiValidation", "ai_validation", "AI Validation"], lowerMap),
+    ),
+    asText(
+      pickField(
+        raw,
+        [
+          "Green_Red_Status",
+          "greenRedStatus",
+          "green_red_status",
+          "Current Status (Green/Red)",
+          "Current Status",
+        ],
+        lowerMap,
+      ),
+    ),
+    asInt(pickField(raw, ["Edit_Count", "editCount", "edit_count"], lowerMap)),
+    normalizeActivityLog(pickField(raw, ["Activity_Log", "activityLog", "activity_log"], lowerMap)),
     nowIso,
   ];
+}
+
+const BULK_CONTAINER_KEYS = ["recordsMap", "beneficiaries", "records", "data", "items"];
+const BULK_IGNORED_META_KEYS = new Set([
+  "meta",
+  "sahayaks",
+  "masterPanchayats",
+  "panchayatJobCardCodes",
+  "panchayatVbgramgUrls",
+  "villageJobCardCodes",
+  "villageJobCardPrefixes",
+  "learnedVillagePrefixes",
+  "jcDirectory",
+  "sharedBatches",
+  "activityLog",
+  "Activity_Log",
+]);
+
+function mapEntriesToList(obj) {
+  const out = [];
+  for (const [k, v] of Object.entries(obj)) {
+    if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+    const existingFbKey = typeof v._fbKey === "string" ? v._fbKey.trim() : "";
+    const hasExplicitId = v.id !== undefined && v.id !== null && String(v.id).trim() !== "";
+    const fbKey = existingFbKey || (!hasExplicitId && /^\d+$/.test(k) ? "" : k);
+    out.push(fbKey ? { ...v, _fbKey: fbKey } : v);
+  }
+  return out;
+}
+
+function extractRawRecordList(node, depth = 0) {
+  if (!node || typeof node !== "object") return null;
+  if (Array.isArray(node)) return node;
+
+  for (const key of BULK_CONTAINER_KEYS) {
+    const candidate = node[key];
+    if (!candidate || typeof candidate !== "object") continue;
+    if (Array.isArray(candidate)) return candidate;
+    const nested = extractRawRecordList(candidate, depth + 1);
+    if (nested && nested.length > 0) return nested;
+  }
+
+  // If this looks like a single record wrapper, ignore nested wrapper recursion when objects look like records
+  const entries = mapEntriesToList(node);
+  const looksLikeBeneficiaryMap = entries.some(
+    (item) =>
+      item.Registration_ID !== undefined ||
+      item.regNo !== undefined ||
+      item.reg_no !== undefined ||
+      item.Beneficiary_Name !== undefined ||
+      item.name !== undefined ||
+      item.Panchayat !== undefined ||
+      item.panchayat !== undefined,
+  );
+  if (looksLikeBeneficiaryMap) return entries;
+
+  if (depth < 4) {
+    let best = null;
+    for (const [k, child] of Object.entries(node)) {
+      if (BULK_IGNORED_META_KEYS.has(k) || !child || typeof child !== "object") continue;
+      const found = extractRawRecordList(child, depth + 1);
+      if (found && (!best || found.length > best.length)) best = found;
+    }
+    if (best) return best;
+  }
+
+  return null;
 }
 
 async function readJsonBody(request) {
@@ -626,47 +1215,146 @@ async function handleGetBeneficiaries(request, env, url) {
   });
 }
 
+async function lookupExistingRowsForChunk(env, items) {
+  const byId = new Map();
+  const byReg = new Map();
+
+  const idSet = new Set();
+  const regSet = new Set();
+  for (const item of items) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const lowerMap = buildLowerFieldMap(item);
+    const idVal = asText(pickField(item, ["id"], lowerMap));
+    const fbKey = asText(pickField(item, ["_fbKey"], lowerMap));
+    const regVal = asText(
+      pickField(
+        item,
+        ["Registration_ID", "regNo", "reg_no", "registrationNo", "registration_no", "bhId"],
+        lowerMap,
+      ),
+    );
+    if (idVal) idSet.add(idVal);
+    if (fbKey) idSet.add(fbKey);
+    if (regVal) regSet.add(regVal.toUpperCase());
+  }
+
+  const idList = Array.from(idSet);
+  for (let i = 0; i < idList.length; i += D1_BATCH_CHUNK) {
+    const sub = idList.slice(i, i + D1_BATCH_CHUNK);
+    const placeholders = sub.map(() => "?").join(", ");
+    const res = await env.DB.prepare(
+      `SELECT id, reg_no, activity_log FROM beneficiaries WHERE id IN (${placeholders}) LIMIT 100`,
+    )
+      .bind(...sub)
+      .all();
+    for (const row of res.results || []) {
+      byId.set(row.id, row);
+      if (row.reg_no) byReg.set(String(row.reg_no).trim().toUpperCase(), row);
+    }
+  }
+
+  const regList = Array.from(regSet).filter((r) => !byReg.has(r));
+  for (let i = 0; i < regList.length; i += D1_BATCH_CHUNK) {
+    const sub = regList.slice(i, i + D1_BATCH_CHUNK);
+    const placeholders = sub.map(() => "?").join(", ");
+    const res = await env.DB.prepare(
+      `SELECT id, reg_no, activity_log FROM beneficiaries WHERE UPPER(reg_no) IN (${placeholders}) LIMIT 100`,
+    )
+      .bind(...sub)
+      .all();
+    for (const row of res.results || []) {
+      byId.set(row.id, row);
+      if (row.reg_no) byReg.set(String(row.reg_no).trim().toUpperCase(), row);
+    }
+  }
+
+  return { byId, byReg };
+}
+
 async function handleBulkUpsert(request, env) {
   const parsed = await readJsonBody(request);
   if (parsed.error) return errorResponse(request, env, parsed.error, parsed.status);
 
   const body = parsed.data;
-  const rawList = Array.isArray(body)
-    ? body
-    : Array.isArray(body?.records)
-      ? body.records
-      : Array.isArray(body?.beneficiaries)
-        ? body.beneficiaries
-        : null;
+  const rawList = extractRawRecordList(body);
 
   if (!rawList) {
-    return errorResponse(request, env, "Expected array or { records: [...] } payload", 400);
+    return errorResponse(
+      request,
+      env,
+      "Expected array, { records: [...] }, { beneficiaries: {...} }, or Firebase RTDB export payload",
+      400,
+    );
   }
   if (rawList.length === 0) {
-    return jsonResponse(request, env, { ok: true, upserted: 0, skipped: 0 });
+    return jsonResponse(request, env, { ok: true, upserted: 0, skipped: 0, matched_existing: 0 });
   }
 
+  const mode =
+    !Array.isArray(body) && (body?.mode === "replace" || body?.overwrite === true)
+      ? "replace"
+      : "merge";
+  const sql = mode === "replace" ? UPSERT_BENEFICIARY_REPLACE_SQL : UPSERT_BENEFICIARY_MERGE_SQL;
   const nowIso = new Date().toISOString();
   const statements = [];
   let skipped = 0;
+  let matchedExisting = 0;
 
-  for (const item of rawList) {
-    const binds = normalizeRecordToBindValues(item, nowIso);
-    if (!binds) {
-      skipped++;
-      continue;
+  for (let i = 0; i < rawList.length; i += D1_BATCH_CHUNK) {
+    const rawChunk = rawList.slice(i, i + D1_BATCH_CHUNK);
+    const { byId, byReg } =
+      mode === "merge"
+        ? await lookupExistingRowsForChunk(env, rawChunk)
+        : { byId: new Map(), byReg: new Map() };
+
+    const chunkStatements = [];
+    for (const item of rawChunk) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        skipped++;
+        continue;
+      }
+      const lowerMap = buildLowerFieldMap(item);
+      const idVal = asText(pickField(item, ["id"], lowerMap));
+      const fbKey = asText(pickField(item, ["_fbKey"], lowerMap));
+      const regVal = asText(
+        pickField(
+          item,
+          ["Registration_ID", "regNo", "reg_no", "registrationNo", "registration_no", "bhId"],
+          lowerMap,
+        ),
+      );
+      const existing =
+        (idVal && byId.get(idVal)) ||
+        (fbKey && byId.get(fbKey)) ||
+        (regVal && byReg.get(regVal.toUpperCase())) ||
+        null;
+
+      if (existing) matchedExisting++;
+      const binds = normalizeRecordToBindValues(item, nowIso, existing ? existing.id : "");
+      if (!binds) {
+        skipped++;
+        continue;
+      }
+      if (existing && mode === "merge") {
+        // index 47 is activity_log
+        binds[47] = mergeActivityLogJson(existing.activity_log || "[]", binds[47]);
+      }
+      chunkStatements.push(env.DB.prepare(sql).bind(...binds));
     }
-    statements.push(env.DB.prepare(UPSERT_BENEFICIARY_SQL).bind(...binds));
+
+    if (chunkStatements.length > 0) {
+      await env.DB.batch(chunkStatements);
+      statements.push(...chunkStatements);
+    }
   }
 
-  let upserted = 0;
-  for (let i = 0; i < statements.length; i += D1_BATCH_CHUNK) {
-    const chunk = statements.slice(i, i + D1_BATCH_CHUNK);
-    await env.DB.batch(chunk);
-    upserted += chunk.length;
-  }
-
-  return jsonResponse(request, env, { ok: true, upserted, skipped });
+  return jsonResponse(request, env, {
+    ok: true,
+    mode,
+    upserted: statements.length,
+    skipped,
+    matched_existing: matchedExisting,
+  });
 }
 
 async function handlePatchBeneficiary(request, env, id) {
