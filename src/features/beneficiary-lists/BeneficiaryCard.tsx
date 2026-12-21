@@ -33,6 +33,7 @@ import {
   portalState,
   releaseRecordFromHold,
   rollbackRecordFromDrda,
+  saveRecordIneligibleReason,
   saveRecordJobCard,
   saveRecordKhataKhesra,
   sendRecordsToDrda,
@@ -42,15 +43,19 @@ import {
 } from "@shared/db";
 import {
   REASON_PRESETS,
+  REMAND_INELIGIBLE_CRITERIA,
   getBeneficiaryStageInfo,
   getJobCardSuggestionsForRecord,
   getVillagePrefix,
   hasActualJobCard,
   hasKhataKhesraValue,
   isMasterUser,
+  isPlaceholderOrEligibleRemark,
   isReadOnlyUser,
   isSuperMasterUser,
   normKey,
+  resolveMatchedCriteriaIndices,
+  showToast,
   validateJobCardCode,
   type BeneficiaryRecord,
   type BeneficiaryStageTone,
@@ -142,34 +147,62 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
   const [jcInput, setJcInput] = createSignal(hasJc() ? r().jobCard : prefObj().prefix);
   const [khataInput, setKhataInput] = createSignal(r().khataKhesra || "");
   const khataQuickId = createUniqueId();
+  const pendingIneligibleSelectId = createUniqueId();
+  const pendingIneligibleInputId = createUniqueId();
+  const verifiedIneligibleSelectId = createUniqueId();
+  const verifiedIneligibleInputId = createUniqueId();
+  const [ineligiblePickerOpen, setIneligiblePickerOpen] = createSignal(false);
+  const [ineligibleCustomOpen, setIneligibleCustomOpen] = createSignal(false);
+  const [ineligibleCustomDraft, setIneligibleCustomDraft] = createSignal(
+    isPlaceholderOrEligibleRemark(r().rejectionReason || r().remarks)
+      ? ""
+      : r().rejectionReason || r().remarks || "",
+  );
   const [dropdownOpen, setDropdownOpen] = createSignal(false);
   const [dropdownQuery, setDropdownQuery] = createSignal(r().name || "");
   let jcBoxRef: HTMLDivElement | undefined;
+  let pendingIneligibleSelectRef: HTMLSelectElement | undefined;
 
   let prevRecId = r().id;
   let prevRemarks = r().remarks || "";
+  let prevRejectionReason = r().rejectionReason || "";
   let prevJobCard = r().jobCard || "";
   let prevKhata = r().khataKhesra || "";
 
   createEffect(() => {
     const rec = r();
     const nextRem = rec.remarks || "";
+    const nextRej = rec.rejectionReason || "";
     const nextJc = rec.jobCard || "";
     const nextKhata = rec.khataKhesra || "";
     if (rec.id !== prevRecId) {
       prevRecId = rec.id;
       prevRemarks = nextRem;
+      prevRejectionReason = nextRej;
       prevJobCard = nextJc;
       prevKhata = nextKhata;
       setDraftRemarks(nextRem);
       setJcInput(hasActualJobCard(nextJc) ? nextJc : prefObj().prefix);
       setKhataInput(nextKhata);
       setDropdownQuery(rec.name || "");
+      setIneligiblePickerOpen(false);
+      setIneligibleCustomOpen(false);
+      setIneligibleCustomDraft(
+        isPlaceholderOrEligibleRemark(nextRej || nextRem) ? "" : nextRej || nextRem,
+      );
       return;
     }
-    if (nextRem !== prevRemarks) {
+    const remChanged = nextRem !== prevRemarks;
+    const rejChanged = nextRej !== prevRejectionReason;
+    if (remChanged) {
       prevRemarks = nextRem;
       setDraftRemarks(nextRem);
+    }
+    if (rejChanged || remChanged) {
+      prevRejectionReason = nextRej;
+      setIneligibleCustomDraft(
+        isPlaceholderOrEligibleRemark(nextRej || nextRem) ? "" : nextRej || nextRem,
+      );
     }
     if (nextJc !== prevJobCard) {
       prevJobCard = nextJc;
@@ -181,6 +214,47 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
       setKhataInput(nextKhata);
     }
   });
+
+  const currentIneligibleText = createMemo(() => {
+    const rec = r();
+    const raw = rec.rejectionReason || rec.remarks || "";
+    return isPlaceholderOrEligibleRemark(raw) ? "" : raw;
+  });
+
+  const verifiedMatchedCriteria = createMemo(() =>
+    resolveMatchedCriteriaIndices(currentIneligibleText()),
+  );
+
+  const pendingMatchedCriteria = createMemo(() =>
+    resolveMatchedCriteriaIndices(draftRemarks()),
+  );
+
+  const handleMarkIneligibleClick = () => {
+    const current = draftRemarks().trim();
+    if (current && !isPlaceholderOrEligibleRemark(current) && pendingMatchedCriteria().length > 0) {
+      updateRecordStatus(r().id, "ineligible", current);
+      setIneligiblePickerOpen(false);
+      return;
+    }
+    if (isPlaceholderOrEligibleRemark(current)) {
+      setDraftRemarks("");
+    }
+    setIneligiblePickerOpen(true);
+    queueMicrotask(() => {
+      pendingIneligibleSelectRef?.focus();
+    });
+  };
+
+  const confirmPendingIneligible = () => {
+    const chosen = draftRemarks().trim();
+    if (!chosen || isPlaceholderOrEligibleRemark(chosen)) {
+      showToast("कृपया पहले 18 मापदंड में से अयोग्य कारण चुनें या लिखें", "warn");
+      pendingIneligibleSelectRef?.focus();
+      return;
+    }
+    setIneligiblePickerOpen(false);
+    updateRecordStatus(r().id, "ineligible", chosen);
+  };
 
   onMount(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -558,8 +632,14 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
               </button>
               <button
                 type="button"
-                onClick={() => updateRecordStatus(r().id, "ineligible", draftRemarks())}
-                class="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border border-rose-300 bg-rose-50 px-3 text-xs font-extrabold text-rose-900 transition hover:bg-rose-700 hover:text-white"
+                data-ui="mark-ineligible-btn"
+                aria-expanded={ineligiblePickerOpen()}
+                onClick={handleMarkIneligibleClick}
+                class={`inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border px-3 text-xs font-extrabold transition ${
+                  ineligiblePickerOpen()
+                    ? "border-rose-700 bg-rose-700 text-white shadow-xs"
+                    : "border-rose-300 bg-rose-50 text-rose-900 hover:bg-rose-700 hover:text-white"
+                }`}
               >
                 <X size={13} strokeWidth={2.6} class="shrink-0" aria-hidden="true" />
                 <span>अयोग्य</span>
@@ -694,26 +774,239 @@ export function BeneficiaryCard(props: BeneficiaryCardProps): JSX.Element {
           <Show
             when={isPending()}
             fallback={
-              <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-white/95 px-3 py-2 text-xs text-stone-700">
-                <div>
-                  <strong>कारण / टिप्पणी:</strong> {r().remarks || "-"}
-                  <Show when={r().verifiedDate}>
-                    {" "}
-                    • <span class="text-stone-500">तिथि: {r().verifiedDate}</span>
-                  </Show>
-                  <Show when={r().updatedBy}>
-                    {" "}
-                    •{" "}
-                    <span class="rounded bg-emerald-100 px-1.5 py-0.5 font-extrabold text-emerald-950">
-                      अपडेट द्वारा: {r().updatedBy}
-                      {r().updatedTime ? ` (${r().updatedTime})` : ""}
-                    </span>
+              <div class="space-y-2 rounded-xl border border-stone-200 bg-white/95 px-3 py-2 text-xs text-stone-700">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <strong>कारण / टिप्पणी:</strong>{" "}
+                    <span>{r().rejectionReason || r().remarks || "-"}</span>
+                    <Show when={r().verifiedDate}>
+                      {" "}
+                      • <span class="text-stone-500">तिथि: {r().verifiedDate}</span>
+                    </Show>
+                    <Show when={r().updatedBy}>
+                      {" "}
+                      •{" "}
+                      <span class="rounded bg-emerald-100 px-1.5 py-0.5 font-extrabold text-emerald-950">
+                        अपडेट द्वारा: {r().updatedBy}
+                        {r().updatedTime ? ` (${r().updatedTime})` : ""}
+                      </span>
+                    </Show>
+                  </div>
+                  <Show when={r().status === "ineligible"}>
+                    <Show
+                      when={verifiedMatchedCriteria().length > 0}
+                      fallback={
+                        <Show
+                          when={currentIneligibleText()}
+                          fallback={
+                            <span class="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                              <TriangleAlert size={11} class="shrink-0" aria-hidden="true" />
+                              <span>18 मापदंड में से कारण चुनें</span>
+                            </span>
+                          }
+                        >
+                          <span class="inline-flex shrink-0 items-center gap-1 rounded-md bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold text-sky-900">
+                            <Check size={11} class="shrink-0" aria-hidden="true" />
+                            <span>कस्टम कारण दर्ज</span>
+                          </span>
+                        </Show>
+                      }
+                    >
+                      <span class="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-900">
+                        <Check size={11} class="shrink-0" aria-hidden="true" />
+                        <span>
+                          मापदंड #{verifiedMatchedCriteria().join(", #")} PDF में टिक होगा
+                        </span>
+                      </span>
+                    </Show>
                   </Show>
                 </div>
+
+                <Show when={r().status === "ineligible"}>
+                  <div class="space-y-2 border-t border-rose-100 pt-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <label
+                        for={verifiedIneligibleSelectId}
+                        class="shrink-0 text-[11px] font-extrabold text-rose-900"
+                      >
+                        18 अयोग्य कारण चुनें / बदलें:
+                      </label>
+                      <select
+                        id={verifiedIneligibleSelectId}
+                        data-ui="card-ineligible-reason-select"
+                        value={
+                          verifiedMatchedCriteria()[0]
+                            ? String(verifiedMatchedCriteria()[0])
+                            : ""
+                        }
+                        onChange={(e) => {
+                          const idxNum = Number(e.currentTarget.value);
+                          if (!idxNum) return;
+                          const chosen = REMAND_INELIGIBLE_CRITERIA[idxNum - 1];
+                          if (!chosen) return;
+                          setIneligibleCustomDraft(chosen);
+                          saveRecordIneligibleReason(r().id, chosen);
+                        }}
+                        class={`min-h-9 min-w-0 flex-1 basis-64 cursor-pointer rounded-xl border bg-white px-2.5 text-xs font-bold text-stone-900 focus:border-rose-700 focus:outline-none ${
+                          currentIneligibleText()
+                            ? "border-rose-300"
+                            : "border-amber-400 bg-amber-50/50"
+                        }`}
+                      >
+                        <option value="" selected={!verifiedMatchedCriteria()[0]}>
+                          -- 18 मापदंड में से अयोग्यता कारण चुनें --
+                        </option>
+                        <For each={REMAND_INELIGIBLE_CRITERIA}>
+                          {(criterion, idx) => (
+                            <option
+                              value={String(idx() + 1)}
+                              selected={verifiedMatchedCriteria()[0] === idx() + 1}
+                            >
+                              {idx() + 1}. {criterion}
+                            </option>
+                          )}
+                        </For>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => setIneligibleCustomOpen((v) => !v)}
+                        class="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-stone-300 bg-stone-50 px-2.5 text-[11px] font-extrabold text-stone-700 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-900"
+                      >
+                        <Pencil size={11} class="shrink-0" aria-hidden="true" />
+                        <span>{ineligibleCustomOpen() ? "बंद करें" : "कस्टम कारण"}</span>
+                      </button>
+                    </div>
+
+                    <Show when={ineligibleCustomOpen()}>
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <label for={verifiedIneligibleInputId} class="sr-only">
+                          कस्टम अयोग्यता कारण लिखें या बदलें
+                        </label>
+                        <input
+                          id={verifiedIneligibleInputId}
+                          type="text"
+                          value={ineligibleCustomDraft()}
+                          onInput={(e) => setIneligibleCustomDraft(e.currentTarget.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              saveRecordIneligibleReason(r().id, ineligibleCustomDraft());
+                              setIneligibleCustomOpen(false);
+                            }
+                          }}
+                          placeholder="कस्टम अयोग्यता कारण लिखें या सुधारें..."
+                          class="min-h-9 min-w-0 flex-1 basis-52 rounded-lg border border-stone-300 bg-white px-2.5 text-xs font-semibold text-stone-900 focus:border-rose-700 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            saveRecordIneligibleReason(r().id, ineligibleCustomDraft());
+                            setIneligibleCustomOpen(false);
+                          }}
+                          class="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-rose-700 px-3 text-[11px] font-extrabold text-white transition hover:bg-rose-800"
+                        >
+                          <Check size={12} class="shrink-0" aria-hidden="true" />
+                          <span>कारण सेव</span>
+                        </button>
+                      </div>
+                    </Show>
+                  </div>
+                </Show>
               </div>
             }
           >
             <div class="space-y-2">
+              <Show when={ineligiblePickerOpen()}>
+                <div class="space-y-2 rounded-xl border-2 border-rose-400 bg-rose-50/90 p-3 shadow-xs">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      for={pendingIneligibleSelectId}
+                      class="inline-flex items-center gap-1.5 text-xs font-extrabold text-rose-950"
+                    >
+                      <FileX2 size={14} class="shrink-0 text-rose-700" aria-hidden="true" />
+                      <span>अयोग्य मार्क करें — 18 मापदंड में से कारण चुनें</span>
+                    </label>
+                    <div class="flex items-center gap-1.5">
+                      <Show when={pendingMatchedCriteria().length > 0}>
+                        <span class="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-900">
+                          <Check size={11} class="shrink-0" aria-hidden="true" />
+                          <span>मापदंड #{pendingMatchedCriteria().join(", #")} चयनित</span>
+                        </span>
+                      </Show>
+                      <button
+                        type="button"
+                        onClick={() => setIneligiblePickerOpen(false)}
+                        class="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg border border-stone-300 bg-white px-2 text-[11px] font-bold text-stone-700 hover:bg-stone-100"
+                      >
+                        <X size={12} class="shrink-0" aria-hidden="true" />
+                        <span>रद्द</span>
+                      </button>
+                    </div>
+                  </div>
+                  <select
+                    ref={pendingIneligibleSelectRef}
+                    id={pendingIneligibleSelectId}
+                    data-ui="pending-ineligible-reason-select"
+                    value={
+                      pendingMatchedCriteria()[0]
+                        ? String(pendingMatchedCriteria()[0])
+                        : ""
+                    }
+                    onChange={(e) => {
+                      const idxNum = Number(e.currentTarget.value);
+                      if (!idxNum) return;
+                      const chosen = REMAND_INELIGIBLE_CRITERIA[idxNum - 1];
+                      if (chosen) {
+                        setDraftRemarks(chosen);
+                      }
+                    }}
+                    class="min-h-10 w-full min-w-0 cursor-pointer rounded-xl border border-rose-300 bg-white px-2.5 text-xs font-bold text-stone-900 focus:border-rose-700 focus:outline-none"
+                  >
+                    <option value="" selected={!pendingMatchedCriteria()[0]}>
+                      -- 18 मापदंड में से अयोग्यता कारण चुनें --
+                    </option>
+                    <For each={REMAND_INELIGIBLE_CRITERIA}>
+                      {(criterion, idx) => (
+                        <option
+                          value={String(idx() + 1)}
+                          selected={pendingMatchedCriteria()[0] === idx() + 1}
+                        >
+                          {idx() + 1}. {criterion}
+                        </option>
+                      )}
+                    </For>
+                  </select>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <label for={pendingIneligibleInputId} class="sr-only">
+                      चयनित या कस्टम अयोग्य कारण
+                    </label>
+                    <input
+                      id={pendingIneligibleInputId}
+                      type="text"
+                      value={draftRemarks()}
+                      onInput={(e) => setDraftRemarks(e.currentTarget.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          confirmPendingIneligible();
+                        }
+                      }}
+                      placeholder="या कस्टम अयोग्य कारण लिखें..."
+                      class="min-h-9 min-w-0 flex-1 basis-52 rounded-xl border border-rose-300 bg-white px-3 text-xs font-semibold text-stone-900 focus:border-rose-700 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      data-ui="confirm-ineligible-btn"
+                      onClick={confirmPendingIneligible}
+                      class="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-rose-700 px-3.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-rose-800"
+                    >
+                      <Check size={13} strokeWidth={2.6} class="shrink-0" aria-hidden="true" />
+                      <span>अयोग्य मार्क व सेव करें</span>
+                    </button>
+                  </div>
+                </div>
+              </Show>
+
               <input
                 type="text"
                 value={draftRemarks()}
