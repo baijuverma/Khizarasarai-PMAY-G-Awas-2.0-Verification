@@ -297,9 +297,21 @@ export const [fbRecordsNode, setFbRecordsNode] = createSignal<"recordsMap" | "re
   "recordsMap",
 );
 export const [fbRemoteRecordCount, setFbRemoteRecordCount] = createSignal(0);
+const UNIFIED_FIREBASE_URL = "https://khizarsarai-pmayg-2-default-rtdb.firebaseio.com";
+const DEPRECATED_FIREBASE_HOST = "khizarsarai-pmayg-default-rtdb.firebaseio.com";
+
+function migrateLegacyFirebaseUrl(rawUrl: string): string {
+  const normalized = normalizeFirebaseUrl(rawUrl);
+  if (!normalized) return "";
+  if (normalized.toLowerCase().includes(DEPRECATED_FIREBASE_HOST)) {
+    return UNIFIED_FIREBASE_URL;
+  }
+  return normalized;
+}
+
 export const [fbDatabaseUrl, setFbDatabaseUrl] = createSignal(
-  normalizeFirebaseUrl(import.meta.env.VITE_FIREBASE_DATABASE_URL ?? "") ||
-    "https://khizarsarai-pmayg-default-rtdb.firebaseio.com",
+  migrateLegacyFirebaseUrl(import.meta.env.VITE_FIREBASE_DATABASE_URL ?? "") ||
+    UNIFIED_FIREBASE_URL,
 );
 export const [prefillShareMobile, setPrefillShareMobile] = createSignal("");
 export const [printHtml, setPrintHtml] = createSignal("");
@@ -904,7 +916,7 @@ export function getSavedFirebaseDatabaseUrl(): string {
     const params = new URLSearchParams(window.location.search);
     const fbParam = params.get("fb");
     if (fbParam) {
-      const url = normalizeFirebaseUrl(decodeURIComponent(fbParam));
+      const url = migrateLegacyFirebaseUrl(decodeURIComponent(fbParam));
       if (url) {
         localStorage.setItem(FIREBASE_CONFIG_STORAGE_KEY, JSON.stringify({ databaseURL: url }));
         return url;
@@ -918,15 +930,19 @@ export function getSavedFirebaseDatabaseUrl(): string {
     if (raw) {
       const parsed = JSON.parse(raw) as { databaseURL?: string };
       if (parsed?.databaseURL) {
-        return normalizeFirebaseUrl(parsed.databaseURL);
+        const url = migrateLegacyFirebaseUrl(parsed.databaseURL);
+        if (url !== normalizeFirebaseUrl(parsed.databaseURL)) {
+          localStorage.setItem(FIREBASE_CONFIG_STORAGE_KEY, JSON.stringify({ databaseURL: url }));
+        }
+        return url;
       }
     }
   } catch {
     // ignore
   }
   return (
-    normalizeFirebaseUrl(import.meta.env.VITE_FIREBASE_DATABASE_URL ?? "") ||
-    "https://khizarsarai-pmayg-default-rtdb.firebaseio.com"
+    migrateLegacyFirebaseUrl(import.meta.env.VITE_FIREBASE_DATABASE_URL ?? "") ||
+    UNIFIED_FIREBASE_URL
   );
 }
 
@@ -1074,7 +1090,7 @@ async function probeShallowKeys(
 }
 
 export function initFirebaseFromUrl(rawUrl: string): void {
-  const url = normalizeFirebaseUrl(rawUrl);
+  const url = migrateLegacyFirebaseUrl(rawUrl);
   if (!url) {
     setFbConnected(false);
     setFbStatusText("Local Mode");
@@ -1087,8 +1103,8 @@ export function initFirebaseFromUrl(rawUrl: string): void {
 
   try {
     const defaultUrl =
-      normalizeFirebaseUrl(import.meta.env.VITE_FIREBASE_DATABASE_URL ?? "") ||
-      "https://khizarsarai-pmayg-default-rtdb.firebaseio.com";
+      migrateLegacyFirebaseUrl(import.meta.env.VITE_FIREBASE_DATABASE_URL ?? "") ||
+      UNIFIED_FIREBASE_URL;
 
     if (url === defaultUrl) {
       activeDb = defaultRtdb;

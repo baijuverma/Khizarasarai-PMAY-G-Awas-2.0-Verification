@@ -1,7 +1,7 @@
 import { getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import { getDatabase, ref, type Database, type DatabaseReference } from "firebase/database";
 
-const DEFAULT_DATABASE_URL = "https://khizarsarai-pmayg-default-rtdb.firebaseio.com";
+const DEFAULT_DATABASE_URL = "https://khizarsarai-pmayg-2-default-rtdb.firebaseio.com";
 const DEFAULT_API_KEY = "AIzaSyDummyKeyForPublicRTDB";
 const APP_NAME = "khizarsarai_pmayg_app";
 
@@ -36,7 +36,7 @@ function resolveDatabaseUrl(): string {
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY?.trim() || DEFAULT_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || undefined,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID?.trim() || "khizarsarai-pmayg",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID?.trim() || "khizarsarai-pmayg-2",
   storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET?.trim() || undefined,
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID?.trim() || undefined,
   appId: import.meta.env.VITE_FIREBASE_APP_ID?.trim() || undefined,
