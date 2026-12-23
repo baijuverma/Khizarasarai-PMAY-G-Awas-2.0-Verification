@@ -27,9 +27,9 @@ pre-commit:
         fi
 
     forbid-banned-packages:
-      glob: "{package.json,apps/*/package.json,packages/*/package.json,packages/domains/*/package.json}"
+      glob: "{package.json,apps/*/package.json,packages/*/package.json,packages/domains/*/package.json,worker/package.json}"
       run: |
-        BANNED='^(react|react-dom|next|vue|nuxt|svelte|@sveltejs/.*|angular|@angular/.*|jquery|bootstrap|axios|lodash|moment|framer-motion|@emotion/.*|styled-components|pdf-lib|@pdf-lib/fontkit|jspdf|jspdf-autotable|pdfmake|html2canvas|electron-pos-printer|qrcode|qrcode\.react|react-qr-code|qr-code-styling|jsbarcode|bwip-js|html5-qrcode|pg|pg-pool|postgres|mysql|mysql2|mongodb|mongoose|redis|ioredis|@supabase/supabase-js|prisma|@prisma/client|jsonwebtoken|jwt-decode|jose|meilisearch|@meilisearch/.*|@elastic/elasticsearch|algoliasearch|typesense|react-google-recaptcha|vue-recaptcha|@marsidev/react-turnstile|solid-turnstile|fingerprintjs|steiger|uuid|shortid)$'
+        BANNED='^(react|react-dom|next|vue|nuxt|svelte|@sveltejs/.*|angular|@angular/.*|jquery|bootstrap|axios|lodash|moment|framer-motion|@emotion/.*|styled-components|pdf-lib|@pdf-lib/fontkit|jspdf|jspdf-autotable|pdfmake|html2canvas|electron-pos-printer|qrcode|qrcode\.react|react-qr-code|qr-code-styling|jsbarcode|bwip-js|html5-qrcode|pg|pg-pool|postgres|mysql|mysql2|mongodb|mongoose|redis|ioredis|@supabase/supabase-js|prisma|@prisma/client|jsonwebtoken|jwt-decode|jose|meilisearch|@meilisearch/.*|@elastic/elasticsearch|algoliasearch|typesense|react-google-recaptcha|vue-recaptcha|@marsidev/react-turnstile|solid-turnstile|fingerprintjs|steiger|uuid|shortid|xlsx|exceljs|papaparse|magika|@google/magika|auth0|@auth0/.*|clerk|@clerk/.*|okta|@okta/.*|kinde|@kinde-oss/.*|stytch|@stytch/.*|workos|@workos-inc/.*|descope|@descope/.*|magic-sdk|@magic-sdk/.*|fusionauth|@fusionauth/.*|keycloak-js|keycloak-connect|@ory/.*|firebaseui|firebaseui-web|aws-amplify|@aws-amplify/.*|amazon-cognito-identity-js|@supabase/auth-helpers-.*|@supabase/ssr|frontegg|@frontegg/.*|propelauth|@propelauth/.*|hanko|@teamhanko/.*|passage-auth|@passageidentity/.*|corbado|@corbado/.*|mojoauth|sawo|otpless|otpless-.*|better-auth|lucia|@lucia-auth/.*|oslo|@oslojs/.*|passport|passport-.*|next-auth|@auth/.*|supertokens-.*|grant|iron-session|express-session|cookie-session|@hono/auth-js|arctic|openauth|@openauthjs/.*|twilio|@twilio/.*|vonage|@vonage/.*|nexmo|msg91|fast2sms|plivo|sinch|@sinch/.*|messagebird|infobip|kaleyra|gupshup|textlocal|exotel|@duo-labs/.*|authy|speakeasy|bcrypt|bcryptjs|password-hash|pbkdf2|crypto-js|md5|sha1|jwt-simple|njwt|express|fastify|koa|@koa/.*|itty-router|elysia|restify|hapi|@hapi/.*|@nestjs/.*|trpc|@trpc/.*|zod|yup|joi|ajv|cookie|cookie-parser|body-parser|cors|helmet|pusher|pusher-js|ably|pubnub|socket\.io|socket\.io-client|yjs|automerge|@automerge/.*)$'
         BAD=0
         for pkgfile in {staged_files}; do
           [ -f "$pkgfile" ] || continue
@@ -62,18 +62,55 @@ pre-commit:
     forbid-external-cdn:
       glob: "{index.html,apps/*/index.html,src/**/*.{ts,tsx,js,jsx,css,html},apps/*/src/**/*.{ts,tsx,js,jsx,css,html},packages/*/src/**/*.{ts,tsx,js,jsx,css,html},packages/domains/*/src/**/*.{ts,tsx,js,jsx,css,html}}"
       run: |
-        if grep -nE '<(script|link)[^>]+https?://|@import[^;]+https?://' {staged_files} 2>/dev/null | grep -vE 'rel="(preconnect|dns-prefetch)"'; then
+        if grep -nE '<(script|link)[^>]+https?://|@import[^;]+https?://' {staged_files} 2>/dev/null; then
           echo "ERROR: External CDN script/link/@import tags are prohibited! Bundle locally or load from public/ via BASE_URL."
           exit 1
         fi
 
     forbid-localstorage-tokens:
-      glob: "{src,apps/*/src,packages/*/src,packages/domains/*/src}/**/*.{ts,tsx,js,jsx}"
+      glob: "{src,apps/*/src,packages/*/src,packages/domains/*/src,functions,worker}/**/*.{ts,tsx,js,jsx}"
       run: |
         if grep -inE 'localStorage\.(setItem|getItem)\([^\)]*(token|jwt|paseto|auth|session)' {staged_files} 2>/dev/null; then
           echo "ERROR: Storing auth tokens in localStorage is banned! Use Firebase Auth or HttpOnly cookies."
           exit 1
         fi
+
+    forbid-unauthorized-auth-patterns:
+      glob: "{src,apps/*/src,packages/*/src,packages/domains/*/src,functions,worker}/**/*.{ts,tsx,js,jsx}"
+      run: |
+        BAD=0
+        if grep -nE '\b(signInWithEmailAndPassword|createUserWithEmailAndPassword|sendSignInLinkToEmail|isSignInWithEmailLink|signInWithEmailLink|sendPasswordResetEmail|signInWithPhoneNumber|linkWithPhoneNumber|RecaptchaVerifier|PhoneAuthProvider|EmailAuthProvider)\b' {staged_files} 2>/dev/null; then
+          echo "ERROR: Forbidden Firebase Email/Password or Paid SMS Phone Auth API detected! Use Closed Auth Allowlist (@simplewebauthn/* + createCustomToken/signInWithCustomToken + HttpOnly/DBSC) per 09-master-auth-architecture.md."
+          BAD=1
+        fi
+        if grep -inE 'sessionStorage\.(setItem|getItem)\([^\)]*(token|jwt|paseto|auth|session)' {staged_files} 2>/dev/null; then
+          echo "ERROR: Storing auth/session tokens in sessionStorage is banned! Use HttpOnly; Secure cookies + DBSC per 09-master-auth-architecture.md."
+          BAD=1
+        fi
+        [ "$BAD" -eq 0 ]
+
+    forbid-worker-go-runtime:
+      run: |
+        if git diff --cached --name-only | grep -Eq '^(worker|functions)/.*\.(go|mod|sum)$'; then
+          echo "ERROR: Go/WASM is banned inside Cloudflare Workers (worker/) and Pages Functions (functions/)! Use 100% Native TypeScript + Hono/Valibot per 09-master-auth-architecture.md."
+          exit 1
+        fi
+
+    forbid-raw-excel-repo-and-storage:
+      run: |
+        BAD=0
+        if git diff --cached --name-only | grep -iE '\.(xlsx|xls|xlsm|xlsb)$'; then
+          echo "ERROR: Raw Excel binaries (.xlsx/.xls/.xlsm/.xlsb) must NEVER be committed to Git/Frontend (08-dynamic-schema-grid.md CDR Zero-Raw-Storage Lock)!"
+          BAD=1
+        fi
+        git diff --cached --name-only -- 'src/*' 'apps/*' 'packages/*' 'functions/*' 'worker/*' | grep -E '\.(ts|tsx|js|jsx|mjs)$' | while IFS= read -r f; do
+          [ -f "$f" ] || continue
+          if grep -inE '(BUCKET\.put|uploadBytes|uploadBytesResumable|uploadString)\([^\)]*\.(xlsx|xls|xlsm|xlsb)' "$f" 2>/dev/null; then
+            echo "ERROR: Persisting raw Excel binaries into R2/Firebase Storage in $f is permanently banned (08-dynamic-schema-grid.md CDR Zero-Raw-Storage Lock)!"
+            exit 1
+          fi
+        done || BAD=1
+        [ "$BAD" -eq 0 ]
 
     forbid-bad-pdf-fonts-and-print-fallback:
       run: |
@@ -95,7 +132,7 @@ pre-commit:
         [ "$BAD" -eq 0 ]
 
     forbid-d1-sql-antipatterns:
-      glob: "{migrations/**/*.sql,functions/**/*.{ts,js}}"
+      glob: "{migrations/**/*.sql,functions/**/*.{ts,js},worker/**/*.{ts,js}}"
       run: |
         BAD=0
         for f in {staged_files}; do
@@ -117,7 +154,7 @@ pre-commit:
         [ "$BAD" -eq 0 ]
 
     forbid-uuid-antipatterns:
-      glob: "{migrations/**/*.sql,src/**/*.{ts,tsx,js,jsx},apps/*/src/**/*.{ts,tsx,js,jsx},packages/*/src/**/*.{ts,tsx,js,jsx},packages/domains/*/src/**/*.{ts,tsx,js,jsx},functions/**/*.{ts,js}}"
+      glob: "{migrations/**/*.sql,src/**/*.{ts,tsx,js,jsx},apps/*/src/**/*.{ts,tsx,js,jsx},packages/*/src/**/*.{ts,tsx,js,jsx},packages/domains/*/src/**/*.{ts,tsx,js,jsx},functions/**/*.{ts,js},worker/**/*.{ts,tsx,js,jsx}}"
       run: |
         BAD=0
         for f in {staged_files}; do
@@ -147,15 +184,15 @@ pre-commit:
         fi
 
     frontend-fast-format-and-lint:
-      glob: "{apps,packages,src,functions}/**/*.{ts,tsx,js,jsx}"
+      glob: "{apps,packages,src,functions,worker}/**/*.{ts,tsx,js,jsx}"
       run: pnpm exec oxfmt --check {staged_files} && pnpm exec oxlint --deny-warnings {staged_files}
 
     enforce-domain-fsd-boundaries:
-      glob: "{apps,packages,src,functions}/**/*.{ts,tsx,js,jsx}"
+      glob: "{apps,packages,src,functions,worker}/**/*.{ts,tsx,js,jsx}"
       run: node scripts/check-fsd-boundaries.mjs --staged && pnpm exec eslint {staged_files}
 
     frontend-affected-typecheck-and-arch:
-      glob: "{apps,packages,src}/**/*.{ts,tsx}"
+      glob: "{apps,packages,src,worker}/**/*.{ts,tsx}"
       run: node scripts/run-turbo-affected.mjs pre-commit
 
     staged-diff-summary:

@@ -7,8 +7,7 @@ const CWD = process.cwd();
 const args = process.argv.slice(2);
 const stagedOnly = args.includes("--staged");
 const dirFlagIdx = args.indexOf("--dir");
-const scopeDir =
-  dirFlagIdx >= 0 && args[dirFlagIdx + 1] ? path.resolve(CWD, args[dirFlagIdx + 1]) : CWD;
+const scopeDir = dirFlagIdx >= 0 && args[dirFlagIdx + 1] ? path.resolve(CWD, args[dirFlagIdx + 1]) : CWD;
 
 const BANNED_FOLDERS = new Set([
   "atoms",
@@ -32,16 +31,7 @@ function stripCommentsPreserveLines(src) {
     .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
     .replace(/(^|[^:\\])\/\/.*$/gm, "$1");
 }
-const IGNORED_DIRS = new Set([
-  "node_modules",
-  "dist",
-  "dist-types",
-  ".turbo",
-  ".wrangler",
-  ".git",
-  "playwright-report",
-  "test-results",
-]);
+const IGNORED_DIRS = new Set(["node_modules", "dist", "dist-types", ".turbo", ".wrangler", ".git", "playwright-report", "test-results"]);
 
 const errors = [];
 const warnings = [];
@@ -84,7 +74,8 @@ function walkSourceFiles(dir) {
 
 function checkFileImports(absFile) {
   const rel = toPosix(path.relative(CWD, absFile));
-  if (!/(^|\/)src\//.test(rel)) return;
+  const isEdgeDir = rel.startsWith("worker/") || rel.startsWith("functions/");
+  if (!/(^|\/)src\//.test(rel) && !isEdgeDir) return;
 
   const content = stripCommentsPreserveLines(fs.readFileSync(absFile, "utf8"));
   const lines = content.split(/\r?\n/);
@@ -97,20 +88,13 @@ function checkFileImports(absFile) {
       const spec = match[1];
 
       // 1. Deep package imports strictly banned everywhere
-      if (
-        /^@(?:repo|domain)\/[^/]+\/src\//.test(spec) ||
-        /(?:\.\.\/)+packages\/(?:domains\/)?[^/]+\/src\//.test(spec)
-      ) {
-        errors.push(
-          `${rel}:${lineNo} -> Deep package import "${spec}" banned! Import via public root barrel (@repo/* or @domain/*) only.`,
-        );
+      if (/^@(?:repo|domain)\/[^/]+\/src\//.test(spec) || /(?:\.\.\/)+packages\/(?:domains\/)?[^/]+\/src\//.test(spec)) {
+        errors.push(`${rel}:${lineNo} -> Deep package import "${spec}" banned! Import via public root barrel (@repo/* or @domain/*) only.`);
       }
 
       // 2. Packages & domains must NEVER import apps/*
       if (rel.startsWith("packages/") && (/^@app\//.test(spec) || /(?:\.\.\/)+apps\//.test(spec))) {
-        errors.push(
-          `${rel}:${lineNo} -> Upward import "${spec}" banned! Packages/domains must NEVER import from apps/*.`,
-        );
+        errors.push(`${rel}:${lineNo} -> Upward import "${spec}" banned! Packages/domains must NEVER import from apps/*.`);
       }
 
       // 3. Zero cross-domain imports (packages/domains/<A> cannot import @domain/* or sibling domains)
@@ -118,23 +102,16 @@ function checkFileImports(absFile) {
       if (domainMatch) {
         const myDomain = domainMatch[1];
         if (/^@domain\//.test(spec)) {
-          errors.push(
-            `${rel}:${lineNo} -> Cross-domain import "${spec}" banned inside domain "${myDomain}"! Share via @repo/* or compose in apps/web/src/pages/*.`,
-          );
+          errors.push(`${rel}:${lineNo} -> Cross-domain import "${spec}" banned inside domain "${myDomain}"! Share via @repo/* or compose in apps/web/src/pages/*.`);
         }
         const relSiblingDomain = spec.match(/^(?:\.\.\/)+domains\/([^/]+)/);
         if (relSiblingDomain && relSiblingDomain[1] !== myDomain) {
-          errors.push(
-            `${rel}:${lineNo} -> Sibling domain import "${spec}" banned inside domain "${myDomain}"!`,
-          );
+          errors.push(`${rel}:${lineNo} -> Sibling domain import "${spec}" banned inside domain "${myDomain}"!`);
         }
       }
 
       // 4. Shared packages (ui, contracts, db-client, pdf-typst) must NEVER import @domain/*
-      if (
-        /^packages\/(ui|contracts|db-client|pdf-typst)\/src\//.test(rel) &&
-        /^@domain\//.test(spec)
-      ) {
+      if (/^packages\/(ui|contracts|db-client|pdf-typst)\/src\//.test(rel) && /^@domain\//.test(spec)) {
         errors.push(`${rel}:${lineNo} -> Shared package cannot import domain "${spec}".`);
       }
 
@@ -143,39 +120,38 @@ function checkFileImports(absFile) {
       if (sliceMatch) {
         const mySlice = sliceMatch[1];
         if (/^@features\//.test(spec) && !new RegExp(`^@features/${mySlice}(?:/|$)`).test(spec)) {
-          errors.push(
-            `${rel}:${lineNo} -> Cross-feature import "${spec}" inside slice "${mySlice}"! Move shared code to shared/ or @repo/*.`,
-          );
+          errors.push(`${rel}:${lineNo} -> Cross-feature import "${spec}" inside slice "${mySlice}"! Move shared code to shared/ or @repo/*.`);
         }
         if (/^\.\.\/[^./]/.test(spec) && !spec.startsWith("../../shared/")) {
           // Check if relative import climbs out of features/<mySlice> into a sibling slice
           const resolved = toPosix(path.relative(CWD, path.resolve(path.dirname(absFile), spec)));
           const targetSlice = resolved.match(/\/features\/([^/]+)(?:\/|$)/);
           if (targetSlice && targetSlice[1] !== mySlice) {
-            errors.push(
-              `${rel}:${lineNo} -> Cross-feature relative import "${spec}" into slice "${targetSlice[1]}" banned!`,
-            );
+            errors.push(`${rel}:${lineNo} -> Cross-feature relative import "${spec}" into slice "${targetSlice[1]}" banned!`);
           }
         }
       }
 
       // 6. One-way FSD: shared/ must NEVER import from features/, pages/, or app/
       if (/\/src\/shared\//.test(rel)) {
-        if (
-          /^@(?:features|pages|app)\//.test(spec) ||
-          /(?:\.\.\/)+(?:features|pages|app)\//.test(spec)
-        ) {
-          errors.push(
-            `${rel}:${lineNo} -> One-way FSD violation in shared/: cannot import "${spec}".`,
-          );
+        if (/^@(?:features|pages|app)\//.test(spec) || /(?:\.\.\/)+(?:features|pages|app)\//.test(spec)) {
+          errors.push(`${rel}:${lineNo} -> One-way FSD violation in shared/: cannot import "${spec}".`);
         }
       }
 
       // 7. Thin pages/ rule: pages/ must NEVER import another page
       if (/\/src\/pages\//.test(rel) && /^@pages\//.test(spec)) {
-        errors.push(
-          `${rel}:${lineNo} -> Cross-page import "${spec}" banned! Extract shared UI into @domain/* or @repo/ui.`,
-        );
+        errors.push(`${rel}:${lineNo} -> Cross-page import "${spec}" banned! Extract shared UI into @domain/* or @repo/ui.`);
+      }
+
+      // 8. Edge isolation (worker/ and functions/ must NEVER import apps/* or @domain/*; share edge-safe schemas via @repo/contracts only)
+      if (isEdgeDir) {
+        if (/^@app\//.test(spec) || /(?:\.\.\/)+apps\//.test(spec)) {
+          errors.push(`${rel}:${lineNo} -> Edge boundary violation: "${spec}" banned inside ${rel.split("/")[0]}/! Never import frontend apps/* into Worker/Functions.`);
+        }
+        if (/^@domain\//.test(spec) || /(?:\.\.\/)+packages\/domains\//.test(spec)) {
+          errors.push(`${rel}:${lineNo} -> Edge boundary violation: "${spec}" banned inside ${rel.split("/")[0]}/! Share edge-safe schemas via @repo/contracts only.`);
+        }
       }
     }
   });
@@ -194,16 +170,12 @@ function checkFolderTree(srcRoot) {
       const baseLower = base.toLowerCase();
 
       if (BANNED_FOLDERS.has(baseLower)) {
-        errors.push(
-          `${rel} -> Banned Atomic/junk folder name "${base}". Use Autonomous Vertical-Slice FSD names.`,
-        );
+        errors.push(`${rel} -> Banned Atomic/junk folder name "${base}". Use Autonomous Vertical-Slice FSD names.`);
       }
 
       const isDynamicPage = /\/pages\//.test(rel) && DYNAMIC_PAGE_RE.test(base);
       if (!isDynamicPage && !KEBAB_RE.test(base)) {
-        errors.push(
-          `${rel} -> Folder "${base}" must be lowercase kebab-case (Windows/Linux CI safety).`,
-        );
+        errors.push(`${rel} -> Folder "${base}" must be lowercase kebab-case (Windows/Linux CI safety).`);
       }
 
       stack.push(full);
@@ -220,9 +192,7 @@ function checkDomainSliceBudget(domainSrcDir) {
     .map((d) => d.name);
   if (slices.length > 12) {
     const rel = toPosix(path.relative(CWD, domainSrcDir));
-    warnings.push(
-      `[DOMAIN-BUDGET] ${rel} has ${slices.length} vertical slices (target ceiling = 12). Split next cohesive module into a new packages/domains/<name>/ via Signal 2.`,
-    );
+    warnings.push(`[DOMAIN-BUDGET] ${rel} has ${slices.length} vertical slices (target ceiling = 12). Split next cohesive module into a new packages/domains/<name>/ via Signal 2.`);
   }
 }
 
@@ -258,16 +228,7 @@ if (scopeDir !== CWD) {
   }
 }
 
-const BANNED_REGISTRY_CATEGORIES = new Set([
-  "other",
-  "others",
-  "misc",
-  "miscellaneous",
-  "general",
-  "temp",
-  "default",
-  "uncategorized",
-]);
+const BANNED_REGISTRY_CATEGORIES = new Set(["other", "others", "misc", "miscellaneous", "general", "temp", "default", "uncategorized"]);
 
 function checkRegistryFiles(srcRoot) {
   if (!fs.existsSync(srcRoot)) return;
@@ -287,24 +248,18 @@ function checkRegistryFiles(srcRoot) {
       const code = fs.readFileSync(full, "utf8");
 
       if (!/REGISTRY_BASE_PATH\s*=\s*["']\/[a-z0-9-]+["']/.test(code)) {
-        errors.push(
-          `${rel} -> Missing valid export REGISTRY_BASE_PATH = "/<base>" (required for zero-manual route discovery).`,
-        );
+        errors.push(`${rel} -> Missing valid export REGISTRY_BASE_PATH = "/<base>" (required for zero-manual route discovery).`);
       }
 
       // Extract declared category IDs from REGISTRY_CATEGORIES (or CATEGORIES)
       const declaredCats = new Set();
-      const catBlockMatch = code.match(
-        /CATEGORIES\s*(?::[^=]+)?=\s*\[([\s\S]*?)\]\s*(?:as\s+const)?;/,
-      );
+      const catBlockMatch = code.match(/CATEGORIES\s*(?::[^=]+)?=\s*\[([\s\S]*?)\]\s*(?:as\s+const)?;/);
       if (catBlockMatch) {
         const idRe = /\bid\s*:\s*["']([a-z0-9][a-z0-9-]*)["']/g;
         let cm;
         while ((cm = idRe.exec(catBlockMatch[1])) !== null) {
           if (BANNED_REGISTRY_CATEGORIES.has(cm[1])) {
-            errors.push(
-              `${rel} -> Banned generic registry category "${cm[1]}". Use an exact business domain category (sales, gst-tax, inventory, opd-clinic, accounts, staff-ops).`,
-            );
+            errors.push(`${rel} -> Banned generic registry category "${cm[1]}". Use an exact business domain category (sales, gst-tax, inventory, opd-clinic, accounts, staff-ops).`);
           }
           declaredCats.add(cm[1]);
         }
@@ -328,9 +283,7 @@ function checkRegistryFiles(srcRoot) {
         const defTs = path.join(defsDir, `${slug}.ts`);
         const defTsx = path.join(defsDir, `${slug}.tsx`);
         if (fs.existsSync(defsDir) && !fs.existsSync(defTs) && !fs.existsSync(defTsx)) {
-          errors.push(
-            `${rel} -> Registry slug "${slug}" is missing its lazy definition file defs/${slug}.ts(x).`,
-          );
+          errors.push(`${rel} -> Registry slug "${slug}" is missing its lazy definition file defs/${slug}.ts(x).`);
         }
       }
 
@@ -340,13 +293,9 @@ function checkRegistryFiles(srcRoot) {
         while ((ecm = entryCatRe.exec(code)) !== null) {
           const cat = ecm[1];
           if (BANNED_REGISTRY_CATEGORIES.has(cat)) {
-            errors.push(
-              `${rel} -> Banned generic entry category "${cat}". Assign it to its exact business category.`,
-            );
+            errors.push(`${rel} -> Banned generic entry category "${cat}". Assign it to its exact business category.`);
           } else if (!declaredCats.has(cat)) {
-            errors.push(
-              `${rel} -> Orphan/mismatched entry category "${cat}" is NOT declared in CATEGORIES (${[...declaredCats].join(", ")}).`,
-            );
+            errors.push(`${rel} -> Orphan/mismatched entry category "${cat}" is NOT declared in CATEGORIES (${[...declaredCats].join(", ")}).`);
           }
         }
       }
@@ -369,6 +318,4 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log(
-  `[FSD-ARCH OK] Checked ${filesToScan.length} file(s) across ${srcRoots.length} source root(s) with 0 violations.`,
-);
+console.log(`[FSD-ARCH OK] Checked ${filesToScan.length} file(s) across ${srcRoots.length} source root(s) with 0 violations.`);

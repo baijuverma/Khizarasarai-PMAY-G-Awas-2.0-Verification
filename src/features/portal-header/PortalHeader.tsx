@@ -10,6 +10,7 @@ import {
   FileX2,
   House,
   KeyRound,
+  Landmark,
   LogOut,
   Printer,
   Settings,
@@ -45,10 +46,9 @@ export interface PortalHeaderProps {
   onPrintA4Report: () => void;
   onExportFullExcel: () => void;
   onExportAwaasCsv: (selectedOnly?: boolean) => void;
-  onDownloadAwaasSample: () => void;
-  onDownloadSampleCsv: () => void;
   onTriggerImportExcel: () => void;
   onTriggerJcIdExcel: () => void;
+  onTriggerSanctionListExcel: () => void;
 }
 
 export function PortalHeader(props: PortalHeaderProps): JSX.Element {
@@ -272,7 +272,7 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
 
                   <div class="my-1 border-t border-stone-100" />
                   <div class="px-2.5 pb-1 pt-1 text-[10px] font-extrabold tracking-wide text-stone-400">
-                    रिपोर्ट व Awaas+ CSV
+                    रिपोर्ट व Awaas+ JSON / CSV
                   </div>
                   <button
                     type="button"
@@ -295,26 +295,27 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
                   <button
                     type="button"
                     role="menuitem"
+                    title="चयनित लाभुकों का डेटा 2-शीट Awaas+ JSON Excel टेम्पलेट (फ़ॉर्मूला सहित) में डाउनलोड करें"
+                    onClick={() => runMenuAction(() => props.onExportAwaasCsv(true))}
+                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold text-teal-950 transition hover:bg-teal-50 focus-visible:bg-teal-50 focus-visible:outline-none"
+                  >
+                    <FileSpreadsheet size={14} class="shrink-0 text-teal-700" aria-hidden="true" />
+                    <span>चयनित Awaas+ JSON Excel (.xlsx)</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
                     onClick={() => runMenuAction(() => props.onExportAwaasCsv(false))}
                     class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold text-sky-900 transition hover:bg-sky-50 focus-visible:bg-sky-50 focus-visible:outline-none"
                   >
                     <FileCode size={14} class="shrink-0 text-sky-700" aria-hidden="true" />
                     <span>Awaas+ JSON CSV डाउनलोड</span>
                   </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => runMenuAction(props.onDownloadAwaasSample)}
-                    class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold text-cyan-900 transition hover:bg-cyan-50 focus-visible:bg-cyan-50 focus-visible:outline-none"
-                  >
-                    <FileCode size={14} class="shrink-0 text-cyan-700" aria-hidden="true" />
-                    <span>Awaas+ JSON CSV Sample</span>
-                  </button>
 
                   <Show when={isSuper()}>
                     <div class="my-1 border-t border-stone-100" />
                     <div class="px-2.5 pb-1 pt-1 text-[10px] font-extrabold tracking-wide text-stone-400">
-                      डेटा अपलोड व सैंपल
+                      डेटा अपलोड
                     </div>
                     <button
                       type="button"
@@ -337,15 +338,12 @@ export function PortalHeader(props: PortalHeaderProps): JSX.Element {
                     <button
                       type="button"
                       role="menuitem"
-                      onClick={() => runMenuAction(props.onDownloadSampleCsv)}
-                      class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-bold text-stone-700 transition hover:bg-stone-100 focus-visible:bg-stone-100 focus-visible:outline-none"
+                      title="Excel लिस्ट से मिलान करके लाभुकों को 'जिला से स्वीकृत' में अपडेट करें"
+                      onClick={() => runMenuAction(props.onTriggerSanctionListExcel)}
+                      class="flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-extrabold text-emerald-900 transition hover:bg-emerald-50 focus-visible:bg-emerald-50 focus-visible:outline-none"
                     >
-                      <FileSpreadsheet
-                        size={14}
-                        class="shrink-0 text-stone-500"
-                        aria-hidden="true"
-                      />
-                      <span>Sample Format CSV</span>
+                      <Landmark size={14} class="shrink-0 text-emerald-700" aria-hidden="true" />
+                      <span>हाउस स्वीकृति Excel अपलोड (जिला से स्वीकृत)</span>
                     </button>
                   </Show>
                 </div>

@@ -230,50 +230,6 @@ export function exportAwaasJsonCsv(selectedOnly = false): void {
   showToast(`📄 ${list.length} लाभुकों की Awaas+ JSON CSV डाउनलोड हो गई!`);
 }
 
-export function downloadSampleCsv(): void {
-  const sample = [
-    "regNo,name,father,panchayat,village,category,jobCard,mobile,status,remarks",
-    "BH12345678,राम कुमार,श्याम लाल,HORMA,Dewan Fatehpur,SC,BH-07-004-014-04010000/123,9876543210,pending,",
-    "BH12345679,सीता देवी,मोहन सिंह,KURWA,Mahuari,OBC,,9876543211,pending,",
-  ].join("\r\n");
-  downloadCsvFile("Khizarsarai_PMAYG_Sample_Format.csv", sample);
-  showToast("📋 Sample Format CSV डाउनलोड हो गया");
-}
-
-export function downloadAwaasJsonSampleCsv(): void {
-  const headers = [
-    "S. No.",
-    "Awaasplus ID",
-    "Beneficiary Name (Optional)",
-    "Panchayat",
-    "Village",
-    "Category",
-    "Job Card Number",
-    "Auto JSON Code (Copy This)",
-    "Status",
-  ];
-  const csvEscape = (v: unknown) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
-  const sampleRows = [
-    [
-      1,
-      "185336923",
-      "Kaili Devi",
-      "HORMA",
-      "DEMA FATEHPUR",
-      "SC",
-      "BH-07-004-014-04010000/3742",
-      '{ id: "185336923", jobcard: "BH-07-004-014-04010000/3742", village: "DEMA FATEHPUR" },',
-      "योग्य (Eligible)",
-    ],
-  ];
-  const lines = [
-    headers.map(csvEscape).join(","),
-    ...sampleRows.map((row) => row.map(csvEscape).join(",")),
-  ];
-  downloadCsvFile("AwaasPlus_JobCard_JSON_Sample.csv", lines.join("\r\n"));
-  showToast("📋 Awaas+ JSON CSV Sample डाउनलोड हो गया!");
-}
-
 export async function exportSanctionProformaExcel(
   onlyNew = false,
   selectedOnly = false,
@@ -973,5 +929,178 @@ export async function handleJobCardDirectoryFile(file: File | undefined): Promis
   } catch (err) {
     console.error("Job Card directory import failed:", err);
     showToast("जॉब कार्ड डायरेक्टरी फ़ाइल पढ़ने में त्रुटि आई", "error");
+  }
+}
+
+function stripBhPrefixNorm(raw: string): string {
+  const cleaned = String(raw || "").trim();
+  const stripped = cleaned.replace(/^BH[-_\s]*/i, "").trim();
+  return normKey(stripped || cleaned);
+}
+
+/** Filters all portal records against an uploaded House Sanction Excel/CSV list and marks matches as District Sanctioned ("जिला से स्वीकृत"). */
+export async function handleHouseSanctionExcelFile(file: File | undefined): Promise<void> {
+  if (!file || !isMasterUser(portalState.auth)) return;
+  try {
+    const XLSX = await loadXlsx();
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: "array" });
+    const firstSheet = wb.Sheets[wb.SheetNames[0]];
+    const matrix = XLSX.utils.sheet_to_json<unknown[]>(firstSheet, { header: 1, defval: "" });
+
+    let headerIdx = matrix.findIndex(
+      (row) =>
+        Array.isArray(row) &&
+        row.some((c) =>
+          /reg\s*id|reg\s*no|registration|awaas\s*plus|awaasplus|bh\s*id|निबंधन|पंजीकरण|beneficiary\s*id/i.test(
+            String(c || ""),
+          ),
+        ),
+    );
+    if (headerIdx < 0) headerIdx = 0;
+
+    const headers = (matrix[headerIdx] || []).map((h, i) => String(h || "").trim() || `COL_${i}`);
+    const idCandidates = new Set<string>();
+    const idFieldNames = [
+      "Reg ID",
+      "regNo",
+      "reg",
+      "Registration No",
+      "Registration Number",
+      "Registration_No",
+      "Reg No",
+      "Reg. No.",
+      "BH ID",
+      "bhId",
+      "Awaasplus ID",
+      "AwaasPlus ID",
+      "awaasplusId",
+      "Ben ID",
+      "Beneficiary ID",
+      "id",
+      "पंजीकरण संख्या",
+      "निबंधन संख्या",
+      "आवास प्लस ID",
+    ];
+
+    for (let r = headerIdx + 1; r < matrix.length; r++) {
+      const rowArr = matrix[r] || [];
+      if (!rowArr.some((cell) => String(cell ?? "").trim() !== "")) continue;
+      const obj: Record<string, unknown> = {};
+      headers.forEach((h, cIdx) => {
+        const key = obj[h] !== undefined ? `${h}_2` : h;
+        obj[key] = rowArr[cIdx] !== null && rowArr[cIdx] !== undefined ? rowArr[cIdx] : "";
+      });
+
+      let idVal = extractFirstField(obj, idFieldNames);
+      if (!idVal) {
+        for (const cell of rowArr) {
+          const text = String(cell ?? "").trim();
+          if (/^BH[-_\s]?\d{6,}$/i.test(text) || /^\d{8,12}$/.test(text)) {
+            idVal = text;
+            break;
+          }
+        }
+      }
+
+      if (idVal) {
+        const k1 = normKey(idVal);
+        if (k1) idCandidates.add(k1);
+        const k2 = stripBhPrefixNorm(idVal);
+        if (k2) idCandidates.add(k2);
+      }
+    }
+
+    if (idCandidates.size === 0) {
+      showToast("Excel में कोई मान्य पंजीकरण / Awaasplus ID नहीं मिली", "warn");
+      return;
+    }
+
+    const recordKeys = (r: BeneficiaryRecord): string[] => {
+      const out: string[] = [];
+      for (const raw of [r.regNo, r.id]) {
+        if (!raw) continue;
+        const k1 = normKey(raw);
+        if (k1) out.push(k1);
+        const k2 = stripBhPrefixNorm(raw);
+        if (k2 && k2 !== k1) out.push(k2);
+      }
+      return out;
+    };
+
+    const actor = getActorName(portalState.auth, portalState.sahayaks);
+    const dateStr = todayFormatted();
+    const timeStr = nowTimeFormatted();
+    const stamp = `${dateStr} ${timeStr}`;
+
+    const matchedKeys = new Set<string>();
+    const changedRecords: BeneficiaryRecord[] = [];
+    const changedIds = new Set<string>();
+    let alreadySanctionedCount = 0;
+
+    const nextRecords = portalState.records.map((r) => {
+      const keys = recordKeys(r);
+      const hitKey = keys.find((k) => idCandidates.has(k));
+      if (!hitKey) return r;
+
+      for (const k of keys) matchedKeys.add(k);
+      if (r.districtSanctioned) {
+        alreadySanctionedCount++;
+        return r;
+      }
+
+      const logged = appendRecordActivity(r, {
+        by: actor,
+        at: stamp,
+        action: "Excel से जिला स्वीकृत मार्क (House Sanction List)",
+      });
+      const next: BeneficiaryRecord = {
+        ...logged,
+        districtSanctioned: true,
+        sentToDrda: true,
+        holdFromDrda: false,
+        status: r.status === "pending" ? "eligible" : r.status,
+        verifiedDate: r.verifiedDate || dateStr,
+        remarks: r.remarks || "योग्य",
+        updatedBy: actor,
+        updatedTime: timeStr,
+      };
+      changedRecords.push(next);
+      changedIds.add(next.id);
+      return next;
+    });
+
+    if (changedRecords.length === 0) {
+      showToast(
+        alreadySanctionedCount > 0
+          ? `सभी ${alreadySanctionedCount} मैच हुए लाभुक पहले से 'जिला से स्वीकृत' हैं`
+          : "Excel की कोई भी ID पोर्टल के डेटा से मैच नहीं हुई",
+        "warn",
+      );
+      return;
+    }
+
+    setPortalState("records", nextRecords);
+    setPortalState("selectedSanctionIds", (prev) => prev.filter((id) => !changedIds.has(id)));
+    saveStateToLocal();
+    await pushRecordsBatchToFirebase(changedRecords);
+
+    const uniqueRawIds = new Set<string>();
+    for (const k of idCandidates) uniqueRawIds.add(stripBhPrefixNorm(k));
+    const uniqueMatchedIds = new Set<string>();
+    for (const k of matchedKeys) uniqueMatchedIds.add(stripBhPrefixNorm(k));
+    const notFoundCount = Math.max(0, uniqueRawIds.size - uniqueMatchedIds.size);
+
+    const extras: string[] = [];
+    if (alreadySanctionedCount > 0) extras.push(`पहले से स्वीकृत: ${alreadySanctionedCount}`);
+    if (notFoundCount > 0) extras.push(`डेटा में नहीं मिलीं: ${notFoundCount}`);
+
+    showToast(
+      `🏛️ ${changedRecords.length} लाभुक 'जिला से स्वीकृत' में अपडेट हो गए${extras.length > 0 ? ` (${extras.join(", ")})` : ""}!`,
+      "success",
+    );
+  } catch (err) {
+    console.error("House sanction Excel import failed:", err);
+    showToast("हाउस स्वीकृति Excel पढ़ने में त्रुटि आई", "error");
   }
 }

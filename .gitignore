@@ -42,3 +42,9 @@ tests/.auth/
 .turbo/
 dist-types/
 .tsbuildinfo
+
+# === FreeWeb Serverless v14 Domain-Monorepo + FSD Guards ===
+*.xlsx
+*.xls
+*.xlsm
+*.xlsb

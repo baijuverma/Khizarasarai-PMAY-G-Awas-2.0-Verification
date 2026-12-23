@@ -57,6 +57,7 @@ const loadExcel = () => import("@features/excel-tools/excel-operations");
 export default function HomePage(): JSX.Element {
   let importExcelRef: HTMLInputElement | undefined;
   let jcIdExcelRef: HTMLInputElement | undefined;
+  let sanctionListExcelRef: HTMLInputElement | undefined;
 
   bootstrapPortal();
 
@@ -132,12 +133,9 @@ export default function HomePage(): JSX.Element {
                 selOnly ? m.exportSelectedAwaasJsonExcel() : m.exportAwaasJsonCsv(false),
               )
             }
-            onDownloadAwaasSample={() =>
-              void loadExcel().then((m) => m.downloadAwaasJsonSampleCsv())
-            }
-            onDownloadSampleCsv={() => void loadExcel().then((m) => m.downloadSampleCsv())}
             onTriggerImportExcel={() => importExcelRef?.click()}
             onTriggerJcIdExcel={() => jcIdExcelRef?.click()}
+            onTriggerSanctionListExcel={() => sanctionListExcelRef?.click()}
           />
 
           <main class="no-print mx-auto w-full max-w-7xl flex-1 space-y-5 px-3 py-4 sm:px-6 sm:py-6">
@@ -211,6 +209,7 @@ export default function HomePage(): JSX.Element {
                   onPrintBatchSanctionedRegForm={runBatchSanctionedRegForm}
                   onDownloadIneligibleRemand={runDownloadIneligibleRemand}
                   onDownloadBatchIneligibleRemand={runBatchIneligibleRemand}
+                  onTriggerSanctionListExcel={() => sanctionListExcelRef?.click()}
                 />
               </Suspense>
             </Show>
@@ -237,6 +236,17 @@ export default function HomePage(): JSX.Element {
             const file = e.currentTarget.files?.[0];
             e.currentTarget.value = "";
             if (file) void loadExcel().then((m) => m.handleJobCardIdExcelFile(file));
+          }}
+        />
+        <input
+          ref={sanctionListExcelRef}
+          type="file"
+          accept=".xlsx,.xls,.csv"
+          class="hidden"
+          onChange={(e) => {
+            const file = e.currentTarget.files?.[0];
+            e.currentTarget.value = "";
+            if (file) void loadExcel().then((m) => m.handleHouseSanctionExcelFile(file));
           }}
         />
 
