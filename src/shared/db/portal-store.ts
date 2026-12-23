@@ -322,6 +322,9 @@ let activeDb: Database = defaultRtdb;
 let activeDbRef: DatabaseReference | null = null;
 let fbUnsubs: Unsubscribe[] = [];
 let recordUnsubs: Unsubscribe[] = [];
+let jcDirDeferredTimer: ReturnType<typeof setTimeout> | null = null;
+let jcDirAbortCtrl: AbortController | null = null;
+let jcDirLoadTriggered = false;
 let fbMetaIsStringPanchayats = false;
 let fbMetaTimer: ReturnType<typeof setTimeout> | null = null;
 let initialized = false;
@@ -974,6 +977,19 @@ function clearRecordListeners(): void {
 
 function clearFbListeners(): void {
   clearRecordListeners();
+  if (jcDirDeferredTimer !== null) {
+    clearTimeout(jcDirDeferredTimer);
+    jcDirDeferredTimer = null;
+  }
+  if (jcDirAbortCtrl) {
+    try {
+      jcDirAbortCtrl.abort();
+    } catch {
+      // ignore
+    }
+    jcDirAbortCtrl = null;
+  }
+  jcDirLoadTriggered = false;
   for (const unsub of fbUnsubs) {
     try {
       unsub();
@@ -1385,8 +1401,13 @@ export function initFirebaseFromUrl(rawUrl: string): void {
           setFbStatusText(
             portalState.records.length > 0
               ? `Firebase Live (${portalState.records.length})`
-              : "Firebase Live (0)",
+              : fbRemoteRecordCount() > 0
+                ? `Firebase Sync (${fbRemoteRecordCount()})...`
+                : "Firebase Live (0)",
           );
+          if (portalState.records.length > 0 && !jcDirLoadTriggered) {
+            triggerDeferredJcDirectory();
+          }
         });
 
         if (hasAnyMutation) {
@@ -1492,12 +1513,17 @@ export function initFirebaseFromUrl(rawUrl: string): void {
 
       // Duplicate full onValue(nodeRef) download hata diya gaya hai
       initialSyncDone = true;
-      setFbRecordsLoading(false);
+      setFbRecordsLoading(portalState.records.length === 0 && fbRemoteRecordCount() > 0);
       setFbStatusText(
         portalState.records.length > 0
           ? `Firebase Live (${portalState.records.length})`
-          : "Firebase Live (0)",
+          : fbRemoteRecordCount() > 0
+            ? `Firebase Sync (${fbRemoteRecordCount()})...`
+            : "Firebase Live (0)",
       );
+      if (portalState.records.length > 0 && !jcDirLoadTriggered) {
+        triggerDeferredJcDirectory();
+      }
     };
 
     // Resolve active node cleanly in parallel without downloading both full datasets
@@ -1613,10 +1639,48 @@ export function initFirebaseFromUrl(rawUrl: string): void {
       }
     };
 
-    fbUnsubs.push(
-      onValue(childRef(RTDB_PATHS.jobCardDirectory), (snap) => absorbDirectory(snap.val())),
-    );
-    fbUnsubs.push(onValue(childRef(RTDB_PATHS.jcDirectory), (snap) => absorbDirectory(snap.val())));
+    const triggerDeferredJcDirectory = () => {
+      if (jcDirLoadTriggered) return;
+      jcDirLoadTriggered = true;
+      if (jcDirDeferredTimer !== null) {
+        clearTimeout(jcDirDeferredTimer);
+        jcDirDeferredTimer = null;
+      }
+      // Load heavy 60k-entry jcDirectory over HTTP REST AFTER recordsMap is already live
+      // so it never blocks the Firebase WebSocket for beneficiary records.
+      jcDirDeferredTimer = setTimeout(() => {
+        jcDirDeferredTimer = null;
+        try {
+          fbUnsubs.push(
+            onValue(childRef(RTDB_PATHS.jobCardDirectory), (snap) => absorbDirectory(snap.val())),
+          );
+        } catch {
+          // ignore
+        }
+        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        jcDirAbortCtrl = ctrl;
+        const timeoutId = ctrl ? setTimeout(() => ctrl.abort(), 60000) : null;
+        void fetch(`${url}/${PORTAL_ROOT}/${RTDB_PATHS.jcDirectory}.json`, {
+          signal: ctrl?.signal,
+        })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((val) => {
+            if (val) absorbDirectory(val);
+          })
+          .catch(() => {
+            // Non-fatal: portal works fully without background jcDirectory
+          })
+          .finally(() => {
+            if (timeoutId) clearTimeout(timeoutId);
+            if (jcDirAbortCtrl === ctrl) jcDirAbortCtrl = null;
+          });
+      }, 1500);
+    };
+
+    // Fallback: if recordsMap is genuinely empty, still load jcDirectory after 12s
+    jcDirDeferredTimer = setTimeout(() => {
+      if (!jcDirLoadTriggered) triggerDeferredJcDirectory();
+    }, 12000);
 
     const batchUnsub = onValue(childRef(RTDB_PATHS.sharedBatches), (snap) => {
       const val = snap.val() as Record<string, SharedBatch> | null;
