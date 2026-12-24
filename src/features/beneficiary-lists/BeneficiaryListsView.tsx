@@ -17,6 +17,7 @@ import {
   Send,
   SquareCheck,
   Undo2,
+  Upload,
   Wheat,
 } from "lucide-solid";
 import {
@@ -66,6 +67,7 @@ export interface BeneficiaryListsViewProps {
   onPrintBatchSanctionedRegForm?: (recIds: string[]) => void;
   onDownloadIneligibleRemand?: (recId: string) => void;
   onDownloadBatchIneligibleRemand?: (recIds: string[]) => void;
+  onTriggerSanctionListExcel?: () => void;
 }
 
 export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Element {
@@ -1104,6 +1106,17 @@ export function BeneficiaryListsView(props: BeneficiaryListsViewProps): JSX.Elem
                 </button>
               </Show>
               <Show when={isMaster()}>
+                <Show when={props.onTriggerSanctionListExcel}>
+                  <button
+                    type="button"
+                    title="Excel शीट अपलोड कर मैच हुए लाभुकों को 'जिला से स्वीकृत' में अपडेट करें"
+                    onClick={() => props.onTriggerSanctionListExcel?.()}
+                    class="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-800 bg-emerald-700 px-3 py-1 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-emerald-800"
+                  >
+                    <Upload size={12} class="shrink-0" aria-hidden="true" />
+                    <span>हाउस स्वीकृति Excel अपलोड</span>
+                  </button>
+                </Show>
                 <button
                   type="button"
                   onClick={() => {
