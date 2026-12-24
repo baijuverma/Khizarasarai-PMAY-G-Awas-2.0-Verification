@@ -24,4 +24,19 @@ export default defineConfig({
     solidPlugin(),
     tailwindcss(),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/firebase") || id.includes("node_modules/@firebase")) {
+            return "vendor-firebase";
+          }
+          if (id.includes("node_modules/solid-js") || id.includes("node_modules/@solidjs")) {
+            return "vendor-solid";
+          }
+          return undefined;
+        },
+      },
+    },
+  },
 });

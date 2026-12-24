@@ -18,7 +18,6 @@ import {
 import { batch, createMemo, createSignal } from "solid-js";
 import { createStore, unwrap, type SetStoreFunction } from "solid-js/store";
 import {
-  AUTH_SESSION_KEY,
   CACHE_SCHEMA_VERSION,
   DEFAULT_MASTER_PIN,
   DEFAULT_PANCHAYATS,
@@ -297,6 +296,7 @@ export const [fbRecordsNode, setFbRecordsNode] = createSignal<"recordsMap" | "re
   "recordsMap",
 );
 export const [fbRemoteRecordCount, setFbRemoteRecordCount] = createSignal(0);
+export const [pendingSyncCount, setPendingSyncCount] = createSignal(0);
 const UNIFIED_FIREBASE_URL = "https://khizarsarai-pmayg-2-default-rtdb.firebaseio.com";
 const DEPRECATED_FIREBASE_HOST = "khizarsarai-pmayg-default-rtdb.firebaseio.com";
 
@@ -375,7 +375,224 @@ export function getFirebaseKeyForRecord(record: BeneficiaryRecord): string {
 const IDB_NAME = "khizarsarai_pmayg_idb";
 const IDB_STORE = "snapshot";
 const IDB_KEY = "records_cache_v2";
+const IDB_JC_KEY = "jc_directory_cache_v2";
+const IDB_OUTBOX_KEY = "pending_saves_outbox_v1";
 const LEGACY_IDB_KEY = "records_cache_v1";
+const JC_DIR_REFRESH_TTL_MS = 6 * 60 * 60 * 1000;
+const OUTBOX_WRITE_TIMEOUT_MS = 10_000;
+const OUTBOX_FLUSH_CHUNK = 50;
+
+interface OutboxEntry {
+  node: "recordsMap" | "records";
+  key: string;
+  payload: Record<string, unknown>;
+  updatedAt: number;
+}
+
+const pendingOutbox = new Map<string, OutboxEntry>();
+let outboxSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let outboxFlushing = false;
+let lastOfflineToastAt = 0;
+let reconnectListenersAttached = false;
+
+function formatLiveStatusText(count: number): string {
+  const pend = pendingOutbox.size;
+  const base = count > 0 ? `Firebase Live (${count})` : "Firebase Live (0)";
+  return pend > 0 ? `${base} • ${pend} Pending` : base;
+}
+
+function formatOfflineStatusText(): string {
+  const pend = pendingOutbox.size;
+  return pend > 0 ? `ऑफलाइन • ${pend} Pending` : "ऑफलाइन (Offline)";
+}
+
+function scheduleSaveOutboxToIdb(): void {
+  if (outboxSaveTimer) clearTimeout(outboxSaveTimer);
+  outboxSaveTimer = setTimeout(() => {
+    outboxSaveTimer = null;
+    void (async () => {
+      try {
+        const db = await openRecordsIdb();
+        const entries = Array.from(pendingOutbox.values());
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).put(entries, IDB_OUTBOX_KEY);
+        tx.oncomplete = () => db.close();
+        tx.addEventListener("error", () => db.close());
+      } catch {
+        // IndexedDB optional fallback
+      }
+    })();
+  }, 150);
+}
+
+function notifyQueuedOnce(): void {
+  const now = Date.now();
+  if (now - lastOfflineToastAt < 4000) return;
+  lastOfflineToastAt = now;
+  const pend = pendingOutbox.size;
+  showToast(
+    `⚠️ नेटवर्क कमजोर/ऑफलाइन — एंट्री सुरक्षित है (Pending: ${pend}), नेट आते ही अपने आप सिंक होगी।`,
+    "warn",
+  );
+}
+
+function enqueueOutboxEntry(
+  node: "recordsMap" | "records",
+  key: string,
+  payload: Record<string, unknown>,
+  notify = true,
+): void {
+  pendingOutbox.set(`${node}:${key}`, {
+    node,
+    key,
+    payload,
+    updatedAt: Date.now(),
+  });
+  setPendingSyncCount(pendingOutbox.size);
+  scheduleSaveOutboxToIdb();
+  if (notify) {
+    notifyQueuedOnce();
+  }
+  if (!fbConnected()) {
+    setFbStatusText(formatOfflineStatusText());
+  } else {
+    setFbStatusText(formatLiveStatusText(portalState.records.length));
+  }
+}
+
+function removeOutboxKeys(entries: Array<{ node: "recordsMap" | "records"; key: string }>): void {
+  let changed = false;
+  for (const e of entries) {
+    if (pendingOutbox.delete(`${e.node}:${e.key}`)) {
+      changed = true;
+    }
+  }
+  if (!changed) return;
+  setPendingSyncCount(pendingOutbox.size);
+  scheduleSaveOutboxToIdb();
+  if (fbConnected()) {
+    setFbStatusText(formatLiveStatusText(portalState.records.length));
+  } else {
+    setFbStatusText(formatOfflineStatusText());
+  }
+}
+
+function withWriteTimeout<T>(promise: Promise<T>, timeoutMs = OUTBOX_WRITE_TIMEOUT_MS): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("Firebase write timeout"));
+    }, timeoutMs);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
+function isBrowserOnline(): boolean {
+  return typeof navigator === "undefined" ? true : navigator.onLine !== false;
+}
+
+export async function flushPendingOutbox(): Promise<void> {
+  if (outboxFlushing || !activeDbRef || pendingOutbox.size === 0 || !isBrowserOnline()) return;
+  outboxFlushing = true;
+  let flushedTotal = 0;
+
+  try {
+    const byNode = new Map<"recordsMap" | "records", OutboxEntry[]>();
+    for (const entry of pendingOutbox.values()) {
+      const list = byNode.get(entry.node) ?? [];
+      list.push(entry);
+      byNode.set(entry.node, list);
+    }
+
+    for (const [node, entries] of byNode.entries()) {
+      for (let start = 0; start < entries.length; start += OUTBOX_FLUSH_CHUNK) {
+        const chunk = entries.slice(start, start + OUTBOX_FLUSH_CHUNK);
+        const updates: Record<string, unknown> = {};
+        for (const item of chunk) {
+          updates[item.key] = item.payload;
+        }
+        await withWriteTimeout(update(childRef(node), updates));
+        removeOutboxKeys(chunk);
+        flushedTotal += chunk.length;
+      }
+    }
+
+    if (flushedTotal > 0) {
+      showToast(`✅ ${flushedTotal} पेंडिंग एंट्री Firebase पर सिंक हो गईं!`);
+    }
+  } catch (err) {
+    console.warn("Outbox flush deferred (will retry on reconnect):", err);
+  } finally {
+    outboxFlushing = false;
+  }
+}
+
+async function loadOutboxFromIdb(): Promise<void> {
+  try {
+    const db = await openRecordsIdb();
+    const entries = await new Promise<OutboxEntry[]>((resolve) => {
+      const tx = db.transaction(IDB_STORE, "readonly");
+      const req = tx.objectStore(IDB_STORE).get(IDB_OUTBOX_KEY);
+      req.onsuccess = () => resolve(Array.isArray(req.result) ? (req.result as OutboxEntry[]) : []);
+      req.addEventListener("error", () => resolve([]));
+      tx.oncomplete = () => db.close();
+      tx.addEventListener("error", () => {
+        db.close();
+        resolve([]);
+      });
+    });
+
+    if (entries.length === 0) return;
+    for (const item of entries) {
+      if (
+        item &&
+        item.key &&
+        item.payload &&
+        (item.node === "recordsMap" || item.node === "records")
+      ) {
+        pendingOutbox.set(`${item.node}:${item.key}`, item);
+      }
+    }
+    setPendingSyncCount(pendingOutbox.size);
+    if (pendingOutbox.size > 0 && fbConnected() && isBrowserOnline()) {
+      void flushPendingOutbox();
+    }
+  } catch {
+    // ignore IndexedDB read errors
+  }
+}
+
+function attachReconnectListenersOnce(): void {
+  if (reconnectListenersAttached || typeof window === "undefined") return;
+  reconnectListenersAttached = true;
+
+  window.addEventListener("online", () => {
+    if (pendingOutbox.size > 0) {
+      void flushPendingOutbox();
+    }
+  });
+
+  window.addEventListener("offline", () => {
+    setFbConnected(false);
+    setFbStatusText(formatOfflineStatusText());
+  });
+
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && isBrowserOnline() && pendingOutbox.size > 0) {
+        void flushPendingOutbox();
+      }
+    });
+  }
+}
 
 function getDbCacheKey(fbUrl = fbDatabaseUrl()): string {
   return `${normalizeFirebaseUrl(fbUrl)}|${PORTAL_ROOT}`;
@@ -424,12 +641,15 @@ function openRecordsIdb(): Promise<IDBDatabase> {
       }
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error("IndexedDB open failed"));
+    req.addEventListener("error", () => reject(req.error ?? new Error("IndexedDB open failed")));
   });
 }
 
 let idbSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let idbJcSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let summarySaveTimer: ReturnType<typeof setTimeout> | null = null;
+let idbHydrationPromise: Promise<void> | null = null;
+let jcDirLastFetchedAt = 0;
 
 function persistWarmSummaryCacheNow(): void {
   if (!portalState.auth || portalState.records.length === 0) return;
@@ -513,9 +733,11 @@ function clearIdbCacheSafely(): void {
       const tx = db.transaction(IDB_STORE, "readwrite");
       const store = tx.objectStore(IDB_STORE);
       store.delete(IDB_KEY);
+      store.delete(IDB_JC_KEY);
       store.delete(LEGACY_IDB_KEY);
+      jcDirLastFetchedAt = 0;
       tx.oncomplete = () => db.close();
-      tx.onerror = () => db.close();
+      tx.addEventListener("error", () => db.close());
     } catch {
       // ignore in restricted contexts
     }
@@ -545,7 +767,6 @@ function scheduleSaveRecordsToIdb(): void {
       try {
         const db = await openRecordsIdb();
         const plainRecords = unwrap(portalState.records).map(toPlainRecord);
-        const plainJc = unwrap(portalState.jcDirectory).map((d) => ({ ...unwrap(d) }));
         const plainBatches = toPlainSharedBatches(portalState.sharedBatches);
         const tx = db.transaction(IDB_STORE, "readwrite");
         tx.objectStore(IDB_STORE).put(
@@ -556,13 +777,12 @@ function scheduleSaveRecordsToIdb(): void {
             remoteRecordCount: fbRemoteRecordCount(),
             updatedAt: Date.now(),
             records: plainRecords,
-            jcDirectory: plainJc,
             sharedBatches: plainBatches,
           },
           IDB_KEY,
         );
         tx.oncomplete = () => db.close();
-        tx.onerror = () => db.close();
+        tx.addEventListener("error", () => db.close());
       } catch {
         // IndexedDB optional cache; ignore in restricted contexts
       }
@@ -570,14 +790,51 @@ function scheduleSaveRecordsToIdb(): void {
   }, 220);
 }
 
+function scheduleSaveJcDirectoryToIdb(): void {
+  if (idbJcSaveTimer) clearTimeout(idbJcSaveTimer);
+  idbJcSaveTimer = setTimeout(() => {
+    idbJcSaveTimer = null;
+    void (async () => {
+      try {
+        const db = await openRecordsIdb();
+        const plainJc = unwrap(portalState.jcDirectory).map((d) => ({ ...unwrap(d) }));
+        const now = Date.now();
+        jcDirLastFetchedAt = now;
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).put(
+          {
+            version: CACHE_SCHEMA_VERSION,
+            dbKey: getDbCacheKey(),
+            updatedAt: now,
+            jcDirectory: plainJc,
+          },
+          IDB_JC_KEY,
+        );
+        tx.oncomplete = () => db.close();
+        tx.addEventListener("error", () => db.close());
+      } catch {
+        // IndexedDB optional cache; ignore in restricted contexts
+      }
+    })();
+  }, 400);
+}
+
 interface IdbSnapshotPayload {
   version?: number;
   dbKey?: string;
   recordsNode?: "recordsMap" | "records";
   remoteRecordCount?: number;
+  updatedAt?: number;
   records?: BeneficiaryRecord[];
   jcDirectory?: JobCardDirectoryEntry[];
   sharedBatches?: Record<string, SharedBatch>;
+}
+
+interface IdbJcSnapshotPayload {
+  version?: number;
+  dbKey?: string;
+  updatedAt?: number;
+  jcDirectory?: JobCardDirectoryEntry[];
 }
 
 async function loadRecordsCacheFromIdb(expectedDbUrl: string): Promise<void> {
@@ -585,21 +842,39 @@ async function loadRecordsCacheFromIdb(expectedDbUrl: string): Promise<void> {
   setIdbHydrating(true);
   try {
     const db = await openRecordsIdb();
-    const cached = await new Promise<IdbSnapshotPayload | null>((resolve) => {
+    const { cached, cachedJc } = await new Promise<{
+      cached: IdbSnapshotPayload | null;
+      cachedJc: IdbJcSnapshotPayload | null;
+    }>((resolve) => {
       const tx = db.transaction(IDB_STORE, "readonly");
-      const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
-      req.onsuccess = () => resolve((req.result as IdbSnapshotPayload) ?? null);
-      req.onerror = () => resolve(null);
-      tx.oncomplete = () => db.close();
+      const store = tx.objectStore(IDB_STORE);
+      let mainRes: IdbSnapshotPayload | null = null;
+      let jcRes: IdbJcSnapshotPayload | null = null;
+      const reqMain = store.get(IDB_KEY);
+      const reqJc = store.get(IDB_JC_KEY);
+      reqMain.onsuccess = () => {
+        mainRes = (reqMain.result as IdbSnapshotPayload) ?? null;
+      };
+      reqJc.onsuccess = () => {
+        jcRes = (reqJc.result as IdbJcSnapshotPayload) ?? null;
+      };
+      tx.oncomplete = () => {
+        db.close();
+        resolve({ cached: mainRes, cachedJc: jcRes });
+      };
+      tx.addEventListener("error", () => {
+        db.close();
+        resolve({ cached: mainRes, cachedJc: jcRes });
+      });
     });
 
-    if (!cached) {
+    if (!cached && !cachedJc) {
       // Check if legacy v1 cache exists and purge on version mismatch
       const hasLegacy = await new Promise<boolean>((resolve) => {
         const tx = db.transaction(IDB_STORE, "readonly");
         const req = tx.objectStore(IDB_STORE).getKey(LEGACY_IDB_KEY);
         req.onsuccess = () => resolve(Boolean(req.result));
-        req.onerror = () => resolve(false);
+        req.addEventListener("error", () => resolve(false));
         tx.oncomplete = () => db.close();
       }).catch(() => false);
       if (hasLegacy) {
@@ -609,43 +884,70 @@ async function loadRecordsCacheFromIdb(expectedDbUrl: string): Promise<void> {
     }
 
     const expectedDbKey = getDbCacheKey(expectedDbUrl);
-    if (cached.version !== CACHE_SCHEMA_VERSION || cached.dbKey !== expectedDbKey) {
+    if (cached && (cached.version !== CACHE_SCHEMA_VERSION || cached.dbKey !== expectedDbKey)) {
       console.info("[PMAYG Perf] Cache schema/version mismatch — clearing stale cache safely.");
       clearAllDataCachesSafely();
       return;
     }
 
     const idbReadEnd = typeof performance !== "undefined" ? performance.now() : 0;
+    const validJcPayload =
+      cachedJc &&
+      cachedJc.version === CACHE_SCHEMA_VERSION &&
+      cachedJc.dbKey === expectedDbKey &&
+      Array.isArray(cachedJc.jcDirectory)
+        ? cachedJc
+        : null;
+    const legacyJc =
+      !validJcPayload &&
+      cached &&
+      Array.isArray(cached.jcDirectory) &&
+      cached.jcDirectory.length > 0
+        ? cached.jcDirectory
+        : null;
+
     batch(() => {
-      if (cached.recordsNode === "recordsMap" || cached.recordsNode === "records") {
-        setFbRecordsNode(cached.recordsNode);
+      if (cached) {
+        if (cached.recordsNode === "recordsMap" || cached.recordsNode === "records") {
+          setFbRecordsNode(cached.recordsNode);
+        }
+        if (
+          typeof cached.remoteRecordCount === "number" &&
+          cached.remoteRecordCount > 0 &&
+          fbRemoteRecordCount() === 0
+        ) {
+          setFbRemoteRecordCount(cached.remoteRecordCount);
+        }
+        if (
+          cached.sharedBatches &&
+          typeof cached.sharedBatches === "object" &&
+          Object.keys(portalState.sharedBatches).length === 0
+        ) {
+          setPortalState("sharedBatches", cached.sharedBatches);
+        }
+        if (
+          portalState.records.length === 0 &&
+          Array.isArray(cached.records) &&
+          cached.records.length > 0
+        ) {
+          setPortalState("records", cached.records);
+          refreshLearnedVillagePrefixes();
+        }
       }
-      if (
-        typeof cached.remoteRecordCount === "number" &&
-        cached.remoteRecordCount > 0 &&
-        fbRemoteRecordCount() === 0
-      ) {
-        setFbRemoteRecordCount(cached.remoteRecordCount);
-      }
-      if (
-        cached.sharedBatches &&
-        typeof cached.sharedBatches === "object" &&
-        Object.keys(portalState.sharedBatches).length === 0
-      ) {
-        setPortalState("sharedBatches", cached.sharedBatches);
-      }
-      if (portalState.jcDirectory.length === 0 && Array.isArray(cached.jcDirectory)) {
-        setPortalState("jcDirectory", cached.jcDirectory);
-      }
-      if (
-        portalState.records.length === 0 &&
-        Array.isArray(cached.records) &&
-        cached.records.length > 0
-      ) {
-        setPortalState("records", cached.records);
-        refreshLearnedVillagePrefixes();
+      if (portalState.jcDirectory.length === 0) {
+        if (validJcPayload?.jcDirectory) {
+          setPortalState("jcDirectory", validJcPayload.jcDirectory);
+          jcDirLastFetchedAt = Number(validJcPayload.updatedAt || 0);
+        } else if (legacyJc) {
+          setPortalState("jcDirectory", legacyJc);
+        }
       }
     });
+
+    // Migrate legacy inline jcDirectory into dedicated IDB key once
+    if (legacyJc) {
+      scheduleSaveJcDirectoryToIdb();
+    }
 
     if (portalState.records.length > 0 && portalState.auth && !warmSummaryCache()) {
       persistWarmSummaryCacheNow();
@@ -823,15 +1125,6 @@ export function refreshLearnedVillagePrefixes(): void {
 
 export function saveAuthSession(authObj: AuthSession | null): void {
   setPortalState("auth", authObj);
-  try {
-    if (authObj) {
-      sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(authObj));
-    } else {
-      sessionStorage.removeItem(AUTH_SESSION_KEY);
-    }
-  } catch {
-    // ignore sessionStorage restrictions
-  }
   const sah = getLoggedInSahayak(authObj, portalState.sahayaks);
   if (authObj?.role === "sahayak" && sah) {
     setPortalState("filters", "sahayak", sah.id);
@@ -846,22 +1139,6 @@ export function saveAuthSession(authObj: AuthSession | null): void {
 }
 
 function loadAuthSession(): AuthSession | null {
-  try {
-    const raw = sessionStorage.getItem(AUTH_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AuthSession;
-    if (
-      parsed &&
-      (parsed.role === "master" ||
-        parsed.role === "public" ||
-        parsed.role === "sahayak" ||
-        parsed.role === "shared_mobile")
-    ) {
-      return parsed;
-    }
-  } catch {
-    // ignore
-  }
   return null;
 }
 
@@ -1140,14 +1417,32 @@ export function initFirebaseFromUrl(rawUrl: string): void {
     }
 
     activeDbRef = ref(activeDb, PORTAL_ROOT);
-    setFbConnected(true);
+    setFbConnected(isBrowserOnline());
     setFbRecordsLoading(true);
     setFbStatusText(
-      portalState.records.length > 0
-        ? `Firebase Sync (${portalState.records.length})...`
-        : warmSummaryCache()?.totalRecords
-          ? `Firebase Sync (${warmSummaryCache()!.totalRecords})...`
-          : "Firebase Live...",
+      !isBrowserOnline()
+        ? formatOfflineStatusText()
+        : portalState.records.length > 0
+          ? `Firebase Sync (${portalState.records.length})...`
+          : warmSummaryCache()?.totalRecords
+            ? `Firebase Sync (${warmSummaryCache()!.totalRecords})...`
+            : "Firebase Live...",
+    );
+
+    const connRef = ref(activeDb, ".info/connected");
+    fbUnsubs.push(
+      onValue(connRef, (snap) => {
+        const isConn = snap.val() === true;
+        setFbConnected(isConn);
+        if (isConn) {
+          setFbStatusText(formatLiveStatusText(portalState.records.length));
+          if (pendingOutbox.size > 0) {
+            void flushPendingOutbox();
+          }
+        } else {
+          setFbStatusText(formatOfflineStatusText());
+        }
+      }),
     );
 
     const metaUnsub = onValue(childRef(RTDB_PATHS.meta), (snap) => {
@@ -1532,6 +1827,11 @@ export function initFirebaseFromUrl(rawUrl: string): void {
       probeShallowKeys(url, RTDB_PATHS.records),
     ])
       .then(async ([mapKeys, recKeys]) => {
+        // Wait for concurrent IndexedDB hydration before reading existingLocalKeys
+        // so cached records are never re-downloaded & re-processed by onChildAdded.
+        if (idbHydrationPromise) {
+          await idbHydrationPromise.catch(() => {});
+        }
         if (mapKeys !== null || recKeys !== null) {
           const mapLen = mapKeys?.length ?? 0;
           const recLen = recKeys?.length ?? 0;
@@ -1634,7 +1934,7 @@ export function initFirebaseFromUrl(rawUrl: string): void {
         }
         if (changed) {
           setPortalState("jcDirectory", Array.from(dedup.values()));
-          scheduleSaveRecordsToIdb();
+          scheduleSaveJcDirectoryToIdb();
         }
       }
     };
@@ -1646,17 +1946,18 @@ export function initFirebaseFromUrl(rawUrl: string): void {
         clearTimeout(jcDirDeferredTimer);
         jcDirDeferredTimer = null;
       }
-      // Load heavy 60k-entry jcDirectory over HTTP REST AFTER recordsMap is already live
-      // so it never blocks the Firebase WebSocket for beneficiary records.
+      // Skip redundant 60k-entry download if IndexedDB already has a fresh directory snapshot
+      if (
+        unwrap(portalState.jcDirectory).length > 0 &&
+        jcDirLastFetchedAt > 0 &&
+        Date.now() - jcDirLastFetchedAt < JC_DIR_REFRESH_TTL_MS
+      ) {
+        return;
+      }
+      // Load heavy 60k-entry jcDirectory once over abortable HTTP REST AFTER recordsMap is live
+      // (single fetch instead of duplicate WebSocket + REST download)
       jcDirDeferredTimer = setTimeout(() => {
         jcDirDeferredTimer = null;
-        try {
-          fbUnsubs.push(
-            onValue(childRef(RTDB_PATHS.jobCardDirectory), (snap) => absorbDirectory(snap.val())),
-          );
-        } catch {
-          // ignore
-        }
         const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
         jcDirAbortCtrl = ctrl;
         const timeoutId = ctrl ? setTimeout(() => ctrl.abort(), 60000) : null;
@@ -1664,8 +1965,14 @@ export function initFirebaseFromUrl(rawUrl: string): void {
           signal: ctrl?.signal,
         })
           .then((res) => (res.ok ? res.json() : null))
-          .then((val) => {
-            if (val) absorbDirectory(val);
+          .then(async (val) => {
+            if (val) {
+              absorbDirectory(val);
+              return;
+            }
+            // Fallback one-shot read on legacy jobCardDirectory path only if jcDirectory is empty
+            const snap = await get(childRef(RTDB_PATHS.jobCardDirectory)).catch(() => null);
+            if (snap?.exists()) absorbDirectory(snap.val());
           })
           .catch(() => {
             // Non-fatal: portal works fully without background jcDirectory
@@ -1674,7 +1981,7 @@ export function initFirebaseFromUrl(rawUrl: string): void {
             if (timeoutId) clearTimeout(timeoutId);
             if (jcDirAbortCtrl === ctrl) jcDirAbortCtrl = null;
           });
-      }, 1500);
+      }, 1800);
     };
 
     // Fallback: if recordsMap is genuinely empty, still load jcDirectory after 12s
@@ -1735,37 +2042,74 @@ export function scheduleFirebaseMetaPush(): void {
 }
 
 export function pushSingleRecordToFirebase(record: BeneficiaryRecord): void {
-  if (!activeDbRef || !record) return;
+  if (!record) return;
   const key = getFirebaseKeyForRecord(record);
   if (!key) return;
+  const node = fbRecordsNode();
   const payload = serializeRecordForFirebase(
     record,
-    fbRecordsNode(),
+    node,
     portalState.sahayaks,
     portalState.masterPanchayats,
-  );
-  set(childRef(`${fbRecordsNode()}/${key}`), payload).catch((err) =>
-    console.warn("Single record push failed:", err),
-  );
+  ) as Record<string, unknown>;
+
+  if (!activeDbRef || !isBrowserOnline()) {
+    enqueueOutboxEntry(node, key, payload, true);
+    return;
+  }
+
+  void withWriteTimeout(set(childRef(`${node}/${key}`), payload))
+    .then(() => {
+      removeOutboxKeys([{ node, key }]);
+    })
+    .catch((err) => {
+      console.warn("Single record push queued for retry:", err);
+      enqueueOutboxEntry(node, key, payload, true);
+    });
 }
 
 export async function pushRecordsBatchToFirebase(recordsList: BeneficiaryRecord[]): Promise<void> {
-  if (!activeDbRef || recordsList.length === 0) return;
+  if (recordsList.length === 0) return;
   const updates: Record<string, unknown> = {};
   const node = fbRecordsNode();
+  const items: Array<{
+    node: "recordsMap" | "records";
+    key: string;
+    payload: Record<string, unknown>;
+  }> = [];
+
   for (const r of recordsList) {
     const key = getFirebaseKeyForRecord(r);
     if (key) {
-      updates[key] = serializeRecordForFirebase(
+      const serialized = serializeRecordForFirebase(
         r,
         node,
         portalState.sahayaks,
         portalState.masterPanchayats,
-      );
+      ) as Record<string, unknown>;
+      updates[key] = serialized;
+      items.push({ node, key, payload: serialized });
     }
   }
-  if (Object.keys(updates).length > 0) {
-    await update(childRef(node), updates).catch((err) => console.warn("Batch push warning:", err));
+  if (items.length === 0) return;
+
+  if (!activeDbRef || !isBrowserOnline()) {
+    for (const item of items) {
+      enqueueOutboxEntry(item.node, item.key, item.payload, false);
+    }
+    notifyQueuedOnce();
+    return;
+  }
+
+  try {
+    await withWriteTimeout(update(childRef(node), updates));
+    removeOutboxKeys(items);
+  } catch (err) {
+    console.warn("Batch push queued for retry:", err);
+    for (const item of items) {
+      enqueueOutboxEntry(item.node, item.key, item.payload, false);
+    }
+    notifyQueuedOnce();
   }
 }
 
@@ -2915,7 +3259,8 @@ export async function pushJcDirectoryToFirebase(entries: JobCardDirectoryEntry[]
   for (const d of entries) merged.set(d.jobCard, d);
   const nextDir = Array.from(merged.values());
   setPortalState("jcDirectory", nextDir);
-  saveStateToLocal();
+  scheduleSaveJcDirectoryToIdb();
+  saveConfigToLocal();
 
   if (activeDbRef && nextDir.length > 0) {
     const byGp: Record<string, JobCardDirectoryEntry[]> = {};
@@ -3017,7 +3362,10 @@ export function bootstrapPortal(): void {
     );
   }
 
-  // Parallel background initialization: IDB hydration + Firebase RTDB sync run concurrently
-  void loadRecordsCacheFromIdb(fbUrl);
+  // Parallel background initialization: IDB hydration + outbox restore + reconnect listeners + Firebase sync.
+  // onChildAdded waits for idbHydrationPromise before reading existingLocalKeys.
+  attachReconnectListenersOnce();
+  idbHydrationPromise = loadRecordsCacheFromIdb(fbUrl);
+  void loadOutboxFromIdb();
   initFirebaseFromUrl(fbUrl);
 }

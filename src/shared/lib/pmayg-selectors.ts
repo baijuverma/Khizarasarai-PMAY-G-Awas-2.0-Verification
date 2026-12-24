@@ -135,8 +135,17 @@ type JcValidatorFn = (
   gps: PanchayatInfo[],
 ) => { valid: boolean; message: string };
 
+const haystackCache = new WeakMap<BeneficiaryRecord, { key: string; hay: string }>();
+
 function buildRecordHaystack(r: BeneficiaryRecord, gpHi: string, gpCode: string): string {
-  return `${r.name || ""} ${r.father || ""} ${r.regNo || ""} ${r.id || ""} ${r.jobCard || ""} ${r.village || ""} ${r.panchayat || ""} ${gpHi || ""} ${gpCode || ""} ${r.category || ""} ${r.mobile || ""} ${r.aadhaarNo || ""} ${r.sahayakName || ""} ${r.remarks || ""} ${r.rejectionReason || ""} ${r.holdReason || ""} ${r.eligSanctionNote || ""} ${r.khataKhesra || ""} ${r.verifiedDate || ""} ${r.drdaSentDate || ""} ${r.updatedBy || ""} ${r.dataFilledBy || ""} ${r.greenRedStatus || ""} ${r.priorityOrder || ""} ${r.status || ""}`;
+  const key = `${gpHi}|${gpCode}`;
+  const cached = haystackCache.get(r);
+  if (cached && cached.key === key) {
+    return cached.hay;
+  }
+  const hay = `${r.name || ""} ${r.father || ""} ${r.regNo || ""} ${r.id || ""} ${r.jobCard || ""} ${r.village || ""} ${r.panchayat || ""} ${gpHi || ""} ${gpCode || ""} ${r.category || ""} ${r.mobile || ""} ${r.aadhaarNo || ""} ${r.sahayakName || ""} ${r.remarks || ""} ${r.rejectionReason || ""} ${r.holdReason || ""} ${r.eligSanctionNote || ""} ${r.khataKhesra || ""} ${r.verifiedDate || ""} ${r.drdaSentDate || ""} ${r.updatedBy || ""} ${r.dataFilledBy || ""} ${r.greenRedStatus || ""} ${r.priorityOrder || ""} ${r.status || ""}`;
+  haystackCache.set(r, { key, hay });
+  return hay;
 }
 
 export function getFilteredRecords(

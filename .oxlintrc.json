@@ -12,6 +12,7 @@
     "no-eval": "error",
     "no-unassigned-vars": "off",
     "no-misleading-character-class": "off",
+    "no-underscore-dangle": ["warn", { "allow": ["_fbKey", "_origPanchayat"] }],
     "unicorn/consistent-function-scoping": "off",
     "unicorn/no-array-sort": "off"
   },
