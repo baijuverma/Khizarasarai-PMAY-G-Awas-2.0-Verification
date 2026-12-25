@@ -29,7 +29,7 @@ export function ActivityHistoryBox(props: ActivityHistoryBoxProps): JSX.Element 
           </Show>
         </summary>
         <div class="mt-1.5 space-y-1 border-t border-stone-200/80 pt-1.5">
-          <For each={[...entries()].reverse()}>
+          <For each={[...entries()].toReversed()}>
             {(l) => (
               <div class="min-w-0 break-words leading-relaxed">
                 • <strong>{l.action}</strong> — <span class="font-bold text-stone-900">{l.by}</span>{" "}

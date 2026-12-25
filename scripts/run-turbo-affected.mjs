@@ -100,7 +100,7 @@ function runWorkerTypecheck(changedFiles = null, force = false) {
         f === "tsconfig.base.json" ||
         f === "tsconfig.json" ||
         f === "package.json" ||
-        f.startsWith("packages/contracts/")
+        f.startsWith("packages/contracts/"),
     );
   if (shouldRun) {
     run("pnpm exec tsc --noEmit -p worker/tsconfig.json");

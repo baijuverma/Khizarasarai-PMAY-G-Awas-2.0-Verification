@@ -38,10 +38,10 @@ import {
 
 function compressSignatureFile(file: File, onDone: (dataUrl: string) => void): void {
   const reader = new FileReader();
-  reader.onload = () => {
+  reader.addEventListener("load", () => {
     const rawDataUrl = String(reader.result || "");
     const imgObj = new Image();
-    imgObj.onload = () => {
+    imgObj.addEventListener("load", () => {
       try {
         const maxW = 360;
         const maxH = 140;
@@ -59,9 +59,9 @@ function compressSignatureFile(file: File, onDone: (dataUrl: string) => void): v
         // fallback to raw
       }
       onDone(rawDataUrl);
-    };
+    });
     imgObj.src = rawDataUrl;
-  };
+  });
   reader.readAsDataURL(file);
 }
 

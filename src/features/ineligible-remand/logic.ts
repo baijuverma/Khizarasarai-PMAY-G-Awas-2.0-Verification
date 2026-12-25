@@ -86,8 +86,9 @@ export function buildRemandPdfFilename(
   rec: Pick<BeneficiaryRecord, "id" | "regNo" | "name">,
 ): string {
   const cleanPart = (val: unknown) =>
-    String(val ?? "")
-      .replace(/[\\/:*?"<>|\x00-\x1f]+/g, "_")
+    Array.from(String(val ?? ""), (ch) => (ch.charCodeAt(0) < 32 ? "_" : ch))
+      .join("")
+      .replace(/[\\/:*?"<>|]+/g, "_")
       .replace(/\s+/g, "_")
       .replace(/^_+|_+$/g, "")
       .replace(/\.+$/g, "");
